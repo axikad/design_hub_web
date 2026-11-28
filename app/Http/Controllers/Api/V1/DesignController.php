@@ -23,8 +23,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use ZipArchive;
 
 class DesignController extends Controller
 {
@@ -364,23 +366,43 @@ class DesignController extends Controller
             );
         }
 
-        $fileIndex = max($request->integer('file', 0), 0);
-        $file = $this->designFile($design, $fileIndex);
+        $files = $this->availableDesignFiles($design);
 
-        if ($file === null) {
+        if ($files === []) {
             return ApiResponse::error('Stitch file is unavailable.', 'stitch_file_not_found', 404);
         }
 
         $expiresAt = now()->addMinutes((int) config('designhub.download_url_ttl_minutes'));
+
+        if ($request->has('file')) {
+            $fileIndex = max($request->integer('file'), 0);
+            $file = collect($files)->firstWhere('index', $fileIndex);
+
+            if ($file === null) {
+                return ApiResponse::error('Stitch file is unavailable.', 'stitch_file_not_found', 404);
+            }
+
+            $routeParameters = ['design' => $design->public_id, 'file' => $fileIndex];
+            $fileName = $file['name'];
+        } elseif (count($files) === 1) {
+            $file = $files[0];
+            $routeParameters = ['design' => $design->public_id, 'file' => $file['index']];
+            $fileName = $file['name'];
+        } else {
+            $routeParameters = ['design' => $design->public_id, 'bundle' => 1];
+            $fileName = $this->designArchiveName($design);
+        }
+
         $url = URL::temporarySignedRoute(
             'api.v1.files.stitch',
             $expiresAt,
-            ['design' => $design->public_id, 'file' => $fileIndex]
+            $routeParameters,
         );
 
         return ApiResponse::data([
             'url' => $url,
-            'fileName' => $file['name'],
+            'fileName' => $fileName,
+            'fileCount' => count($files),
             'expiresAt' => $expiresAt->utc()->toIso8601String(),
         ], message: 'Download URL created successfully.');
     }
@@ -389,9 +411,13 @@ class DesignController extends Controller
     {
         $design = Design::query()->listed()->where('public_id', $designId)->firstOrFail();
 
+        if ($request->boolean('bundle')) {
+            return $this->streamDesignArchive($design);
+        }
+
         $file = $this->designFile($design, max($request->integer('file', 0), 0));
 
-        if ($file === null) {
+        if ($file === null || ! Storage::disk('local')->exists($file['path'])) {
             abort(404);
         }
 
@@ -1047,6 +1073,106 @@ class DesignController extends Controller
         }
 
         return null;
+    }
+
+    /** @return array<int, array{index: int, name: string, path: string}> */
+    private function availableDesignFiles(Design $design): array
+    {
+        $disk = Storage::disk('local');
+        $files = [];
+
+        if (is_array($design->files)) {
+            foreach ($design->files as $index => $entry) {
+                $path = is_array($entry) ? ($entry['path'] ?? null) : null;
+
+                if (! is_string($path) || $path === '' || ! $disk->exists($path)) {
+                    continue;
+                }
+
+                $name = is_string($entry['name'] ?? null) ? trim($entry['name']) : '';
+                $files[] = [
+                    'index' => (int) $index,
+                    'name' => $name !== '' ? basename($name) : basename($path),
+                    'path' => $path,
+                ];
+            }
+        }
+
+        if ($files === [] && filled($design->stitch_path) && $disk->exists($design->stitch_path)) {
+            $files[] = [
+                'index' => 0,
+                'name' => basename($design->file_name ?: $design->stitch_path),
+                'path' => $design->stitch_path,
+            ];
+        }
+
+        return $files;
+    }
+
+    private function streamDesignArchive(Design $design)
+    {
+        $files = $this->availableDesignFiles($design);
+        abort_if($files === [], 404);
+
+        if (count($files) === 1) {
+            return Storage::disk('local')->download($files[0]['path'], $files[0]['name']);
+        }
+
+        abort_unless(class_exists(ZipArchive::class), 500, 'ZIP downloads are unavailable on this server.');
+
+        $temporaryPath = tempnam(sys_get_temp_dir(), 'design-download-');
+        abort_if($temporaryPath === false, 500, 'Unable to prepare the download archive.');
+
+        $archive = new ZipArchive;
+        $opened = $archive->open($temporaryPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+
+        if ($opened !== true) {
+            @unlink($temporaryPath);
+            abort(500, 'Unable to prepare the download archive.');
+        }
+
+        $usedNames = [];
+        $disk = Storage::disk('local');
+
+        foreach ($files as $file) {
+            $name = $this->uniqueArchiveEntryName($file['name'], $usedNames);
+            $archive->addFile($disk->path($file['path']), $name);
+        }
+
+        $archive->close();
+
+        return response()->download(
+            $temporaryPath,
+            $this->designArchiveName($design),
+            ['Content-Type' => 'application/zip'],
+        )->deleteFileAfterSend(true);
+    }
+
+    /** @param array<string, true> $usedNames */
+    private function uniqueArchiveEntryName(string $name, array &$usedNames): string
+    {
+        $safeName = basename(trim($name));
+        $safeName = $safeName !== '' ? $safeName : 'design-file';
+        $candidate = $safeName;
+        $extension = pathinfo($safeName, PATHINFO_EXTENSION);
+        $stem = pathinfo($safeName, PATHINFO_FILENAME) ?: 'design-file';
+        $suffix = 2;
+
+        while (isset($usedNames[strtolower($candidate)])) {
+            $candidate = $stem.' ('.$suffix.')'.($extension !== '' ? '.'.$extension : '');
+            $suffix++;
+        }
+
+        $usedNames[strtolower($candidate)] = true;
+
+        return $candidate;
+    }
+
+    private function designArchiveName(Design $design): string
+    {
+        $baseName = Str::slug($design->title) ?: $design->public_id;
+
+        return $baseName.'-files.zip';
     }
 
     /** @return array{name: string, path: string}|null */
