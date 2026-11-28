@@ -87,6 +87,28 @@ class DesignDownloadApiTest extends TestCase
             ->assertDownload('second.emb');
     }
 
+    public function test_image_format_stitch_file_can_be_downloaded_from_public_storage(): void
+    {
+        Storage::fake('local');
+        Storage::fake('public');
+        $owner = User::factory()->create();
+        Sanctum::actingAs($owner);
+        Storage::disk('public')->put('previews/design-file.png', 'public-image-file');
+
+        $design = $this->design($owner, [
+            ['name' => 'design-file.png', 'path' => 'previews/design-file.png'],
+        ]);
+
+        $signedDownload = $this->postJson('/api/v1/designs/'.$design->public_id.'/download')
+            ->assertOk()
+            ->assertJsonPath('data.fileCount', 1)
+            ->assertJsonPath('data.fileName', 'design-file.png');
+
+        $this->get($signedDownload->json('data.url'))
+            ->assertOk()
+            ->assertDownload('design-file.png');
+    }
+
     public function test_missing_stitch_files_return_a_clear_not_found_response(): void
     {
         Storage::fake('local');

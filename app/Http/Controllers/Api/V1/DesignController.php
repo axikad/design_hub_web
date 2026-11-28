@@ -417,11 +417,11 @@ class DesignController extends Controller
 
         $file = $this->designFile($design, max($request->integer('file', 0), 0));
 
-        if ($file === null || ! Storage::disk('local')->exists($file['path'])) {
+        if ($file === null || ! Storage::disk($file['disk'])->exists($file['path'])) {
             abort(404);
         }
 
-        return $this->localFileDownload($file['path'], $file['name']);
+        return $this->storedFileDownload($file['disk'], $file['path'], $file['name']);
     }
 
     public function downloadImage(Request $request, string $designId, int $imageIndex)
@@ -1056,9 +1056,15 @@ class DesignController extends Controller
     {
         $files = $design->files;
         if (is_array($files) && isset($files[$index]['path'])) {
+            $disk = $this->resolveDesignFileDisk(
+                $files[$index]['path'],
+                is_string($files[$index]['disk'] ?? null) ? $files[$index]['disk'] : null,
+            );
+
             return [
                 'name' => $this->safeDownloadName($files[$index]['name'] ?? 'design.dst'),
                 'path' => $files[$index]['path'],
+                'disk' => $disk,
             ];
         }
 
@@ -1066,23 +1072,32 @@ class DesignController extends Controller
             return [
                 'name' => $this->safeDownloadName($design->file_name ?? 'design.dst'),
                 'path' => $design->stitch_path,
+                'disk' => $this->resolveDesignFileDisk($design->stitch_path),
             ];
         }
 
         return null;
     }
 
-    /** @return array<int, array{index: int, name: string, path: string}> */
+    /** @return array<int, array{index: int, name: string, path: string, disk: string}> */
     private function availableDesignFiles(Design $design): array
     {
-        $disk = Storage::disk('local');
         $files = [];
 
         if (is_array($design->files)) {
             foreach ($design->files as $index => $entry) {
                 $path = is_array($entry) ? ($entry['path'] ?? null) : null;
 
-                if (! is_string($path) || $path === '' || ! $disk->exists($path)) {
+                if (! is_string($path) || $path === '') {
+                    continue;
+                }
+
+                $diskName = $this->resolveDesignFileDisk(
+                    $path,
+                    is_string($entry['disk'] ?? null) ? $entry['disk'] : null,
+                );
+
+                if (! Storage::disk($diskName)->exists($path)) {
                     continue;
                 }
 
@@ -1091,15 +1106,21 @@ class DesignController extends Controller
                     'index' => (int) $index,
                     'name' => $this->safeDownloadName($name !== '' ? $name : basename($path)),
                     'path' => $path,
+                    'disk' => $diskName,
                 ];
             }
         }
 
-        if ($files === [] && filled($design->stitch_path) && $disk->exists($design->stitch_path)) {
+        $legacyDisk = filled($design->stitch_path)
+            ? $this->resolveDesignFileDisk($design->stitch_path)
+            : 'local';
+
+        if ($files === [] && filled($design->stitch_path) && Storage::disk($legacyDisk)->exists($design->stitch_path)) {
             $files[] = [
                 'index' => 0,
                 'name' => $this->safeDownloadName($design->file_name ?: $design->stitch_path),
                 'path' => $design->stitch_path,
+                'disk' => $legacyDisk,
             ];
         }
 
@@ -1112,7 +1133,7 @@ class DesignController extends Controller
         abort_if($files === [], 404);
 
         if (count($files) === 1) {
-            return $this->localFileDownload($files[0]['path'], $files[0]['name']);
+            return $this->storedFileDownload($files[0]['disk'], $files[0]['path'], $files[0]['name']);
         }
 
         abort_unless(class_exists(ZipArchive::class), 500, 'ZIP downloads are unavailable on this server.');
@@ -1129,11 +1150,9 @@ class DesignController extends Controller
         }
 
         $usedNames = [];
-        $disk = Storage::disk('local');
-
         foreach ($files as $file) {
             $name = $this->uniqueArchiveEntryName($file['name'], $usedNames);
-            $archive->addFile($disk->path($file['path']), $name);
+            $archive->addFile(Storage::disk($file['disk'])->path($file['path']), $name);
         }
 
         $archive->close();
@@ -1172,9 +1191,9 @@ class DesignController extends Controller
         return $baseName.'-files.zip';
     }
 
-    private function localFileDownload(string $path, string $name)
+    private function storedFileDownload(string $diskName, string $path, string $name)
     {
-        $disk = Storage::disk('local');
+        $disk = Storage::disk($diskName);
         abort_unless($disk->exists($path), 404);
 
         return response()->download(
@@ -1185,6 +1204,23 @@ class DesignController extends Controller
                 'Cache-Control' => 'private, no-store',
             ],
         );
+    }
+
+    private function resolveDesignFileDisk(string $path, ?string $preferredDisk = null): string
+    {
+        $allowedDisks = ['local', 'public'];
+
+        if (in_array($preferredDisk, $allowedDisks, true) && Storage::disk($preferredDisk)->exists($path)) {
+            return $preferredDisk;
+        }
+
+        foreach ($allowedDisks as $diskName) {
+            if (Storage::disk($diskName)->exists($path)) {
+                return $diskName;
+            }
+        }
+
+        return in_array($preferredDisk, $allowedDisks, true) ? $preferredDisk : 'local';
     }
 
     private function safeDownloadName(string $name): string
