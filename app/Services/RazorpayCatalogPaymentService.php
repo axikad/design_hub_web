@@ -24,7 +24,8 @@ class RazorpayCatalogPaymentService
             && filled(config('designhub.razorpay_key_secret'));
     }
 
-    public function createOrder(User $buyer, Catalog $catalog, ?string $buyerStateCode): array
+    /** @param array{snapshot: array<string, mixed>, hash: string, saveToProfile: bool}|null $billing */
+    public function createOrder(User $buyer, Catalog $catalog, ?string $buyerStateCode, ?array $billing = null): array
     {
         $this->guardCheckout($buyer, $catalog);
         $environment = $this->settings->environment();
@@ -51,6 +52,7 @@ class RazorpayCatalogPaymentService
             ->where('commission_basis_points', $commissionBasisPoints)
             ->where('commission_gst_basis_points', $commissionGstBasisPoints)
             ->where('buyer_state_code', $pricing['taxes']['buyerStateCode'])
+            ->where('buyer_billing_hash', $billing['hash'] ?? null)
             ->whereIn('status', ['created', 'pending'])
             ->latest('id')
             ->first();
@@ -87,6 +89,8 @@ class RazorpayCatalogPaymentService
             'commission_gst_basis_points' => $commissionGstBasisPoints,
             'commission_gst_paise' => $commissionGstPaise,
             'tax_snapshot' => $pricing['taxes'],
+            'buyer_billing_snapshot' => $billing['snapshot'] ?? null,
+            'buyer_billing_hash' => $billing['hash'] ?? null,
             'status' => 'created',
         ]);
 
@@ -293,6 +297,7 @@ class RazorpayCatalogPaymentService
             'environment' => $order->payment_environment,
             'isRealMoney' => $order->payment_environment === 'live',
             'buyerStateCode' => $order->buyer_state_code,
+            'billingDetails' => $order->buyer_billing_snapshot,
         ];
     }
 

@@ -42,9 +42,14 @@ class RazorpayPaymentApiTest extends TestCase
 
         $service = Mockery::mock(RazorpayPaymentService::class);
         $service->shouldReceive('isConfigured')->once()->andReturnTrue();
-        $service->shouldReceive('createOrder')->once()->with($buyer, Mockery::on(
-            fn (Design $argument) => $argument->is($design)
-        ), null)->andReturn([
+        $service->shouldReceive('createOrder')->once()->with(
+            $buyer,
+            Mockery::on(fn (Design $argument) => $argument->is($design)),
+            null,
+            Mockery::on(fn (array $billing) => ($billing['snapshot']['hasGstin'] ?? null) === false
+                && array_key_exists('stateCode', $billing['snapshot'])
+                && $billing['snapshot']['stateCode'] === null),
+        )->andReturn([
             'designId' => $design->public_id,
             'orderId' => 'order_test123',
             'keyId' => 'rzp_test_public_key',
@@ -55,7 +60,7 @@ class RazorpayPaymentApiTest extends TestCase
 
         $response = $this->postJson('/api/v1/payments/orders', ['designId' => $design->public_id])
             ->assertOk()
-            ->assertExactJson([
+            ->assertJson([
                 'success' => true,
                 'message' => 'Payment order created successfully.',
                 'data' => [

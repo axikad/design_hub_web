@@ -9,6 +9,7 @@ use App\Models\Design;
 use App\Models\Folder;
 use App\Models\FolderPaymentOrder;
 use App\Models\WebhookEvent;
+use App\Services\BuyerBillingService;
 use App\Services\BuyerCheckoutPricingService;
 use App\Services\RazorpayCatalogPaymentService;
 use App\Services\RazorpayFolderPaymentService;
@@ -26,6 +27,7 @@ class PaymentController extends Controller
         private readonly RazorpayFolderPaymentService $folderRazorpay,
         private readonly RazorpayCatalogPaymentService $catalogRazorpay,
         private readonly BuyerCheckoutPricingService $checkoutPricing,
+        private readonly BuyerBillingService $buyerBilling,
     ) {}
 
     public function checkoutPreview(Request $request)
@@ -37,7 +39,15 @@ class PaymentController extends Controller
             'folderId' => ['required_without_all:designId,catalogId', 'string'],
             'catalogId' => ['required_without_all:designId,folderId', 'string'],
             'buyerStateCode' => ['nullable', 'string', Rule::in(IndiaGstState::codes())],
+            ...$this->billingRules(),
         ]);
+
+        $billing = $this->buyerBilling->prepare(
+            $request->user(),
+            $validated['billingDetails'] ?? null,
+            $validated['buyerStateCode'] ?? null,
+        );
+        $buyerStateCode = $billing['snapshot']['stateCode'];
 
         if (isset($validated['catalogId'])) {
             $catalog = Catalog::query()->where('public_id', $validated['catalogId'])->first();
@@ -57,11 +67,13 @@ class PaymentController extends Controller
             try {
                 $breakdown = $this->checkoutPricing->preview(
                     'catalog', $catalog->public_id, $catalog->name, (int) $catalog->price_paise,
-                    $catalog->owner, $validated['buyerStateCode'] ?? null,
+                    $catalog->owner, $buyerStateCode,
                 );
             } catch (\InvalidArgumentException $exception) {
                 throw ValidationException::withMessages(['buyerStateCode' => $exception->getMessage()]);
             }
+
+            $breakdown['billingDetails'] = $billing['snapshot'];
 
             return ApiResponse::data($breakdown, message: 'Buyer checkout breakdown calculated successfully.');
         }
@@ -84,11 +96,13 @@ class PaymentController extends Controller
             try {
                 $breakdown = $this->checkoutPricing->preview(
                     'folder', $folder->public_id, $folder->name, (int) $folder->price_paise,
-                    $folder->owner, $validated['buyerStateCode'] ?? null,
+                    $folder->owner, $buyerStateCode,
                 );
             } catch (\InvalidArgumentException $exception) {
                 throw ValidationException::withMessages(['buyerStateCode' => $exception->getMessage()]);
             }
+
+            $breakdown['billingDetails'] = $billing['snapshot'];
 
             return ApiResponse::data(
                 $breakdown,
@@ -113,11 +127,13 @@ class PaymentController extends Controller
         try {
             $breakdown = $this->checkoutPricing->preview(
                 'design', $design->public_id, $design->title, (int) $design->price_paise,
-                $design->owner, $validated['buyerStateCode'] ?? null,
+                $design->owner, $buyerStateCode,
             );
         } catch (\InvalidArgumentException $exception) {
             throw ValidationException::withMessages(['buyerStateCode' => $exception->getMessage()]);
         }
+
+        $breakdown['billingDetails'] = $billing['snapshot'];
 
         return ApiResponse::data(
             $breakdown,
@@ -159,14 +175,22 @@ class PaymentController extends Controller
             'folderId' => ['required_without_all:designId,catalogId', 'string'],
             'catalogId' => ['required_without_all:designId,folderId', 'string'],
             'buyerStateCode' => ['nullable', 'string', Rule::in(IndiaGstState::codes())],
+            ...$this->billingRules(),
         ]);
 
+        $billing = $this->buyerBilling->prepare(
+            $request->user(),
+            $validated['billingDetails'] ?? null,
+            $validated['buyerStateCode'] ?? null,
+        );
+        $buyerStateCode = $billing['snapshot']['stateCode'];
+
         if (isset($validated['catalogId'])) {
-            return $this->createCatalogOrder($request, $validated['catalogId'], $validated['buyerStateCode'] ?? null);
+            return $this->createCatalogOrder($request, $validated['catalogId'], $buyerStateCode, $billing);
         }
 
         if (isset($validated['folderId'])) {
-            return $this->createFolderOrder($request, $validated['folderId'], $validated['buyerStateCode'] ?? null);
+            return $this->createFolderOrder($request, $validated['folderId'], $buyerStateCode, $billing);
         }
 
         if (! $this->razorpay->isConfigured()) {
@@ -180,7 +204,7 @@ class PaymentController extends Controller
         }
 
         try {
-            $payload = $this->razorpay->createOrder($request->user(), $design, $validated['buyerStateCode'] ?? null);
+            $payload = $this->razorpay->createOrder($request->user(), $design, $buyerStateCode, $billing);
         } catch (\InvalidArgumentException $exception) {
             throw ValidationException::withMessages([
                 str_contains($exception->getMessage(), 'state') ? 'buyerStateCode' : 'designId' => $exception->getMessage(),
@@ -197,8 +221,10 @@ class PaymentController extends Controller
             $design->title,
             (int) $design->price_paise,
             $design->owner,
-            $payload['buyerStateCode'] ?? ($validated['buyerStateCode'] ?? null),
+            $payload['buyerStateCode'] ?? $buyerStateCode,
         );
+        $payload['checkoutBreakdown']['billingDetails'] = $payload['billingDetails'] ?? $billing['snapshot'];
+        $this->buyerBilling->saveProfile($request->user(), $billing);
 
         return ApiResponse::data($payload, message: 'Payment order created successfully.');
     }
@@ -350,7 +376,8 @@ class PaymentController extends Controller
         return ApiResponse::data($payload, message: 'Purchase status retrieved successfully.');
     }
 
-    private function createFolderOrder(Request $request, string $folderId, ?string $buyerStateCode)
+    /** @param array{snapshot: array<string, mixed>, hash: string, saveToProfile: bool} $billing */
+    private function createFolderOrder(Request $request, string $folderId, ?string $buyerStateCode, array $billing)
     {
         if (! $this->folderRazorpay->isConfigured()) {
             return ApiResponse::error('Payments are not configured yet.', 'payments_unavailable', 503);
@@ -362,7 +389,7 @@ class PaymentController extends Controller
         }
 
         try {
-            $payload = $this->folderRazorpay->createOrder($request->user(), $folder, $buyerStateCode);
+            $payload = $this->folderRazorpay->createOrder($request->user(), $folder, $buyerStateCode, $billing);
         } catch (\InvalidArgumentException $exception) {
             throw ValidationException::withMessages([
                 str_contains($exception->getMessage(), 'state') ? 'buyerStateCode' : 'folderId' => $exception->getMessage(),
@@ -381,11 +408,14 @@ class PaymentController extends Controller
             $folder->owner,
             $payload['buyerStateCode'] ?? $buyerStateCode,
         );
+        $payload['checkoutBreakdown']['billingDetails'] = $payload['billingDetails'] ?? $billing['snapshot'];
+        $this->buyerBilling->saveProfile($request->user(), $billing);
 
         return ApiResponse::data($payload, message: 'Payment order created successfully.');
     }
 
-    private function createCatalogOrder(Request $request, string $catalogId, ?string $buyerStateCode)
+    /** @param array{snapshot: array<string, mixed>, hash: string, saveToProfile: bool} $billing */
+    private function createCatalogOrder(Request $request, string $catalogId, ?string $buyerStateCode, array $billing)
     {
         if (! $this->catalogRazorpay->isConfigured()) {
             return ApiResponse::error('Payments are not configured yet.', 'payments_unavailable', 503);
@@ -397,7 +427,7 @@ class PaymentController extends Controller
         }
 
         try {
-            $payload = $this->catalogRazorpay->createOrder($request->user(), $catalog, $buyerStateCode);
+            $payload = $this->catalogRazorpay->createOrder($request->user(), $catalog, $buyerStateCode, $billing);
         } catch (\InvalidArgumentException $exception) {
             throw ValidationException::withMessages([
                 str_contains($exception->getMessage(), 'state') ? 'buyerStateCode' : 'catalogId' => $exception->getMessage(),
@@ -412,8 +442,28 @@ class PaymentController extends Controller
             'catalog', $catalog->public_id, $catalog->name, (int) $catalog->price_paise,
             $catalog->owner, $payload['buyerStateCode'] ?? $buyerStateCode,
         );
+        $payload['checkoutBreakdown']['billingDetails'] = $payload['billingDetails'] ?? $billing['snapshot'];
+        $this->buyerBilling->saveProfile($request->user(), $billing);
 
         return ApiResponse::data($payload, message: 'Payment order created successfully.');
+    }
+
+    /** @return array<string, mixed> */
+    private function billingRules(): array
+    {
+        return [
+            'billingDetails' => ['sometimes', 'array'],
+            'billingDetails.stateCode' => ['nullable', 'string', Rule::in(IndiaGstState::codes())],
+            'billingDetails.hasGstin' => ['sometimes', 'boolean'],
+            'billingDetails.gstin' => ['nullable', 'string', 'max:32'],
+            'billingDetails.legalName' => ['nullable', 'string', 'max:255'],
+            'billingDetails.tradeName' => ['nullable', 'string', 'max:255'],
+            'billingDetails.addressLine1' => ['nullable', 'string', 'max:255'],
+            'billingDetails.addressLine2' => ['nullable', 'string', 'max:255'],
+            'billingDetails.city' => ['nullable', 'string', 'max:120'],
+            'billingDetails.postalCode' => ['nullable', 'string', 'max:6'],
+            'billingDetails.saveToProfile' => ['sometimes', 'boolean'],
+        ];
     }
 
     /** @param array<string, string> $validated */

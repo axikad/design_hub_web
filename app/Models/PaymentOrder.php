@@ -30,6 +30,8 @@ class PaymentOrder extends Model
         'commission_gst_basis_points',
         'commission_gst_paise',
         'tax_snapshot',
+        'buyer_billing_snapshot',
+        'buyer_billing_hash',
         'status',
         'last_reconciled_at',
     ];
@@ -48,6 +50,7 @@ class PaymentOrder extends Model
             'commission_gst_basis_points' => 'integer',
             'commission_gst_paise' => 'integer',
             'tax_snapshot' => 'array',
+            'buyer_billing_snapshot' => 'array',
             'last_reconciled_at' => 'datetime',
         ];
     }

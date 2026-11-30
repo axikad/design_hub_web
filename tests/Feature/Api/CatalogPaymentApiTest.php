@@ -24,9 +24,12 @@ class CatalogPaymentApiTest extends TestCase
 
         $service = Mockery::mock(RazorpayCatalogPaymentService::class);
         $service->shouldReceive('isConfigured')->once()->andReturnTrue();
-        $service->shouldReceive('createOrder')->once()->with($buyer, Mockery::on(
-            fn (Catalog $argument) => $argument->is($catalog)
-        ), null)->andReturn([
+        $service->shouldReceive('createOrder')->once()->with(
+            $buyer,
+            Mockery::on(fn (Catalog $argument) => $argument->is($catalog)),
+            null,
+            Mockery::type('array'),
+        )->andReturn([
             'catalogId' => $catalog->public_id,
             'orderId' => 'order_catalog_test',
             'keyId' => 'rzp_test_public_key',

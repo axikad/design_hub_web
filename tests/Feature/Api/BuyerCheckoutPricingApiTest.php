@@ -158,6 +158,61 @@ class BuyerCheckoutPricingApiTest extends TestCase
             ->assertUnauthorized();
     }
 
+    public function test_checkout_preview_accepts_optional_gstin_billing_details(): void
+    {
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $design = $this->designOwnedBy($seller, 10000);
+        Sanctum::actingAs($buyer);
+
+        $query = http_build_query([
+            'designId' => $design->public_id,
+            'billingDetails' => [
+                'stateCode' => '27',
+                'hasGstin' => true,
+                'gstin' => '27AAPFU0939F1ZV',
+                'legalName' => 'Example Textiles Private Limited',
+                'tradeName' => 'Example Textiles',
+                'addressLine1' => 'Ring Road',
+                'city' => 'Surat',
+                'postalCode' => '395002',
+            ],
+        ]);
+
+        $this->getJson('/api/v1/payments/checkout-preview?'.$query)
+            ->assertOk()
+            ->assertJsonPath('data.billingDetails.stateCode', '27')
+            ->assertJsonPath('data.billingDetails.stateName', 'Maharashtra')
+            ->assertJsonPath('data.billingDetails.hasGstin', true)
+            ->assertJsonPath('data.billingDetails.gstin', '27AAPFU0939F1ZV')
+            ->assertJsonPath('data.billingDetails.gstinVerificationStatus', 'unverified')
+            ->assertJsonPath('data.billingDetails.legalName', 'Example Textiles Private Limited');
+    }
+
+    public function test_checkout_preview_rejects_invalid_or_mismatched_gstin(): void
+    {
+        $seller = User::factory()->create();
+        $design = $this->designOwnedBy($seller, 10000);
+        Sanctum::actingAs(User::factory()->create());
+
+        $query = http_build_query([
+            'designId' => $design->public_id,
+            'billingDetails' => [
+                'stateCode' => '24',
+                'hasGstin' => true,
+                'gstin' => '27AAPFU0939F1ZV',
+                'legalName' => 'Example Textiles',
+                'addressLine1' => 'Market Road',
+                'city' => 'Mumbai',
+                'postalCode' => '400001',
+            ],
+        ]);
+
+        $this->getJson('/api/v1/payments/checkout-preview?'.$query)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('billingDetails.gstin');
+    }
+
     private function designOwnedBy(User $owner, int $pricePaise): Design
     {
         return Design::query()->create([

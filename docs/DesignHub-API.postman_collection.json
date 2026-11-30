@@ -3957,10 +3957,10 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"designId\": \"{{design_id}}\",\n  \"buyerStateCode\": \"24\"\n}"
+                            "raw": "{\n  \"designId\": \"{{design_id}}\",\n  \"billingDetails\": {\n    \"stateCode\": \"24\",\n    \"hasGstin\": false,\n    \"legalName\": \"Example Buyer\",\n    \"addressLine1\": \"Ring Road\",\n    \"city\": \"Surat\",\n    \"postalCode\": \"395002\",\n    \"saveToProfile\": false\n  }\n}"
                         },
                         "url": "{{base_url}}/payments/orders",
-                        "description": "Requires RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env"
+                        "description": "Requires Razorpay keys. billingDetails is optional for non-taxable checkout, stateCode is required when buyer GST applies, GSTIN is optional, and saveToProfile must be explicitly true to update the buyer profile. The backend calculates all tax amounts and stores an immutable billing snapshot on the payment order."
                     },
                     "response": [
                         {
@@ -3979,10 +3979,10 @@
                                 ],
                                 "body": {
                                     "mode": "raw",
-                                    "raw": "{\n  \"designId\": \"{{design_id}}\",\n  \"buyerStateCode\": \"24\"\n}"
+                                    "raw": "{\n  \"designId\": \"{{design_id}}\",\n  \"billingDetails\": {\n    \"stateCode\": \"24\",\n    \"hasGstin\": false,\n    \"legalName\": \"Example Buyer\",\n    \"addressLine1\": \"Ring Road\",\n    \"city\": \"Surat\",\n    \"postalCode\": \"395002\",\n    \"saveToProfile\": false\n  }\n}"
                                 },
                                 "url": "{{base_url}}/payments/orders",
-                                "description": "Requires RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in .env"
+                                "description": "Creates the payment order with a server-calculated total and an immutable buyer billing snapshot."
                             },
                             "status": "Created",
                             "code": 201,
@@ -4293,7 +4293,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"folderId\": \"{{folder_id}}\",\n  \"buyerStateCode\": \"24\"\n}"
+                            "raw": "{\n  \"folderId\": \"{{folder_id}}\",\n  \"billingDetails\": {\n    \"stateCode\": \"24\",\n    \"hasGstin\": false,\n    \"saveToProfile\": false\n  }\n}"
                         },
                         "url": "{{base_url}}/payments/orders",
                         "description": "Creates a Razorpay order using the folder price stored by the backend. Send folderId instead of designId."
@@ -4315,7 +4315,7 @@
                                 ],
                                 "body": {
                                     "mode": "raw",
-                                    "raw": "{\n  \"folderId\": \"{{folder_id}}\",\n  \"buyerStateCode\": \"24\"\n}"
+                                    "raw": "{\n  \"folderId\": \"{{folder_id}}\",\n  \"billingDetails\": {\n    \"stateCode\": \"24\",\n    \"hasGstin\": false,\n    \"saveToProfile\": false\n  }\n}"
                                 },
                                 "url": "{{base_url}}/payments/orders",
                                 "description": "Creates a Razorpay order using the folder price stored by the backend. Send folderId instead of designId."

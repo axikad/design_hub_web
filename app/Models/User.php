@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -114,6 +115,11 @@ class User extends Authenticatable
         return $this->hasMany(Catalog::class);
     }
 
+    public function buyerBillingProfile(): HasOne
+    {
+        return $this->hasOne(BuyerBillingProfile::class);
+    }
+
     public function saleEarnings(): HasMany
     {
         return $this->hasMany(SaleEarning::class, 'seller_id');
@@ -182,7 +188,7 @@ class User extends Authenticatable
 
     public function toMobileArray(): array
     {
-        $this->loadMissing('role.permissions', 'machines');
+        $this->loadMissing('role.permissions', 'machines', 'buyerBillingProfile');
 
         $permissions = $this->isSuperAdmin()
             ? Permission::query()->where('is_active', true)->pluck('slug')->values()->all()
@@ -228,6 +234,20 @@ class User extends Authenticatable
                 'stateCode' => $this->tax_state_code,
                 'gstRegistered' => (bool) $this->gst_registered,
                 'gstin' => $this->gstin,
+            ],
+            'buyerBillingProfile' => $this->buyerBillingProfile === null ? null : [
+                'countryCode' => $this->buyerBillingProfile->country_code,
+                'stateCode' => $this->buyerBillingProfile->state_code,
+                'hasGstin' => (bool) $this->buyerBillingProfile->has_gstin,
+                'gstin' => $this->buyerBillingProfile->gstin,
+                'gstinVerificationStatus' => $this->buyerBillingProfile->gstin_verification_status,
+                'legalName' => $this->buyerBillingProfile->legal_name,
+                'tradeName' => $this->buyerBillingProfile->trade_name,
+                'addressLine1' => $this->buyerBillingProfile->address_line_1,
+                'addressLine2' => $this->buyerBillingProfile->address_line_2,
+                'city' => $this->buyerBillingProfile->city,
+                'postalCode' => $this->buyerBillingProfile->postal_code,
+                'verifiedAt' => $this->buyerBillingProfile->verified_at?->toIso8601String(),
             ],
         ];
     }
