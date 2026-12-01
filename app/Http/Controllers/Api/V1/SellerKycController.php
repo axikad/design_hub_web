@@ -32,13 +32,21 @@ class SellerKycController extends Controller
         if (in_array($profile->kyc_status, ['submitted', 'under_review', 'suspended'], true)) {
             throw ValidationException::withMessages(['kyc' => 'This KYC profile cannot be edited in its current status.']);
         }
+        $strictIdentityValidation = (bool) config('designhub.seller_kyc_strict_identity_validation', false);
+        $panRules = ['nullable', 'string', 'max:20'];
+        $gstinRules = ['nullable', 'string', 'max:32'];
+        if ($strictIdentityValidation) {
+            $panRules[] = 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]$/';
+            $gstinRules[] = 'size:15';
+        }
+
         $validated = $request->validate([
             'sellerType' => ['required', Rule::in(['individual', 'sole_proprietor', 'partnership', 'llp', 'company', 'other'])],
             'legalName' => ['required', 'string', 'max:160'], 'businessName' => ['nullable', 'string', 'max:160'],
-            'pan' => ['nullable', 'string', 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]$/'],
+            'pan' => $panRules,
             'birthOrIncorporationDate' => ['required', 'date', 'before_or_equal:today'],
             'taxStateCode' => ['required', Rule::in(IndiaGstState::codes())], 'gstRegistered' => ['required', 'boolean'],
-            'gstin' => ['nullable', 'string', 'size:15'], 'addressLine1' => ['required', 'string', 'max:255'],
+            'gstin' => $gstinRules, 'addressLine1' => ['required', 'string', 'max:255'],
             'addressLine2' => ['nullable', 'string', 'max:255'], 'city' => ['required', 'string', 'max:100'],
             'postalCode' => ['required', 'regex:/^[1-9][0-9]{5}$/'], 'accountHolderName' => ['required', 'string', 'max:160'],
             'accountNumber' => ['nullable', 'string', 'regex:/^[0-9]{6,20}$/'], 'ifsc' => ['nullable', 'string', 'regex:/^[A-Z]{4}0[A-Z0-9]{6}$/'],
@@ -46,7 +54,10 @@ class SellerKycController extends Controller
         ]);
         $gstRegistered = (bool) $validated['gstRegistered'];
         $gstin = strtoupper((string) ($validated['gstin'] ?? ''));
-        if ($gstRegistered && (! $this->gstinValidator->isValidGstin($gstin) || ! str_starts_with($gstin, $validated['taxStateCode']))) {
+        if ($gstRegistered && blank($gstin)) {
+            throw ValidationException::withMessages(['gstin' => 'Enter a GSTIN for a GST-registered seller.']);
+        }
+        if ($strictIdentityValidation && $gstRegistered && (! $this->gstinValidator->isValidGstin($gstin) || ! str_starts_with($gstin, $validated['taxStateCode']))) {
             throw ValidationException::withMessages(['gstin' => 'Enter a valid GSTIN matching the selected state.']);
         }
 
@@ -65,6 +76,11 @@ class SellerKycController extends Controller
             ];
             if (filled($validated['pan'] ?? null)) { $updates['pan_encrypted'] = strtoupper($validated['pan']); $updates['pan_last_four'] = substr(strtoupper($validated['pan']), -4); }
             $profile->update($updates);
+            $request->user()->update([
+                'tax_state_code' => $validated['taxStateCode'],
+                'gst_registered' => $gstRegistered,
+                'gstin' => $gstRegistered ? $gstin : null,
+            ]);
             $bank = $profile->payoutAccount()->firstOrCreate();
             $bankUpdates = ['account_holder_name' => $validated['accountHolderName'], 'bank_name' => $validated['bankName'] ?? null, 'verification_status' => 'unverified', 'verified_at' => null];
             if (filled($validated['accountNumber'] ?? null)) { $bankUpdates['account_number_encrypted'] = $validated['accountNumber']; $bankUpdates['account_number_last_four'] = substr($validated['accountNumber'], -4); }

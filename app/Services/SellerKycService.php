@@ -12,7 +12,12 @@ class SellerKycService
 {
     public function profile(User $user): SellerProfile
     {
-        return SellerProfile::query()->firstOrCreate(['user_id' => $user->id]);
+        return SellerProfile::query()->firstOrCreate(['user_id' => $user->id], [
+            'tax_state_code' => $user->tax_state_code,
+            'gst_registered' => (bool) $user->gst_registered,
+            'gstin' => $user->gstin,
+            'gstin_verification_status' => $user->gst_registered && filled($user->gstin) ? 'unverified' : 'not_provided',
+        ]);
     }
 
     /** @return array{canCreateDraft: bool, canPublish: bool, canWithdraw: bool, kycStatus: string, nextAction: string|null} */

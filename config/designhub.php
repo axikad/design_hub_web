@@ -16,6 +16,7 @@ return [
 
     'download_url_ttl_minutes' => 15,
     'seller_agreement_version' => env('DESIGNHUB_SELLER_AGREEMENT_VERSION', '2026-12-01'),
+    'seller_kyc_strict_identity_validation' => env('DESIGNHUB_SELLER_KYC_STRICT_VALIDATION', false),
 
     // Optional bsdtar fallback when the PHP rar extension is unavailable.
     'folder_archive_extractor' => env('DESIGNHUB_FOLDER_ARCHIVE_EXTRACTOR'),
