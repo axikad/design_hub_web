@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\ProfileContactController;
 use App\Http\Controllers\Api\V1\SellerPricingController;
 use App\Http\Controllers\Api\V1\SellerWalletController;
 use App\Http\Controllers\Api\V1\SellerWithdrawalController;
+use App\Http\Controllers\Api\V1\SellerKycController;
 use App\Http\Controllers\Api\V1\TaxDocumentController;
 use App\Http\Controllers\Api\V1\UploadController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -128,5 +129,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->middleware('permission:withdrawals.view_own');
         Route::post('seller/withdrawals/{withdrawalId}/cancel', [SellerWithdrawalController::class, 'cancel'])
             ->middleware('permission:withdrawals.cancel_own');
+        Route::get('seller/kyc', [SellerKycController::class, 'show']);
+        Route::put('seller/kyc', [SellerKycController::class, 'update']);
+        Route::post('seller/kyc/submit', [SellerKycController::class, 'submit']);
+        Route::post('seller/kyc/documents', [SellerKycController::class, 'uploadDocument']);
+        Route::delete('seller/kyc/documents/{documentId}', [SellerKycController::class, 'deleteDocument']);
     });
 });

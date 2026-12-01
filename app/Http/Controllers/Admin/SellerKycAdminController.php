@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\SellerKycDocument;
+use App\Models\SellerProfile;
+use App\Services\SellerKycService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class SellerKycAdminController extends Controller
+{
+    public function __construct(private readonly SellerKycService $kyc) {}
+
+    public function index(Request $request): Response
+    {
+        $filters = $request->validate(['search' => ['nullable', 'string', 'max:120'], 'status' => ['nullable', 'string', 'max:24']]);
+        $profiles = SellerProfile::query()->with('user')->withCount('documents')
+            ->when($filters['search'] ?? null, fn ($query, $search) => $query->where(function ($nested) use ($search) {
+                $nested->where('legal_name', 'like', "%{$search}%")->orWhere('business_name', 'like', "%{$search}%")
+                    ->orWhereHas('user', fn ($user) => $user->where('name', 'like', "%{$search}%")->orWhere('mobile_number', 'like', "%{$search}%"));
+            }))
+            ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('kyc_status', $status))
+            ->latest('kyc_submitted_at')->latest('id')->paginate(20)->withQueryString()
+            ->through(fn (SellerProfile $profile) => [
+                'id' => $profile->id, 'seller' => ['id' => $profile->user?->public_id, 'name' => $profile->user?->name, 'mobile' => $profile->user?->phone_key],
+                'legalName' => $profile->legal_name, 'businessName' => $profile->business_name, 'sellerType' => $profile->seller_type,
+                'status' => $profile->kyc_status, 'documentsCount' => $profile->documents_count,
+                'submittedAt' => $profile->kyc_submitted_at?->toIso8601String(), 'updatedAt' => $profile->updated_at?->toIso8601String(),
+            ]);
+
+        return Inertia::render('admin/seller-kyc/index', ['profiles' => $profiles, 'filters' => $filters, 'statusOptions' => $this->statuses()]);
+    }
+
+    public function show(SellerProfile $sellerKyc): Response
+    {
+        $sellerKyc->load(['user', 'payoutAccount', 'documents', 'events.actor', 'reviewer']);
+        $address = $sellerKyc->address_encrypted ?? [];
+        return Inertia::render('admin/seller-kyc/show', ['profile' => [
+            'id' => $sellerKyc->id, 'status' => $sellerKyc->kyc_status, 'reviewNote' => $sellerKyc->review_note,
+            'seller' => ['id' => $sellerKyc->user?->public_id, 'name' => $sellerKyc->user?->name, 'email' => $sellerKyc->user?->email, 'mobile' => $sellerKyc->user?->phone_key],
+            'sellerType' => $sellerKyc->seller_type, 'legalName' => $sellerKyc->legal_name, 'businessName' => $sellerKyc->business_name,
+            'pan' => $sellerKyc->pan_encrypted, 'birthOrIncorporationDate' => $sellerKyc->birth_or_incorporation_date?->format('Y-m-d'),
+            'taxStateCode' => $sellerKyc->tax_state_code, 'gstRegistered' => $sellerKyc->gst_registered, 'gstin' => $sellerKyc->gstin,
+            'address' => $address,
+            'bank' => ['accountHolderName' => $sellerKyc->payoutAccount?->account_holder_name, 'accountNumber' => $sellerKyc->payoutAccount?->account_number_encrypted, 'ifsc' => $sellerKyc->payoutAccount?->ifsc_encrypted, 'bankName' => $sellerKyc->payoutAccount?->bank_name, 'status' => $sellerKyc->payoutAccount?->verification_status],
+            'documents' => $sellerKyc->documents->map(fn ($document) => ['id' => $document->public_id, 'type' => $document->document_type, 'name' => $document->original_name, 'sizeBytes' => $document->size_bytes, 'status' => $document->verification_status]),
+            'events' => $sellerKyc->events->map(fn ($event) => ['id' => $event->id, 'type' => $event->event_type, 'from' => $event->from_status, 'to' => $event->to_status, 'note' => $event->note, 'actor' => $event->actor?->name, 'createdAt' => $event->created_at?->toIso8601String()]),
+            'submittedAt' => $sellerKyc->kyc_submitted_at?->toIso8601String(), 'verifiedAt' => $sellerKyc->kyc_verified_at?->toIso8601String(),
+        ], 'statusOptions' => ['verified', 'needs_action', 'rejected', 'suspended']]);
+    }
+
+    public function review(Request $request, SellerProfile $sellerKyc): RedirectResponse
+    {
+        $validated = $request->validate(['status' => ['required', Rule::in(['verified', 'needs_action', 'rejected', 'suspended'])], 'note' => ['nullable', 'string', 'max:2000']]);
+        if (in_array($validated['status'], ['needs_action', 'rejected', 'suspended'], true) && blank($validated['note'] ?? null)) {
+            return back()->withErrors(['note' => 'Add a clear note for this decision.']);
+        }
+        DB::transaction(function () use ($request, $sellerKyc, $validated): void {
+            $from = $sellerKyc->kyc_status; $status = $validated['status'];
+            $sellerKyc->update([
+                'kyc_status' => $status, 'review_note' => $validated['note'] ?? null, 'reviewed_by' => $request->user()->id,
+                'kyc_verified_at' => $status === 'verified' ? now() : null,
+                'kyc_rejected_at' => $status === 'rejected' ? now() : null,
+                'pan_verification_status' => $status === 'verified' ? 'verified' : $sellerKyc->pan_verification_status,
+                'gstin_verification_status' => $status === 'verified' && $sellerKyc->gst_registered ? 'verified' : $sellerKyc->gstin_verification_status,
+            ]);
+            if ($status === 'verified') {
+                $sellerKyc->payoutAccount?->update(['verification_status' => 'verified', 'verified_at' => now()]);
+                $sellerKyc->documents()->update(['verification_status' => 'verified']);
+            }
+            $this->kyc->event($sellerKyc, $request->user(), 'admin_review', $from, $status, $validated['note'] ?? null);
+        });
+        return back()->with('success', 'Seller KYC status updated.');
+    }
+
+    public function downloadDocument(SellerKycDocument $document): StreamedResponse
+    {
+        abort_unless(Storage::disk($document->private_disk)->exists($document->encrypted_path), 404);
+        $encrypted = Storage::disk($document->private_disk)->get($document->encrypted_path);
+        $binary = base64_decode(Crypt::decryptString($encrypted), true);
+        abort_if($binary === false || ! hash_equals($document->sha256, hash('sha256', $binary)), 409, 'Document integrity check failed.');
+        return response()->streamDownload(static fn () => print $binary, $document->original_name, ['Content-Type' => $document->mime_type, 'Cache-Control' => 'private, no-store']);
+    }
+
+    private function statuses(): array { return ['not_started', 'draft', 'under_review', 'needs_action', 'verified', 'rejected', 'suspended']; }
+}

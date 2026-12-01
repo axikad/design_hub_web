@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Catalog;
 use App\Models\User;
 use App\Services\CatalogArchiveService;
+use App\Services\SellerKycService;
 use App\Support\CatalogFilePreview;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,7 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CatalogAdminController extends Controller
 {
-    public function __construct(private readonly CatalogArchiveService $archives) {}
+    public function __construct(private readonly CatalogArchiveService $archives, private readonly SellerKycService $sellerKyc) {}
 
     public function index(Request $request): Response
     {
@@ -108,6 +109,7 @@ class CatalogAdminController extends Controller
     {
         $validated = $this->validated($request, true);
         $owner = User::query()->where('public_id', $validated['ownerId'])->firstOrFail();
+        $this->sellerKyc->ensureCanPublish($owner->loadMissing('sellerProfile.payoutAccount'));
         $catalog = Catalog::query()->create([
             'user_id' => $owner->id,
             'name' => $validated['name'],
@@ -154,6 +156,8 @@ class CatalogAdminController extends Controller
     {
         $model = $this->find($catalog, $request->user());
         $validated = $this->validated($request, false, $model);
+        $owner = User::query()->where('public_id', $validated['ownerId'])->firstOrFail();
+        $this->sellerKyc->ensureCanPublish($owner->loadMissing('sellerProfile.payoutAccount'));
         $archive = null;
 
         try {
@@ -163,9 +167,9 @@ class CatalogAdminController extends Controller
 
             $oldZipPath = $model->zip_path;
 
-            DB::transaction(function () use ($model, $validated, $archive): void {
+            DB::transaction(function () use ($model, $owner, $validated, $archive): void {
                 $attributes = [
-                    'user_id' => User::query()->where('public_id', $validated['ownerId'])->value('id'),
+                    'user_id' => $owner->id,
                     'name' => $validated['name'],
                     'price_paise' => $this->pricePaise($validated['priceRupees']),
                 ];

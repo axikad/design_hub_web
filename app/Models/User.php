@@ -120,6 +120,11 @@ class User extends Authenticatable
         return $this->hasOne(BuyerBillingProfile::class);
     }
 
+    public function sellerProfile(): HasOne
+    {
+        return $this->hasOne(SellerProfile::class);
+    }
+
     public function saleEarnings(): HasMany
     {
         return $this->hasMany(SaleEarning::class, 'seller_id');

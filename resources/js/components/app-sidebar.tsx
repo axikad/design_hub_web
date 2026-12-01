@@ -105,6 +105,12 @@ const catalogNavItems: NavItem[] = [
 
 const administrationNavItems: NavItem[] = [
     {
+        title: 'Seller KYC',
+        url: '/admin/seller-kyc',
+        icon: ShieldCheck,
+        permission: 'seller_kyc.read',
+    },
+    {
         title: 'Users',
         url: '/admin/users',
         icon: UsersRound,

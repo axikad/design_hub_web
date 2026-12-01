@@ -14,9 +14,9 @@ This file is the implementation tracker for three connected marketplace tasks:
 
 There are 15 high-level deliverables in this plan.
 
-- [x] 9 completed foundations
-- [~] 3 partially implemented foundations
-- [ ] 3 pending deliverables
+- [x] 11 completed foundations
+- [~] 2 partially implemented foundations
+- [ ] 1 pending deliverable
 
 ### Current implementation audit
 
@@ -34,9 +34,9 @@ There are 15 high-level deliverables in this plan.
 | Done | Invoice APIs and admin UI | Buyer list/detail/secure-download APIs and admin purchase invoice status, generation, retry and download controls are implemented. |
 | Done | Buyer GSTIN checkout API flow | Design, folder and catalog checkout APIs accept optional GSTIN identity/address data, validate it locally and save it only with explicit consent. Web checkout UI is complete; mobile remains pending. |
 | Pending | GSTIN active verification | Current validation checks basic format/state prefix only; it does not prove that a GSTIN is active or belongs to the entered buyer. |
-| Pending | Seller KYC data model | No dedicated seller KYC/profile/document/review tables exist. |
-| Pending | Seller KYC workflow and selling gate | There is no submit/review/reject/verify lifecycle and no publish restriction. |
-| Partial | Web and mobile integration | Web buyer billing/GSTIN checkout and purchase invoice download are complete. Mobile billing/invoices and seller KYC screens remain pending. |
+| Done | Seller KYC data model | Dedicated encrypted seller profile, payout account, private document and audit-event tables are implemented. |
+| Done | Seller KYC workflow and selling gate | Draft, submission, manual admin review, verification and shared publish/payout capability enforcement are implemented. |
+| Partial | Web and mobile integration | Web buyer billing/invoices and seller KYC are complete. Mobile billing, invoices and seller KYC screens remain pending. |
 
 ## Non-negotiable architecture rules
 
@@ -351,25 +351,25 @@ verified -> suspended
 
 ### KYC backend work
 
-- [ ] Add seller profile, documents, payout accounts and audit-event migrations/models.
-- [ ] Add encrypted casts/storage for sensitive fields.
-- [ ] Add seller KYC read/update/submit APIs.
+- [x] Add seller profile, documents, payout accounts and audit-event migrations/models.
+- [x] Add encrypted casts/storage for sensitive fields.
+- [x] Add seller KYC read/update/submit APIs.
 - [ ] Add private document upload with strict MIME inspection and malware-safe handling.
-- [ ] Add admin review list/detail/approve/reject/request-changes actions.
-- [ ] Add permissions and immutable reviewer audit events.
-- [ ] Add one backend policy/service used by design, folder and catalog create/publish endpoints.
-- [ ] Block withdrawal/automatic payout until the approved verification conditions are met.
-- [ ] Handle verified-profile changes by requiring re-verification where necessary.
+- [x] Add admin review list/detail/approve/reject/request-changes actions.
+- [x] Add permissions and immutable reviewer audit events.
+- [x] Add one backend policy/service used by design, folder and catalog create/publish endpoints.
+- [x] Block withdrawal/automatic payout until the approved verification conditions are met.
+- [x] Handle verified-profile changes by requiring re-verification where necessary.
 - [ ] Add retention/deletion rules after legal review.
 
 ### KYC web/mobile work
 
-- [ ] Show a seller onboarding checklist and current status.
-- [ ] Explain why each field/document is requested.
-- [ ] Allow save draft, submit, and resubmit after `needs_action`.
-- [ ] Display rejection/request-change reason clearly.
-- [ ] Disable publish with a link to complete KYC; do not fail only after a large upload finishes.
-- [ ] Keep backend enforcement even if a client hides or bypasses the UI.
+- [x] Show a seller onboarding checklist and current status.
+- [x] Explain why each field/document is requested.
+- [x] Allow save draft, submit, and resubmit after `needs_action`.
+- [x] Display rejection/request-change reason clearly.
+- [x] Disable primary publish actions with a link to complete KYC; backend still protects direct requests.
+- [x] Keep backend enforcement even if a client hides or bypasses the UI.
 
 ### KYC tests
 

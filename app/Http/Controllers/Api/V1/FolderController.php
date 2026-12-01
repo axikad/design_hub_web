@@ -8,6 +8,7 @@ use App\Models\Folder;
 use App\Models\FolderPurchase;
 use App\Services\FolderArchiveService;
 use App\Services\MarketplacePaymentSettings;
+use App\Services\SellerKycService;
 use App\Support\ApiResponse;
 use App\Support\FolderFilePreview;
 use App\Support\Pagination;
@@ -26,6 +27,7 @@ class FolderController extends Controller
     public function __construct(
         private readonly FolderArchiveService $archives,
         private readonly MarketplacePaymentSettings $paymentSettings,
+        private readonly SellerKycService $sellerKyc,
     ) {}
 
     public function index(Request $request)
@@ -78,6 +80,7 @@ class FolderController extends Controller
 
     public function store(Request $request)
     {
+        $this->sellerKyc->ensureCanPublish($request->user());
         $archive = $request->file('file')
             ?? $request->file('zipFile')
             ?? $request->file('archive');

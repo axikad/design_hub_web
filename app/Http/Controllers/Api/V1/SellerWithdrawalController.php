@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Withdrawal;
 use App\Services\MarketplacePaymentSettings;
 use App\Services\SellerWithdrawalService;
+use App\Services\SellerKycService;
 use App\Support\ApiResponse;
 use App\Support\Pagination;
 use Illuminate\Http\JsonResponse;
@@ -13,7 +14,7 @@ use Illuminate\Http\Request;
 
 class SellerWithdrawalController extends Controller
 {
-    public function __construct(private readonly MarketplacePaymentSettings $settings) {}
+    public function __construct(private readonly MarketplacePaymentSettings $settings, private readonly SellerKycService $kyc) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -41,6 +42,7 @@ class SellerWithdrawalController extends Controller
 
     public function store(Request $request, SellerWithdrawalService $withdrawals): JsonResponse
     {
+        $this->kyc->ensureCanWithdraw($request->user());
         $validated = $request->validate([
             'amountPaise' => ['required', 'integer', 'min:1'],
             'idempotencyKey' => ['required', 'string', 'min:8', 'max:100'],

@@ -11,11 +11,16 @@ use Illuminate\Validation\ValidationException;
 
 class SellerWithdrawalService
 {
-    public function __construct(private readonly MarketplacePaymentSettings $settings) {}
+    public function __construct(
+        private readonly MarketplacePaymentSettings $settings,
+        private readonly SellerKycService $kyc,
+    ) {}
 
     /** @return array{withdrawal: Withdrawal, created: bool} */
     public function create(User $seller, int $amountPaise, string $idempotencyKey): array
     {
+        $this->kyc->ensureCanWithdraw($seller->loadMissing('sellerProfile.payoutAccount'));
+
         return DB::transaction(function () use ($seller, $amountPaise, $idempotencyKey) {
             User::query()->whereKey($seller->id)->lockForUpdate()->firstOrFail();
 
@@ -106,6 +111,10 @@ class SellerWithdrawalService
 
     public function createAutomatic(User $seller, string $settlementKey): ?Withdrawal
     {
+        if (! $this->kyc->capabilities($seller->loadMissing('sellerProfile.payoutAccount'))['canWithdraw']) {
+            return null;
+        }
+
         return DB::transaction(function () use ($seller, $settlementKey): ?Withdrawal {
             $seller = User::query()->whereKey($seller->id)->lockForUpdate()->firstOrFail();
             if (! $seller->usesAutomaticSettlement() || ! $this->settings->sellerPayoutsEnabled()) {

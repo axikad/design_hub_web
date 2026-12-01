@@ -1,0 +1,96 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\SellerKycEvent;
+use App\Models\SellerProfile;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class SellerKycService
+{
+    public function profile(User $user): SellerProfile
+    {
+        return SellerProfile::query()->firstOrCreate(['user_id' => $user->id]);
+    }
+
+    /** @return array{canCreateDraft: bool, canPublish: bool, canWithdraw: bool, kycStatus: string, nextAction: string|null} */
+    public function capabilities(User $user): array
+    {
+        $profile = $user->sellerProfile;
+        $status = $profile?->kyc_status ?? 'not_started';
+        $verified = $status === 'verified';
+
+        return [
+            'canCreateDraft' => true,
+            'canPublish' => $verified,
+            'canWithdraw' => $verified && $profile?->payoutAccount?->verification_status === 'verified',
+            'kycStatus' => $status,
+            'nextAction' => $verified ? null : ($status === 'under_review' || $status === 'submitted' ? 'wait_for_review' : 'complete_kyc'),
+        ];
+    }
+
+    public function ensureCanPublish(User $user): void
+    {
+        if (! $this->capabilities($user)['canPublish']) {
+            throw ValidationException::withMessages([
+                'kyc' => 'Complete and verify your seller KYC before publishing paid marketplace content.',
+            ]);
+        }
+    }
+
+    public function ensureCanWithdraw(User $user): void
+    {
+        if (! $this->capabilities($user)['canWithdraw']) {
+            throw ValidationException::withMessages([
+                'kyc' => 'Verified seller KYC and payout bank details are required before requesting a withdrawal.',
+            ]);
+        }
+    }
+
+    public function submit(User $user): SellerProfile
+    {
+        return DB::transaction(function () use ($user): SellerProfile {
+            $profile = $this->profile($user)->load(['payoutAccount', 'documents']);
+            $address = $profile->address_encrypted ?? [];
+            $missing = [];
+            foreach ([
+                'seller type' => $profile->seller_type, 'legal name' => $profile->legal_name,
+                'PAN' => $profile->pan_encrypted, 'date of birth or incorporation' => $profile->birth_or_incorporation_date,
+                'address' => $address['addressLine1'] ?? null, 'city' => $address['city'] ?? null,
+                'state' => $profile->tax_state_code, 'PIN code' => $address['postalCode'] ?? null,
+                'bank account holder name' => $profile->payoutAccount?->account_holder_name,
+                'bank account number' => $profile->payoutAccount?->account_number_encrypted,
+                'IFSC' => $profile->payoutAccount?->ifsc_encrypted,
+                'seller agreement acceptance' => $profile->agreement_accepted_at,
+            ] as $label => $value) if (blank($value)) $missing[] = $label;
+
+            $documentTypes = $profile->documents->pluck('document_type');
+            foreach (['pan_card' => 'PAN document', 'bank_proof' => 'bank proof'] as $type => $label) {
+                if (! $documentTypes->contains($type)) $missing[] = $label;
+            }
+            if ($profile->gst_registered && blank($profile->gstin)) $missing[] = 'GSTIN';
+            if ($missing !== []) {
+                throw ValidationException::withMessages(['kyc' => 'Complete: '.implode(', ', $missing).'.']);
+            }
+
+            $from = $profile->kyc_status;
+            $profile->update([
+                'kyc_status' => 'under_review', 'kyc_submitted_at' => now(),
+                'kyc_verified_at' => null, 'kyc_rejected_at' => null, 'review_note' => null,
+            ]);
+            $this->event($profile, $user, 'submitted', $from, 'under_review');
+
+            return $profile->refresh();
+        });
+    }
+
+    public function event(SellerProfile $profile, ?User $actor, string $type, ?string $from, string $to, ?string $note = null): void
+    {
+        SellerKycEvent::query()->create([
+            'seller_profile_id' => $profile->id, 'actor_id' => $actor?->id, 'event_type' => $type,
+            'from_status' => $from, 'to_status' => $to, 'note' => $note, 'created_at' => now(),
+        ]);
+    }
+}

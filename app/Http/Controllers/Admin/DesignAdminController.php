@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\DesignImageMatchingService;
 use App\Services\DesignPresenter;
 use App\Services\DesignWatermarkService;
+use App\Services\SellerKycService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -31,6 +32,7 @@ class DesignAdminController extends Controller
         private readonly DesignPresenter $presenter,
         private readonly DesignImageMatchingService $imageMatching,
         private readonly DesignWatermarkService $watermarks,
+        private readonly SellerKycService $sellerKyc,
     ) {}
 
     public function index(Request $request): Response
@@ -219,6 +221,7 @@ class DesignAdminController extends Controller
         $this->validateUploadedPreviewUniqueness($request);
 
         $owner = User::query()->where('public_id', $validated['ownerId'])->firstOrFail();
+        $this->sellerKyc->ensureCanPublish($owner->loadMissing('sellerProfile.payoutAccount'));
         $validated['variants'] = $this->storeVariantImages($request, $owner, $validated['variants']);
 
         $previewImages = $validated['previewImagesEnabled'] ? $this->storePreviewImages($request, $owner) : [];
@@ -305,6 +308,7 @@ class DesignAdminController extends Controller
         $this->validateUploadedPreviewUniqueness($request, $model);
 
         $owner = User::query()->where('public_id', $validated['ownerId'])->firstOrFail();
+        $this->sellerKyc->ensureCanPublish($owner->loadMissing('sellerProfile.payoutAccount'));
         $oldVariantImagePaths = $model->variants()->pluck('image_path')->filter()->all();
         $validated['variants'] = $this->storeVariantImages($request, $owner, $validated['variants']);
 

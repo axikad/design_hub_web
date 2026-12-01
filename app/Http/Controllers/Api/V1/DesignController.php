@@ -15,6 +15,7 @@ use App\Models\MachineType;
 use App\Services\DesignImageMatchingService;
 use App\Services\DesignWatermarkService;
 use App\Services\PurchaseAccessService;
+use App\Services\SellerKycService;
 use App\Services\UploadService;
 use App\Support\ApiResponse;
 use App\Support\MachineDesignFormConfig;
@@ -35,6 +36,7 @@ class DesignController extends Controller
         private readonly PurchaseAccessService $access,
         private readonly DesignImageMatchingService $imageMatching,
         private readonly DesignWatermarkService $watermarks,
+        private readonly SellerKycService $sellerKyc,
     ) {}
 
     public function index(Request $request)
@@ -199,6 +201,7 @@ class DesignController extends Controller
 
     public function store(Request $request)
     {
+        $this->sellerKyc->ensureCanPublish($request->user());
         $validated = $this->validatedDesignPayload($request);
         $this->validateStoredPreviewUniqueness($validated['images']);
 

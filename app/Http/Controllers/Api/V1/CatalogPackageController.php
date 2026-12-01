@@ -8,6 +8,7 @@ use App\Models\Catalog;
 use App\Models\CatalogPurchase;
 use App\Services\CatalogArchiveService;
 use App\Services\MarketplacePaymentSettings;
+use App\Services\SellerKycService;
 use App\Support\ApiResponse;
 use App\Support\CatalogFilePreview;
 use App\Support\Pagination;
@@ -26,6 +27,7 @@ class CatalogPackageController extends Controller
     public function __construct(
         private readonly CatalogArchiveService $archives,
         private readonly MarketplacePaymentSettings $paymentSettings,
+        private readonly SellerKycService $sellerKyc,
     ) {}
 
     public function index(Request $request)
@@ -78,6 +80,7 @@ class CatalogPackageController extends Controller
 
     public function store(Request $request)
     {
+        $this->sellerKyc->ensureCanPublish($request->user());
         $archive = $request->file('file')
             ?? $request->file('zipFile')
             ?? $request->file('archive');
