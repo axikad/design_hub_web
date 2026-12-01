@@ -14,8 +14,8 @@ This file is the implementation tracker for three connected marketplace tasks:
 
 There are 15 high-level deliverables in this plan.
 
-- [x] 8 completed foundations
-- [~] 4 partially implemented foundations
+- [x] 9 completed foundations
+- [~] 3 partially implemented foundations
 - [ ] 3 pending deliverables
 
 ### Current implementation audit
@@ -31,12 +31,12 @@ There are 15 high-level deliverables in this plan.
 | Partial | Invoicing policy | The seller-to-buyer marketplace model is selected for implementation; final tax wording and statutory treatment still require CA confirmation before live invoices are enabled. |
 | Done | Invoice database and numbering | Generic immutable tax documents and locked per-issuer, per-type, financial-year sequences are implemented. |
 | Done | Invoice PDF generation | Paid purchases generate private PDFs with a stored SHA-256 integrity hash and retry support. |
-| Partial | Invoice APIs and admin UI | Buyer list/detail/secure-download APIs exist; dedicated admin invoice UI remains pending. |
+| Done | Invoice APIs and admin UI | Buyer list/detail/secure-download APIs and admin purchase invoice status, generation, retry and download controls are implemented. |
 | Done | Buyer GSTIN checkout API flow | Design, folder and catalog checkout APIs accept optional GSTIN identity/address data, validate it locally and save it only with explicit consent. Web checkout UI is complete; mobile remains pending. |
 | Pending | GSTIN active verification | Current validation checks basic format/state prefix only; it does not prove that a GSTIN is active or belongs to the entered buyer. |
 | Pending | Seller KYC data model | No dedicated seller KYC/profile/document/review tables exist. |
 | Pending | Seller KYC workflow and selling gate | There is no submit/review/reject/verify lifecycle and no publish restriction. |
-| Partial | Web and mobile integration | Web buyer billing/GSTIN checkout is complete. Invoice client screens, mobile billing and seller KYC screens remain pending. |
+| Partial | Web and mobile integration | Web buyer billing/GSTIN checkout and purchase invoice download are complete. Mobile billing/invoices and seller KYC screens remain pending. |
 
 ## Non-negotiable architecture rules
 

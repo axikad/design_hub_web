@@ -215,6 +215,12 @@ Route::middleware(['auth', 'admin'])->group(function () {
         ->middlewareFor('index', 'permission:purchases.read')
         ->middlewareFor(['edit', 'update'], 'permission:purchases.update')
         ->middlewareFor('destroy', 'permission:purchases.delete');
+    Route::post('admin/purchases/{purchase}/invoice', [PurchaseAdminController::class, 'generateInvoice'])
+        ->middleware('permission:purchases.update')
+        ->name('admin.purchases.invoice.generate');
+    Route::get('admin/invoices/{document}/download', [PurchaseAdminController::class, 'downloadInvoice'])
+        ->middleware('permission:purchases.read')
+        ->name('admin.invoices.download');
 
     Route::get('admin/withdrawals', [WithdrawalAdminController::class, 'index'])
         ->middleware('permission:withdrawals.view_any')

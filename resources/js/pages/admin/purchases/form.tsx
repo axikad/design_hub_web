@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, CreditCard, LoaderCircle, Save, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, CreditCard, Download, FileText, LoaderCircle, RefreshCw, Save, ShieldCheck } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 type Props = {
@@ -25,6 +25,13 @@ type Props = {
         buyer: { name: string | null; countryCode: string; mobileNumber: string } | null;
         itemType: 'design' | 'folder' | 'catalog';
         item: { id: string; name: string; imageUri: string | null } | null;
+        invoice: {
+            id: string;
+            number: string;
+            status: string;
+            issuedAt: string | null;
+            downloadAvailable: boolean;
+        } | null;
     };
     statusOptions: string[];
 };
@@ -40,8 +47,8 @@ function formatMoney(paise: number, currency: string): string {
 }
 
 function statusTone(status: string): 'success' | 'warning' | 'danger' | 'info' | 'neutral' {
-    if (status === 'paid') return 'success';
-    if (status === 'pending') return 'warning';
+    if (status === 'paid' || status === 'issued') return 'success';
+    if (status === 'pending' || status === 'generating') return 'warning';
     if (status === 'failed') return 'danger';
     if (status === 'refunded') return 'info';
     return 'neutral';
@@ -153,6 +160,53 @@ export default function AdminPurchaseForm({ purchase, statusOptions }: Props) {
                         </AdminFormPanel>
                     </form>
                 </div>
+
+                <AdminFormPanel
+                    title="Buyer invoice"
+                    description="Generated from the immutable payment and billing snapshot."
+                    icon={FileText}
+                >
+                    <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700 dark:bg-slate-900/50">
+                        <div>
+                            {purchase.invoice ? (
+                                <>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <p className="font-mono text-sm font-bold text-slate-900 dark:text-white">{purchase.invoice.number}</p>
+                                        <AdminStatusBadge tone={statusTone(purchase.invoice.status)}>{purchase.invoice.status}</AdminStatusBadge>
+                                    </div>
+                                    <p className="mt-1 text-xs text-slate-500">
+                                        {purchase.invoice.issuedAt
+                                            ? `Issued ${new Date(purchase.invoice.issuedAt).toLocaleString()}`
+                                            : purchase.invoice.status === 'failed'
+                                              ? 'Generation failed. Retry after checking the application log.'
+                                              : 'Invoice generation is in progress.'}
+                                    </p>
+                                </>
+                            ) : (
+                                <>
+                                    <p className="font-semibold text-slate-900 dark:text-white">No invoice generated</p>
+                                    <p className="mt-1 text-xs text-slate-500">Generate an invoice from this paid purchase snapshot.</p>
+                                </>
+                            )}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            {purchase.invoice?.downloadAvailable ? (
+                                <Button asChild className="rounded-xl bg-indigo-600 hover:bg-indigo-700">
+                                    <a href={route('admin.invoices.download', purchase.invoice.id)}>
+                                        <Download className="size-4" /> Download PDF
+                                    </a>
+                                </Button>
+                            ) : null}
+                            {purchase.status === 'paid' && (!purchase.invoice || purchase.invoice.status === 'failed') ? (
+                                <Button variant="outline" asChild className="rounded-xl">
+                                    <Link href={route('admin.purchases.invoice.generate', purchase.id)} method="post" as="button">
+                                        <RefreshCw className="size-4" /> {purchase.invoice ? 'Retry invoice' : 'Generate invoice'}
+                                    </Link>
+                                </Button>
+                            ) : null}
+                        </div>
+                    </div>
+                </AdminFormPanel>
             </div>
         </AppLayout>
     );

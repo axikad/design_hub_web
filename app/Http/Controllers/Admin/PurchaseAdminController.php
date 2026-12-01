@@ -6,20 +6,27 @@ use App\Http\Controllers\Controller;
 use App\Models\CatalogPurchase;
 use App\Models\FolderPurchase;
 use App\Models\Purchase;
+use App\Models\TaxDocument;
 use App\Services\DesignPresenter;
+use App\Services\TaxDocumentService;
 use App\Support\CatalogFilePreview;
 use App\Support\FolderFilePreview;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PurchaseAdminController extends Controller
 {
-    public function __construct(private readonly DesignPresenter $presenter) {}
+    public function __construct(
+        private readonly DesignPresenter $presenter,
+        private readonly TaxDocumentService $taxDocuments,
+    ) {}
 
     public function index(Request $request): Response
     {
@@ -33,6 +40,11 @@ class PurchaseAdminController extends Controller
             ->leftJoin('users as users', 'users.id', '=', 'purchases.buyer_id')
             ->leftJoin('designs as items', 'items.id', '=', 'purchases.design_id')
             ->leftJoin('payment_orders as orders', 'orders.id', '=', 'purchases.payment_order_id')
+            ->leftJoin('tax_documents as invoices', function ($join): void {
+                $join->on('invoices.purchase_id', '=', 'purchases.id')
+                    ->where('invoices.purchase_type', '=', 'design')
+                    ->where('invoices.issuer_type', '=', 'seller');
+            })
             ->selectRaw("'design' as item_type")
             ->addSelect($this->purchaseColumns('purchases', 'users', 'items', 'orders', 'title'));
 
@@ -40,6 +52,11 @@ class PurchaseAdminController extends Controller
             ->leftJoin('users as users', 'users.id', '=', 'purchases.buyer_id')
             ->leftJoin('folders as items', 'items.id', '=', 'purchases.folder_id')
             ->leftJoin('folder_payment_orders as orders', 'orders.id', '=', 'purchases.folder_payment_order_id')
+            ->leftJoin('tax_documents as invoices', function ($join): void {
+                $join->on('invoices.purchase_id', '=', 'purchases.id')
+                    ->where('invoices.purchase_type', '=', 'folder')
+                    ->where('invoices.issuer_type', '=', 'seller');
+            })
             ->selectRaw("'folder' as item_type")
             ->addSelect($this->purchaseColumns('purchases', 'users', 'items', 'orders', 'name'));
 
@@ -47,6 +64,11 @@ class PurchaseAdminController extends Controller
             ->leftJoin('users as users', 'users.id', '=', 'purchases.buyer_id')
             ->leftJoin('catalogs as items', 'items.id', '=', 'purchases.catalog_id')
             ->leftJoin('catalog_payment_orders as orders', 'orders.id', '=', 'purchases.catalog_payment_order_id')
+            ->leftJoin('tax_documents as invoices', function ($join): void {
+                $join->on('invoices.purchase_id', '=', 'purchases.id')
+                    ->where('invoices.purchase_type', '=', 'catalog')
+                    ->where('invoices.issuer_type', '=', 'seller');
+            })
             ->selectRaw("'catalog' as item_type")
             ->addSelect($this->purchaseColumns('purchases', 'users', 'items', 'orders', 'name'));
 
@@ -90,6 +112,11 @@ class PurchaseAdminController extends Controller
                 'razorpayOrderId' => $purchase->order_id,
                 'razorpayPaymentId' => $purchase->payment_id,
                 'orderStatus' => $purchase->order_status,
+                'invoice' => $purchase->invoice_id ? [
+                    'id' => $purchase->invoice_id,
+                    'number' => $purchase->invoice_number,
+                    'status' => $purchase->invoice_status,
+                ] : null,
                 'purchasedAt' => $purchase->purchased_at,
             ]);
 
@@ -106,9 +133,9 @@ class PurchaseAdminController extends Controller
         $isFolder = $model instanceof FolderPurchase;
         $isCatalog = $model instanceof CatalogPurchase;
         $model->load(match (true) {
-            $isFolder => ['buyer', 'folder.previewFiles', 'paymentOrder'],
-            $isCatalog => ['buyer', 'catalog.previewFiles', 'paymentOrder'],
-            default => ['buyer', 'design.owner', 'paymentOrder'],
+            $isFolder => ['buyer', 'folder.previewFiles', 'paymentOrder', 'taxDocument'],
+            $isCatalog => ['buyer', 'catalog.previewFiles', 'paymentOrder', 'taxDocument'],
+            default => ['buyer', 'design.owner', 'paymentOrder', 'taxDocument'],
         });
 
         if ($isCatalog) {
@@ -152,6 +179,7 @@ class PurchaseAdminController extends Controller
                 'lastReconciledAt' => $model->paymentOrder?->last_reconciled_at?->toIso8601String(),
                 'purchasedAt' => $model->purchased_at?->toIso8601String(),
                 'buyer' => $model->buyer?->toMobileArray(),
+                'invoice' => $model->taxDocument?->summary(),
             ],
             'statusOptions' => ['paid', 'pending', 'refunded'],
         ]);
@@ -176,6 +204,35 @@ class PurchaseAdminController extends Controller
         return redirect()->route('admin.purchases.index')->with('success', 'Purchase record deleted.');
     }
 
+    public function generateInvoice(string $purchase): RedirectResponse
+    {
+        $model = $this->findPurchase($purchase);
+        if ($model->status !== 'paid') {
+            return back()->with('error', 'Only paid purchases can have an invoice.');
+        }
+
+        $document = $this->taxDocuments->generateForPurchase($model);
+
+        return $document->status === 'issued'
+            ? back()->with('success', 'Invoice is ready.')
+            : back()->with('error', 'Invoice generation failed. Check the application log and retry.');
+    }
+
+    public function downloadInvoice(string $document): StreamedResponse
+    {
+        $invoice = TaxDocument::query()->where('public_id', $document)->where('status', 'issued')->firstOrFail();
+        abort_unless(filled($invoice->pdf_disk) && filled($invoice->pdf_path), 404);
+        abort_unless(Storage::disk($invoice->pdf_disk)->exists($invoice->pdf_path), 404);
+        $binary = Storage::disk($invoice->pdf_disk)->get($invoice->pdf_path);
+        abort_unless(hash_equals((string) $invoice->pdf_sha256, hash('sha256', $binary)), 409, 'Invoice integrity check failed.');
+
+        return response()->streamDownload(
+            static fn () => print $binary,
+            str_replace(['/', '\\'], '-', $invoice->document_number).'.pdf',
+            ['Content-Type' => 'application/pdf', 'Cache-Control' => 'private, no-store'],
+        );
+    }
+
     /** @return array<int, string> */
     private function purchaseColumns(string $purchase, string $user, string $item, string $order, string $itemName): array
     {
@@ -195,6 +252,9 @@ class PurchaseAdminController extends Controller
             "{$item}.{$itemName} as item_name",
             "{$order}.razorpay_order_id as order_id",
             "{$order}.status as order_status",
+            'invoices.public_id as invoice_id',
+            'invoices.document_number as invoice_number',
+            'invoices.status as invoice_status',
         ];
     }
 

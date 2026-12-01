@@ -27,6 +27,7 @@ type PurchaseRow = {
     itemName: string | null;
     itemId: string | null;
     buyer: { name: string | null; countryCode: string; mobileNumber: string } | null;
+    invoice: { id: string; number: string; status: string } | null;
 };
 type Props = {
     purchases: { data: PurchaseRow[]; links: { url: string | null; label: string; active: boolean }[] };
@@ -135,7 +136,7 @@ export default function AdminPurchasesIndex({ purchases, filters, statusOptions 
                         <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
                             <thead className="bg-slate-50/80 dark:bg-slate-950/60">
                                 <tr>
-                                    {['Item', 'Buyer', 'Amount', 'Payment references', 'Status', 'Purchased', 'Actions'].map((heading) => (
+                                    {['Item', 'Buyer', 'Amount', 'Payment references', 'Status', 'Invoice', 'Purchased', 'Actions'].map((heading) => (
                                         <th
                                             key={heading}
                                             className="px-5 py-3.5 text-left text-[11px] font-bold tracking-wider text-slate-500 uppercase"
@@ -207,6 +208,22 @@ export default function AdminPurchasesIndex({ purchases, filters, statusOptions 
                                             {purchase.orderStatus && purchase.orderStatus !== purchase.status ? (
                                                 <p className="mt-1 text-xs text-slate-400">Order: {purchase.orderStatus}</p>
                                             ) : null}
+                                        </td>
+                                        <td className="px-5 py-4">
+                                            {purchase.invoice ? (
+                                                <>
+                                                    <AdminStatusBadge
+                                                        tone={purchase.invoice.status === 'issued' ? 'success' : purchase.invoice.status === 'failed' ? 'danger' : 'warning'}
+                                                    >
+                                                        {purchase.invoice.status}
+                                                    </AdminStatusBadge>
+                                                    <p className="mt-1 max-w-44 truncate font-mono text-[11px] text-slate-400" title={purchase.invoice.number}>
+                                                        {purchase.invoice.number}
+                                                    </p>
+                                                </>
+                                            ) : (
+                                                <span className="text-xs text-slate-400">Not generated</span>
+                                            )}
                                         </td>
                                         <td className="px-5 py-4 text-sm text-slate-500">
                                             {purchase.purchasedAt ? new Date(purchase.purchasedAt).toLocaleString() : 'Not completed'}
