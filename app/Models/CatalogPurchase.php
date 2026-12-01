@@ -58,4 +58,9 @@ class CatalogPurchase extends Model
     {
         return $this->hasOne(SaleEarning::class, 'catalog_purchase_id');
     }
+
+    public function taxDocument(): HasOne
+    {
+        return $this->hasOne(TaxDocument::class, 'purchase_id')->where('purchase_type', 'catalog');
+    }
 }

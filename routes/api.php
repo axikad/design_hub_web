@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\ProfileContactController;
 use App\Http\Controllers\Api\V1\SellerPricingController;
 use App\Http\Controllers\Api\V1\SellerWalletController;
 use App\Http\Controllers\Api\V1\SellerWithdrawalController;
+use App\Http\Controllers\Api\V1\TaxDocumentController;
 use App\Http\Controllers\Api\V1\UploadController;
 use App\Http\Controllers\Api\V1\UserController;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +41,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         ->middleware('signed');
     Route::get('files/catalogs/{catalogId}/download', [CatalogPackageController::class, 'streamDownload'])
         ->name('files.catalogs.download')
+        ->middleware('signed');
+    Route::get('files/invoices/{document}', [TaxDocumentController::class, 'stream'])
+        ->name('files.invoices')
         ->middleware('signed');
 
     Route::middleware('optional.sanctum')->group(function () {
@@ -78,6 +82,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::get('users/me/folders', [UserController::class, 'myFolders']);
         Route::get('users/me/catalogs', [UserController::class, 'myCatalogs']);
         Route::get('users/me/purchases', [UserController::class, 'purchases']);
+        Route::get('users/me/invoices', [TaxDocumentController::class, 'index']);
+        Route::get('users/me/invoices/{documentId}', [TaxDocumentController::class, 'show']);
+        Route::post('users/me/invoices/{documentId}/download', [TaxDocumentController::class, 'download']);
         Route::get('users/me/saved-designs', [UserController::class, 'savedDesigns']);
         Route::put('users/me/saved-designs/{designId}', [UserController::class, 'saveDesign']);
         Route::delete('users/me/saved-designs/{designId}', [UserController::class, 'unsaveDesign']);

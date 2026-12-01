@@ -1,6 +1,6 @@
 # Invoicing, Buyer GSTIN and Seller KYC Plan
 
-Last reviewed: 30 November 2026
+Last reviewed: 1 December 2026
 
 This file is the implementation tracker for three connected marketplace tasks:
 
@@ -14,9 +14,9 @@ This file is the implementation tracker for three connected marketplace tasks:
 
 There are 15 high-level deliverables in this plan.
 
-- [x] 6 completed foundations
-- [~] 2 partially implemented foundations
-- [ ] 7 pending deliverables
+- [x] 8 completed foundations
+- [~] 4 partially implemented foundations
+- [ ] 3 pending deliverables
 
 ### Current implementation audit
 
@@ -29,14 +29,14 @@ There are 15 high-level deliverables in this plan.
 | Done | Buyer billing state | Checkout supports a dedicated buyer billing profile, optional GSTIN, explicit save consent and an immutable payment-order snapshot. |
 | Partial | Checkout tax breakdown | The backend returns a tax breakdown, but invoice identity data and invoice availability are not yet included. |
 | Partial | Invoicing policy | The seller-to-buyer marketplace model is selected for implementation; final tax wording and statutory treatment still require CA confirmation before live invoices are enabled. |
-| Pending | Invoice database and numbering | No immutable invoice/document model or financial-year numbering service exists. |
-| Pending | Invoice PDF generation | No backend PDF renderer, secure file storage or integrity hash exists. |
-| Pending | Invoice APIs and admin UI | No invoice list/detail/download/regenerate controls exist. |
-| Done | Buyer GSTIN checkout API flow | Design, folder and catalog checkout APIs accept optional GSTIN identity/address data, validate it locally and save it only with explicit consent. Client UI remains pending. |
+| Done | Invoice database and numbering | Generic immutable tax documents and locked per-issuer, per-type, financial-year sequences are implemented. |
+| Done | Invoice PDF generation | Paid purchases generate private PDFs with a stored SHA-256 integrity hash and retry support. |
+| Partial | Invoice APIs and admin UI | Buyer list/detail/secure-download APIs exist; dedicated admin invoice UI remains pending. |
+| Done | Buyer GSTIN checkout API flow | Design, folder and catalog checkout APIs accept optional GSTIN identity/address data, validate it locally and save it only with explicit consent. Web checkout UI is complete; mobile remains pending. |
 | Pending | GSTIN active verification | Current validation checks basic format/state prefix only; it does not prove that a GSTIN is active or belongs to the entered buyer. |
 | Pending | Seller KYC data model | No dedicated seller KYC/profile/document/review tables exist. |
 | Pending | Seller KYC workflow and selling gate | There is no submit/review/reject/verify lifecycle and no publish restriction. |
-| Pending | Web and mobile integration | Clients do not yet expose invoices, buyer GST details or seller KYC screens. |
+| Partial | Web and mobile integration | Web buyer billing/GSTIN checkout is complete. Invoice client screens, mobile billing and seller KYC screens remain pending. |
 
 ## Non-negotiable architecture rules
 
@@ -95,7 +95,7 @@ Skipping GSTIN means a B2C/unregistered-recipient checkout. It must not automati
 - [x] Accept billing details in checkout preview and order creation for design, folder and catalog purchases.
 - [x] Add an explicit `saveToProfile` boolean; never silently overwrite the user's profile.
 - [x] Snapshot submitted/verified billing details onto the payment order before payment.
-- [ ] Copy the snapshot to the purchase invoice after payment verification.
+- [x] Copy the snapshot to the purchase invoice after payment verification.
 - [x] Never trust a client-supplied tax amount, tax rate, seller identity or invoice total.
 
 ### GSTIN validation levels
@@ -186,11 +186,11 @@ Recommended constraints:
 
 ### Invoice number service
 
-- [ ] Allocate the next number inside a database transaction with a locked counter row.
-- [ ] Keep a separate sequence per document type and financial year.
-- [ ] Never derive the next number with `COUNT(*) + 1`.
-- [ ] Never reuse a number after failure, void or deletion.
-- [ ] Make generation idempotent using the paid purchase/payment identifier.
+- [x] Allocate the next number inside a database transaction with a locked counter row.
+- [x] Keep a separate sequence per issuer, document type and financial year.
+- [x] Never derive the next number with `COUNT(*) + 1`.
+- [x] Never reuse a number after failure, void or deletion.
+- [x] Make generation idempotent using the paid purchase/payment identifier.
 
 ### Invoice contents
 
@@ -213,11 +213,11 @@ Official invoice-field reference:
 
 ### Generation and storage
 
-- [ ] Generate the invoice after the payment webhook/service marks the purchase paid.
-- [ ] Render PDF on the backend from an immutable snapshot.
-- [ ] Store PDFs on a private disk, not under a public predictable URL.
-- [ ] Store a SHA-256 hash so document integrity can be checked.
-- [ ] Serve downloads through authorization plus an expiring signed route.
+- [x] Generate the invoice after the payment webhook/service marks the purchase paid.
+- [x] Render PDF on the backend from an immutable snapshot.
+- [x] Store PDFs on a private disk, not under a public predictable URL.
+- [x] Store a SHA-256 hash so document integrity can be checked.
+- [x] Serve downloads through authorization plus an expiring signed route.
 - [ ] Queue PDF generation and retry safely without allocating another invoice number.
 - [ ] Add an admin action to retry failed rendering without modifying the snapshot.
 

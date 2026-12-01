@@ -267,7 +267,7 @@ class UserController extends Controller
     public function purchases(Request $request)
     {
         $rows = Purchase::query()
-            ->with(['design.owner'])
+            ->with(['design.owner', 'taxDocument'])
             ->where('buyer_id', $request->user()->id)
             ->where('status', 'paid')
             ->where('payment_environment', $this->paymentSettings->environment())

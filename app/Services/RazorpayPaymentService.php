@@ -16,6 +16,7 @@ class RazorpayPaymentService
         private readonly SaleEarningService $earnings,
         private readonly BuyerCheckoutPricingService $checkoutPricing,
         private readonly IndiaGstCalculator $gst,
+        private readonly TaxDocumentService $taxDocuments,
     ) {}
 
     public function isConfigured(): bool
@@ -207,6 +208,7 @@ class RazorpayPaymentService
                 'designId' => $design->public_id,
                 'status' => 'paid',
                 'purchaseId' => $purchase->public_id,
+                'invoice' => $purchase->taxDocument?->summary(),
             ];
         }
 
@@ -228,7 +230,7 @@ class RazorpayPaymentService
         PaymentOrder $paymentOrder,
         string $paymentId,
     ): Purchase {
-        return DB::transaction(function () use ($buyer, $design, $paymentOrder, $paymentId) {
+        $purchase = DB::transaction(function () use ($buyer, $design, $paymentOrder, $paymentId) {
             $paymentOrder->update([
                 'razorpay_payment_id' => $paymentId,
                 'status' => 'paid',
@@ -252,6 +254,10 @@ class RazorpayPaymentService
 
             return $purchase;
         });
+
+        $this->taxDocuments->generateForPurchase($purchase);
+
+        return $purchase;
     }
 
     private function paidStatus(User $buyer, Design $design): ?array
@@ -267,6 +273,7 @@ class RazorpayPaymentService
             'designId' => $design->public_id,
             'status' => 'paid',
             'purchaseId' => $purchase->public_id,
+            'invoice' => $purchase->taxDocument?->summary(),
         ];
     }
 

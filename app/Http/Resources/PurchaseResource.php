@@ -16,6 +16,13 @@ class PurchaseResource extends JsonResource
             'currency' => $this->currency,
             'status' => $this->status,
             'purchasedAt' => $this->purchased_at?->utc()->toIso8601String(),
+            'invoice' => $this->whenLoaded('taxDocument', fn () => $this->taxDocument === null ? null : [
+                'id' => $this->taxDocument->public_id,
+                'number' => $this->taxDocument->document_number,
+                'status' => $this->taxDocument->status,
+                'issuedAt' => $this->taxDocument->issued_at?->utc()->toIso8601String(),
+                'downloadAvailable' => $this->taxDocument->status === 'issued' && filled($this->taxDocument->pdf_path),
+            ]),
         ];
     }
 }
