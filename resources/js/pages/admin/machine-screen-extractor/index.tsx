@@ -118,22 +118,13 @@ export default function MachineScreenExtractorPage({ enabled, result }: Props) {
                         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
                             <div className="space-y-3">
                                 <Label>Machine-screen image</Label>
-                                <div className="flex flex-col gap-3 sm:flex-row">
-                                    <Button type="button" variant="outline" className="h-11 rounded-xl" asChild>
-                                        <label htmlFor="machineScreenCamera" className="cursor-pointer">
-                                            <Camera className="size-4" />
-                                            Take photo
-                                        </label>
-                                    </Button>
-                                    <Button type="button" variant="outline" className="h-11 rounded-xl" asChild>
-                                        <label htmlFor="machineScreenGallery" className="cursor-pointer">
-                                            <Upload className="size-4" />
-                                            Choose from gallery
-                                        </label>
-                                    </Button>
-                                </div>
-                                <input id="machineScreenCamera" type="file" accept="image/*" capture="environment" className="sr-only" onChange={(event) => chooseImage(event.target.files?.[0] ?? null)} />
-                                <input id="machineScreenGallery" type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => chooseImage(event.target.files?.[0] ?? null)} />
+                                <Button type="button" variant="outline" className="h-11 rounded-xl" asChild>
+                                    <label htmlFor="machineScreenImage" className="cursor-pointer">
+                                        <Upload className="size-4" />
+                                        Select image
+                                    </label>
+                                </Button>
+                                <input id="machineScreenImage" type="file" accept="image/*" className="sr-only" onChange={(event) => chooseImage(event.target.files?.[0] ?? null)} />
                                 <InputError message={errors.machineScreen} />
                                 {data.machineScreen ? <p className="text-xs text-slate-500">{data.machineScreen.name} · {formatBytes(data.machineScreen.size)}</p> : null}
                                 {progress ? <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full bg-indigo-600 transition-all" style={{ width: `${progress.percentage}%` }} /></div> : null}
