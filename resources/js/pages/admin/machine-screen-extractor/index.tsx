@@ -117,21 +117,23 @@ export default function MachineScreenExtractorPage({ enabled, result }: Props) {
                     <AdminFormPanel title="Take or upload a machine-screen photo" description="Use a clear, straight photo with the complete screen visible. JPG, PNG or WebP up to 10 MB. The demo does not store the image." icon={Camera}>
                         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
                             <div className="space-y-3">
-                                <Label>Machine-screen image</Label>
-                                <Button type="button" variant="outline" className="h-11 rounded-xl" asChild>
-                                    <label htmlFor="machineScreenImage" className="cursor-pointer">
-                                        <Upload className="size-4" />
-                                        Select image
-                                    </label>
-                                </Button>
+                                <Label htmlFor="machineScreenImage" className="block">Machine-screen image</Label>
+                                <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+                                    <Button type="button" variant="outline" className="h-11 rounded-xl sm:w-auto" asChild>
+                                        <label htmlFor="machineScreenImage" className="cursor-pointer">
+                                            <Upload className="size-4" />
+                                            Select image
+                                        </label>
+                                    </Button>
+                                    <Button type="submit" disabled={!enabled || processing || !data.machineScreen} className="h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 sm:w-auto">
+                                        {processing ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                                        {processing ? 'Reading screen...' : 'Extract details'}
+                                    </Button>
+                                </div>
                                 <input id="machineScreenImage" type="file" accept="image/*" className="sr-only" onChange={(event) => chooseImage(event.target.files?.[0] ?? null)} />
                                 <InputError message={errors.machineScreen} />
                                 {data.machineScreen ? <p className="text-xs text-slate-500">{data.machineScreen.name} · {formatBytes(data.machineScreen.size)}</p> : null}
                                 {progress ? <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full bg-indigo-600 transition-all" style={{ width: `${progress.percentage}%` }} /></div> : null}
-                                <Button type="submit" disabled={!enabled || processing || !data.machineScreen} className="rounded-xl bg-indigo-600 hover:bg-indigo-700">
-                                    {processing ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-                                    {processing ? 'Reading screen...' : 'Extract details'}
-                                </Button>
                             </div>
                             <div className="flex aspect-[4/3] items-center justify-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-950/40">
                                 {previewUrl ? <img src={previewUrl} alt="Selected machine screen" className="h-full w-full object-contain" /> : <div className="text-center text-slate-400"><ImageIcon className="mx-auto mb-2 size-8" /><p className="text-xs">Image preview</p></div>}
