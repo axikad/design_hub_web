@@ -130,7 +130,7 @@ export default function MachineScreenExtractorPage({ enabled, result }: Props) {
                                         {processing ? 'Reading screen...' : 'Extract details'}
                                     </Button>
                                 </div>
-                                <input id="machineScreenImage" type="file" accept="image/*" className="sr-only" onChange={(event) => chooseImage(event.target.files?.[0] ?? null)} />
+                                <input id="machineScreenImage" type="file" className="sr-only" onChange={(event) => chooseImage(event.target.files?.[0] ?? null)} />
                                 <InputError message={errors.machineScreen} />
                                 {data.machineScreen ? <p className="text-xs text-slate-500">{data.machineScreen.name} · {formatBytes(data.machineScreen.size)}</p> : null}
                                 {progress ? <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"><div className="h-full bg-indigo-600 transition-all" style={{ width: `${progress.percentage}%` }} /></div> : null}
