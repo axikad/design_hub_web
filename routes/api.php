@@ -93,6 +93,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('designs/search-by-image', DesignImageSearchController::class)
             ->name('designs.search-by-image');
         Route::post('designs', [DesignController::class, 'store']);
+        Route::post('designs/{designId}/publish', [DesignController::class, 'publish']);
         Route::patch('designs/{designId}', [DesignController::class, 'update']);
         Route::delete('designs/{designId}', [DesignController::class, 'destroy']);
         Route::post('designs/{designId}/download', [DesignController::class, 'download']);

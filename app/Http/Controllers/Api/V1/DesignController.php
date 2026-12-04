@@ -189,6 +189,12 @@ class DesignController extends Controller
             ->where('public_id', $designId)
             ->first();
 
+        if ($design !== null
+            && $design->publication_status !== Design::PUBLICATION_PUBLISHED
+            && $design->user_id !== $request->user()?->id) {
+            $design = null;
+        }
+
         if ($design === null) {
             return ApiResponse::error('Design not found.', 'design_not_found', 404);
         }
@@ -201,11 +207,14 @@ class DesignController extends Controller
 
     public function store(Request $request)
     {
-        $this->sellerKyc->ensureCanPublish($request->user());
+        $seller = $request->user()->loadMissing('sellerProfile.payoutAccount');
+        $publicationStatus = $this->sellerKyc->capabilities($seller)['canPublish']
+            ? Design::PUBLICATION_PUBLISHED
+            : Design::PUBLICATION_DRAFT;
         $validated = $this->validatedDesignPayload($request);
         $this->validateStoredPreviewUniqueness($validated['images']);
 
-        $design = DB::transaction(function () use ($request, $validated) {
+        $design = DB::transaction(function () use ($request, $validated, $publicationStatus) {
             $design = Design::query()->create([
                 'user_id' => $request->user()->id,
                 'design_type_id' => $validated['design_type_id'],
@@ -215,6 +224,7 @@ class DesignController extends Controller
                 'category_id' => $validated['categoryId'],
                 'show_price' => $validated['showPrice'],
                 'publish_date' => $validated['publishDate'],
+                'publication_status' => $publicationStatus,
                 'details' => $validated['details'],
                 'images' => $validated['images'],
                 'files' => $validated['files'],
@@ -241,7 +251,35 @@ class DesignController extends Controller
         return ApiResponse::data(
             (new DesignResource($design))->resolve($request),
             201,
-            'Design created successfully.',
+            $design->publication_status === Design::PUBLICATION_DRAFT
+                ? 'Design saved as a draft. Complete KYC before publishing it.'
+                : 'Design created successfully.',
+        );
+    }
+
+    public function publish(Request $request, string $designId)
+    {
+        $design = Design::query()->listed()->where('public_id', $designId)->first();
+
+        if ($design === null) {
+            return ApiResponse::error('Design not found.', 'design_not_found', 404);
+        }
+
+        if ($design->user_id !== $request->user()->id) {
+            return ApiResponse::error('You cannot publish this design.', 'design_publish_forbidden', 403);
+        }
+
+        $this->sellerKyc->ensureCanPublish($request->user()->loadMissing('sellerProfile.payoutAccount'));
+        $design->update([
+            'publication_status' => Design::PUBLICATION_PUBLISHED,
+            'publish_date' => $design->publish_date ?? now(config('designhub.marketplace_timezone'))->toDateString(),
+        ]);
+
+        $design->load(['owner', 'type.category', 'fileType', 'variants.type']);
+
+        return ApiResponse::data(
+            (new DesignResource($design))->resolve($request),
+            message: 'Design published successfully.',
         );
     }
 

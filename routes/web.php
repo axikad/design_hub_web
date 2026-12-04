@@ -178,6 +178,9 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::get('admin/designs/search-by-image', [DesignAdminController::class, 'imageSearchFallback'])
         ->middleware('permission:designs.read')
         ->name('admin.designs.search-by-image.fallback');
+    Route::post('admin/designs/{design}/publish', [DesignAdminController::class, 'publish'])
+        ->middleware('permission:designs.update')
+        ->name('admin.designs.publish');
 
     Route::resource('admin/designs', DesignAdminController::class)
         ->parameters(['designs' => 'design'])

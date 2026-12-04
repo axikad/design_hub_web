@@ -110,7 +110,7 @@ class PaymentController extends Controller
             );
         }
 
-        $design = Design::query()->listed()->where('public_id', $validated['designId'])->first();
+        $design = Design::query()->listed()->published()->where('public_id', $validated['designId'])->first();
 
         if ($design === null) {
             return ApiResponse::error('Design not found.', 'design_not_found', 404);
@@ -143,7 +143,7 @@ class PaymentController extends Controller
 
     public function purchaseStatus(Request $request, string $designId)
     {
-        $design = Design::query()->listed()->where('public_id', $designId)->first();
+        $design = Design::query()->listed()->published()->where('public_id', $designId)->first();
 
         if ($design === null) {
             return ApiResponse::error('Design not found.', 'design_not_found', 404);
@@ -197,7 +197,7 @@ class PaymentController extends Controller
             return ApiResponse::error('Payments are not configured yet.', 'payments_unavailable', 503);
         }
 
-        $design = Design::query()->listed()->where('public_id', $validated['designId'])->first();
+        $design = Design::query()->listed()->published()->where('public_id', $validated['designId'])->first();
 
         if ($design === null) {
             return ApiResponse::error('Design not found.', 'design_not_found', 404);
@@ -254,7 +254,7 @@ class PaymentController extends Controller
             return ApiResponse::error('Payments are not configured yet.', 'payments_unavailable', 503);
         }
 
-        $design = Design::query()->listed()->where('public_id', $validated['designId'])->first();
+        $design = Design::query()->listed()->published()->where('public_id', $validated['designId'])->first();
 
         if ($design === null) {
             return ApiResponse::error('Design not found.', 'design_not_found', 404);

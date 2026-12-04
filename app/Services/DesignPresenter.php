@@ -41,6 +41,7 @@ class DesignPresenter
             'categoryName' => $formCategory?->name ?? $design->type?->category?->name,
             'showPrice' => $design->show_price,
             'publishDate' => $design->publish_date?->format('Y-m-d'),
+            'publicationStatus' => $design->publication_status ?? Design::PUBLICATION_PUBLISHED,
             'pricePaise' => $design->price_paise,
             'sequenceType' => $design->sequence_type,
             'measurementUnit' => 'mm',

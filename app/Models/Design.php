@@ -10,6 +10,10 @@ use Illuminate\Support\Str;
 
 class Design extends Model
 {
+    public const PUBLICATION_DRAFT = 'draft';
+
+    public const PUBLICATION_PUBLISHED = 'published';
+
     protected $appends = ['display_name'];
 
     protected $fillable = [
@@ -22,6 +26,7 @@ class Design extends Model
         'category_id',
         'show_price',
         'publish_date',
+        'publication_status',
         'details',
         'images',
         'files',
@@ -112,12 +117,16 @@ class Design extends Model
     {
         $date ??= now(config('designhub.marketplace_timezone'))->toDateString();
 
-        return $query->whereDate('publish_date', '<=', $date);
+        return $query
+            ->where('publication_status', self::PUBLICATION_PUBLISHED)
+            ->whereDate('publish_date', '<=', $date);
     }
 
     public function scopeScheduledFor($query, string $date)
     {
-        return $query->whereDate('publish_date', $date);
+        return $query
+            ->where('publication_status', self::PUBLICATION_PUBLISHED)
+            ->whereDate('publish_date', $date);
     }
 
     public function scopeForUserMachines($query, ?User $user)

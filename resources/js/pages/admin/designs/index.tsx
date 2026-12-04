@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { AlertCircle, ImageIcon, LoaderCircle, Pencil, RotateCcw, ScanSearch, Search, X } from 'lucide-react';
+import { AlertCircle, ImageIcon, LoaderCircle, Pencil, RotateCcw, ScanSearch, Search, Send, X } from 'lucide-react';
 import { type ChangeEvent, type FormEventHandler, useEffect, useRef, useState } from 'react';
 
 type Option = { id: string; name?: string; label?: string; extension?: string };
@@ -30,6 +30,7 @@ type DesignRow = {
     designFileTypeName?: string | null;
     createdAt: string | null;
     similarityScore?: number;
+    publicationStatus: 'draft' | 'published';
 };
 type Props = {
     designs: { data: DesignRow[]; links: { url: string | null; label: string; active: boolean }[] };
@@ -139,6 +140,16 @@ export default function AdminDesignsIndex({ designs, owners, machines, fileTypes
             },
         );
         event.target.value = '';
+    };
+
+    const publishDesign = (design: DesignRow) => {
+        router.post(route('admin.designs.publish', design.id), {}, {
+            preserveScroll: true,
+            onError: (errors) => {
+                const message = errors.kyc ?? Object.values(errors)[0];
+                setToastMessage(typeof message === 'string' ? message : 'The design could not be published.');
+            },
+        });
     };
 
     return (
@@ -323,6 +334,9 @@ export default function AdminDesignsIndex({ designs, owners, machines, fileTypes
                                                         {design.displayName || design.title}
                                                     </p>
                                                     <p className="mt-1 text-xs text-slate-400">{design.id}</p>
+                                                    <AdminStatusBadge className="mt-2" tone={design.publicationStatus === 'published' ? 'success' : 'warning'}>
+                                                        {design.publicationStatus === 'published' ? 'Published' : 'Draft · KYC required'}
+                                                    </AdminStatusBadge>
                                                     {design.similarityScore !== undefined ? (
                                                         <span className="mt-2 inline-flex rounded-full bg-indigo-100 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                                                             {design.similarityScore}% match
@@ -354,6 +368,11 @@ export default function AdminDesignsIndex({ designs, owners, machines, fileTypes
                                         ) : null}
                                         <td className="px-5 py-4">
                                             <div className="flex gap-2">
+                                                {canUpdate && design.publicationStatus === 'draft' ? (
+                                                    <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => publishDesign(design)}>
+                                                        <Send className="size-3.5" /> Publish
+                                                    </Button>
+                                                ) : null}
                                                 {canUpdate ? (
                                                     <Button asChild variant="outline" size="sm" className="rounded-lg">
                                                         <Link href={route('admin.designs.edit', design.id)}>

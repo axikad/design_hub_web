@@ -201,6 +201,7 @@ class DesignAdminController extends Controller
             'machineName' => $design->machine?->name ?? $design->machineType?->machine?->name,
             'machineTypeName' => $design->machineType?->name,
             'thumbnailUri' => $presented['images'][0]['thumbnailUri'] ?? $presented['imageUri'],
+            'publicationStatus' => $design->publication_status ?? Design::PUBLICATION_PUBLISHED,
         ]);
     }
 
@@ -221,7 +222,9 @@ class DesignAdminController extends Controller
         $this->validateUploadedPreviewUniqueness($request);
 
         $owner = User::query()->where('public_id', $validated['ownerId'])->firstOrFail();
-        $this->sellerKyc->ensureCanPublish($owner->loadMissing('sellerProfile.payoutAccount'));
+        $publicationStatus = $this->sellerKyc->capabilities($owner->loadMissing('sellerProfile.payoutAccount'))['canPublish']
+            ? Design::PUBLICATION_PUBLISHED
+            : Design::PUBLICATION_DRAFT;
         $validated['variants'] = $this->storeVariantImages($request, $owner, $validated['variants']);
 
         $previewImages = $validated['previewImagesEnabled'] ? $this->storePreviewImages($request, $owner) : [];
@@ -229,7 +232,7 @@ class DesignAdminController extends Controller
         $stitchFiles = $validated['stitchFilesEnabled'] ? $this->storeStitchFiles($request, $owner) : [];
         $firstStitchFile = $stitchFiles[0] ?? null;
 
-        $design = DB::transaction(function () use ($owner, $validated, $previewImages, $previewPath, $stitchFiles, $firstStitchFile) {
+        $design = DB::transaction(function () use ($owner, $validated, $previewImages, $previewPath, $stitchFiles, $firstStitchFile, $publicationStatus) {
             $design = Design::query()->create([
                 'user_id' => $owner->id,
                 'design_type_id' => $validated['designTypeId'],
@@ -238,6 +241,7 @@ class DesignAdminController extends Controller
                 'machine_type_id' => $validated['machineTypeId'],
                 'category_id' => $validated['categoryId'],
                 'title' => $validated['title'],
+                'publication_status' => $publicationStatus,
                 'price_paise' => $validated['pricePaise'],
                 'size' => $validated['size'],
                 'color' => '',
@@ -258,7 +262,12 @@ class DesignAdminController extends Controller
         $this->watermarks->syncDesign($design);
         $this->imageMatching->syncDesign($design->fresh());
 
-        return redirect()->route('admin.designs.index')->with('success', 'Design created.');
+        return redirect()->route('admin.designs.index')->with(
+            'success',
+            $design->publication_status === Design::PUBLICATION_DRAFT
+                ? 'Design saved as a draft. Complete seller KYC before publishing it.'
+                : 'Design created and published.',
+        );
     }
 
     public function edit(Request $request, string $design): Response
@@ -308,7 +317,6 @@ class DesignAdminController extends Controller
         $this->validateUploadedPreviewUniqueness($request, $model);
 
         $owner = User::query()->where('public_id', $validated['ownerId'])->firstOrFail();
-        $this->sellerKyc->ensureCanPublish($owner->loadMissing('sellerProfile.payoutAccount'));
         $oldVariantImagePaths = $model->variants()->pluck('image_path')->filter()->all();
         $validated['variants'] = $this->storeVariantImages($request, $owner, $validated['variants']);
 
@@ -373,6 +381,24 @@ class DesignAdminController extends Controller
         $this->imageMatching->syncDesign($model->fresh());
 
         return redirect()->route('admin.designs.index')->with('success', 'Design updated.');
+    }
+
+    public function publish(Request $request, string $design): RedirectResponse
+    {
+        $model = Design::query()
+            ->listed()
+            ->with('owner.sellerProfile.payoutAccount')
+            ->when($request->user()->mustScopeMarketplaceContentToSelf(), fn ($query) => $query->where('user_id', $request->user()->id))
+            ->where('public_id', $design)
+            ->firstOrFail();
+
+        $this->sellerKyc->ensureCanPublish($model->owner);
+        $model->update([
+            'publication_status' => Design::PUBLICATION_PUBLISHED,
+            'publish_date' => $model->publish_date ?? now(config('designhub.marketplace_timezone'))->toDateString(),
+        ]);
+
+        return redirect()->route('admin.designs.index')->with('success', 'Design published successfully.');
     }
 
     public function destroy(Request $request, string $design): RedirectResponse

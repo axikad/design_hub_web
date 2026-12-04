@@ -289,7 +289,7 @@ class UserController extends Controller
         $savedDesigns = SavedDesign::query()
             ->with('design.owner', 'design.type.category')
             ->where('user_id', $request->user()->id)
-            ->whereHas('design', fn ($query) => $query->listed())
+            ->whereHas('design', fn ($query) => $query->listed()->published())
             ->latest('id')
             ->paginate(Pagination::perPage($request))
             ->withQueryString();
@@ -305,7 +305,7 @@ class UserController extends Controller
 
     public function saveDesign(Request $request, string $designId)
     {
-        $design = Design::query()->listed()->where('public_id', $designId)->firstOrFail();
+        $design = Design::query()->listed()->published()->where('public_id', $designId)->firstOrFail();
 
         SavedDesign::query()->firstOrCreate([
             'user_id' => $request->user()->id,
