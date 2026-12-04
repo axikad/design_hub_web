@@ -26,6 +26,8 @@ class SiteSettingController extends Controller
                     ?? Role::query()->where('slug', 'marketplace_user')->value('id'),
                 'imageSearchSimilarity' => $settings->image_search_similarity,
                 'duplicateImageSimilarity' => $settings->duplicate_image_similarity,
+                'otpTestModeEnabled' => (bool) $settings->otp_test_mode_enabled,
+                'otpTestCodeConfigured' => filled($settings->otp_test_code),
                 'whatsappOtpEnabled' => (bool) $settings->whatsapp_otp_enabled,
                 'whatsappTokenConfigured' => filled($settings->whatsapp_access_token),
                 'whatsappPhoneNumberId' => $settings->whatsapp_phone_number_id ?? '',
@@ -65,6 +67,8 @@ class SiteSettingController extends Controller
             ],
             'imageSearchSimilarity' => ['required', 'integer', 'between:1,100'],
             'duplicateImageSimilarity' => ['required', 'integer', 'between:1,100', 'gte:imageSearchSimilarity'],
+            'otpTestModeEnabled' => ['required', 'boolean'],
+            'otpTestCode' => ['nullable', 'string', 'digits:'.(int) config('designhub.otp_length')],
             'whatsappOtpEnabled' => ['required', 'boolean'],
             'whatsappBusinessToken' => ['nullable', 'string', 'max:4096'],
             'whatsappPhoneNumberId' => ['nullable', 'string', 'regex:/^\d+$/', 'max:100'],
@@ -74,6 +78,12 @@ class SiteSettingController extends Controller
         ]);
 
         $setting = SiteSetting::current();
+
+        if ($validated['otpTestModeEnabled'] && blank($validated['otpTestCode'] ?? null) && blank($setting->otp_test_code)) {
+            return back()
+                ->withErrors(['otpTestCode' => 'Enter the fixed test OTP code.'])
+                ->withInput($request->except(['otpTestCode', 'whatsappBusinessToken']));
+        }
 
         if ($validated['whatsappOtpEnabled']) {
             $whatsappErrors = [];
@@ -112,12 +122,17 @@ class SiteSettingController extends Controller
             'default_mobile_registration_role_id' => $mobileRegistrationRole->id,
             'image_search_similarity' => $validated['imageSearchSimilarity'],
             'duplicate_image_similarity' => $validated['duplicateImageSimilarity'],
+            'otp_test_mode_enabled' => $validated['otpTestModeEnabled'],
             'whatsapp_otp_enabled' => $validated['whatsappOtpEnabled'],
             'whatsapp_phone_number_id' => trim((string) ($validated['whatsappPhoneNumberId'] ?? '')) ?: null,
             'whatsapp_otp_template_name' => trim((string) ($validated['whatsappOtpTemplateName'] ?? '')) ?: null,
             'whatsapp_otp_template_language' => trim((string) ($validated['whatsappOtpTemplateLanguage'] ?? '')) ?: 'en',
             'whatsapp_api_version' => strtolower(trim((string) ($validated['whatsappApiVersion'] ?? ''))) ?: 'v24.0',
         ];
+
+        if (filled($validated['otpTestCode'] ?? null)) {
+            $payload['otp_test_code'] = $validated['otpTestCode'];
+        }
 
         if (filled($validated['whatsappBusinessToken'] ?? null)) {
             $payload['whatsapp_access_token'] = trim($validated['whatsappBusinessToken']);

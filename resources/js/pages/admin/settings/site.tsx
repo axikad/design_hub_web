@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
-import { Globe2, ImageIcon, LoaderCircle, MessageCircle, Save, ScanSearch, ShieldCheck, UserRoundCog } from 'lucide-react';
+import { Globe2, ImageIcon, KeyRound, LoaderCircle, MessageCircle, Save, ScanSearch, ShieldCheck, UserRoundCog } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 type SiteSettings = {
@@ -19,6 +19,8 @@ type SiteSettings = {
     defaultMobileRegistrationRoleId: number | null;
     imageSearchSimilarity: number;
     duplicateImageSimilarity: number;
+    otpTestModeEnabled: boolean;
+    otpTestCodeConfigured: boolean;
     whatsappOtpEnabled: boolean;
     whatsappTokenConfigured: boolean;
     whatsappPhoneNumberId: string;
@@ -43,6 +45,8 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
         defaultMobileRegistrationRoleId: settings.defaultMobileRegistrationRoleId?.toString() ?? '',
         imageSearchSimilarity: settings.imageSearchSimilarity.toString(),
         duplicateImageSimilarity: settings.duplicateImageSimilarity.toString(),
+        otpTestModeEnabled: settings.otpTestModeEnabled,
+        otpTestCode: '',
         whatsappOtpEnabled: settings.whatsappOtpEnabled,
         whatsappBusinessToken: '',
         whatsappPhoneNumberId: settings.whatsappPhoneNumberId,
@@ -163,6 +167,52 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
                                 />
                                 <p className="text-xs leading-5 text-slate-500">New uploads at or above this score are rejected. Recommended: 95%.</p>
                                 <InputError message={errors.duplicateImageSimilarity} />
+                            </div>
+                        </div>
+                    </AdminFormPanel>
+
+                    <AdminFormPanel
+                        title="OTP testing"
+                        description="Control the fixed OTP used while testing login, registration, and mobile verification."
+                        icon={KeyRound}
+                    >
+                        <div className="space-y-5">
+                            <div className="flex flex-col gap-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-amber-900/60 dark:bg-amber-950/30">
+                                <div>
+                                    <p className="font-semibold text-slate-900 dark:text-white">Use a fixed test OTP</p>
+                                    <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-400">
+                                        Keep this off for live users. When enabled, every OTP request uses the fixed code below.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={data.otpTestModeEnabled}
+                                    onClick={() => setData('otpTestModeEnabled', !data.otpTestModeEnabled)}
+                                    className={`relative h-7 w-12 shrink-0 rounded-full transition ${data.otpTestModeEnabled ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-600'}`}
+                                >
+                                    <span
+                                        className={`absolute top-1 size-5 rounded-full bg-white shadow-sm transition ${data.otpTestModeEnabled ? 'left-6' : 'left-1'}`}
+                                    />
+                                </button>
+                            </div>
+                            <InputError message={errors.otpTestModeEnabled} />
+
+                            <div className="grid gap-2 sm:max-w-xs">
+                                <Label htmlFor="otpTestCode">Fixed test OTP</Label>
+                                <Input
+                                    id="otpTestCode"
+                                    type="password"
+                                    inputMode="numeric"
+                                    maxLength={4}
+                                    value={data.otpTestCode}
+                                    onChange={(event) => setData('otpTestCode', event.target.value.replace(/\D/g, '').slice(0, 4))}
+                                    autoComplete="new-password"
+                                    placeholder={settings.otpTestCodeConfigured ? 'Code saved — enter only to replace' : 'Enter 4-digit code'}
+                                    className={inputClass}
+                                />
+                                <p className="text-xs leading-5 text-slate-500">The code is encrypted and is never returned to this page.</p>
+                                <InputError message={errors.otpTestCode} />
                             </div>
                         </div>
                     </AdminFormPanel>

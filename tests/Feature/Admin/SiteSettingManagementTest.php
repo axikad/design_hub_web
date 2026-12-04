@@ -47,6 +47,8 @@ class SiteSettingManagementTest extends TestCase
                 'defaultMobileRegistrationRoleId' => $mobileRole->id,
                 'imageSearchSimilarity' => 85,
                 'duplicateImageSimilarity' => 95,
+                'otpTestModeEnabled' => true,
+                'otpTestCode' => '5678',
                 'whatsappOtpEnabled' => true,
                 'whatsappBusinessToken' => 'secret-business-token',
                 'whatsappPhoneNumberId' => '1234567890',
@@ -59,6 +61,9 @@ class SiteSettingManagementTest extends TestCase
 
         $setting = SiteSetting::query()->firstOrFail();
         $this->assertTrue($setting->whatsapp_otp_enabled);
+        $this->assertTrue($setting->otp_test_mode_enabled);
+        $this->assertSame('5678', $setting->otp_test_code);
+        $this->assertNotSame('5678', DB::table('site_settings')->where('id', $setting->id)->value('otp_test_code'));
         $this->assertSame('secret-business-token', $setting->whatsapp_access_token);
         $this->assertNotSame('secret-business-token', DB::table('site_settings')->where('id', $setting->id)->value('whatsapp_access_token'));
 
@@ -67,6 +72,9 @@ class SiteSettingManagementTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('settings.whatsappOtpEnabled', true)
+                ->where('settings.otpTestModeEnabled', true)
+                ->where('settings.otpTestCodeConfigured', true)
+                ->missing('settings.otpTestCode')
                 ->where('settings.whatsappTokenConfigured', true)
                 ->missing('settings.whatsappBusinessToken'));
     }

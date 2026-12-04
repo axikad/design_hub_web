@@ -14,7 +14,10 @@ use Illuminate\Support\Str;
 
 class OtpService
 {
-    public function __construct(private readonly WhatsAppOtpService $whatsApp) {}
+    public function __construct(
+        private readonly WhatsAppOtpService $whatsApp,
+        private readonly OtpCodeService $codes,
+    ) {}
 
     public function request(
         string $flow,
@@ -60,7 +63,7 @@ class OtpService
             }
         }
 
-        $code = $this->generateCode();
+        $code = $this->codes->generate();
         $challenge = OtpChallenge::query()->create([
             'phone_key' => $phoneKey,
             'flow' => $flow,
@@ -172,23 +175,6 @@ class OtpService
         }
 
         return $user;
-    }
-
-    private function generateCode(): string
-    {
-        $length = (int) config('designhub.otp_length');
-        $staticCode = config('designhub.otp_static_code');
-
-        if (
-            (app()->environment('local') || config('designhub.otp_static_enabled'))
-            && is_string($staticCode)
-            && strlen($staticCode) === $length
-            && ctype_digit($staticCode)
-        ) {
-            return $staticCode;
-        }
-
-        return str_pad((string) random_int(0, (10 ** $length) - 1), $length, '0', STR_PAD_LEFT);
     }
 
     private function validateRegistrationName(?string $name): void

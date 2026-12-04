@@ -18,11 +18,7 @@ class WhatsAppOtpDeliveryTest extends TestCase
 
     public function test_enabled_whatsapp_provider_sends_the_generated_otp_with_the_configured_template(): void
     {
-        config([
-            'designhub.otp_static_enabled' => true,
-            'designhub.otp_static_code' => '1234',
-            'designhub.otp_log_code' => false,
-        ]);
+        config(['designhub.otp_log_code' => false]);
         $machine = Machine::query()->create([
             'public_id' => 'embroidery',
             'name' => 'Embroidery',
@@ -31,6 +27,8 @@ class WhatsAppOtpDeliveryTest extends TestCase
         ]);
         $settings = SiteSetting::current();
         $settings->update([
+            'otp_test_mode_enabled' => true,
+            'otp_test_code' => '1234',
             'whatsapp_otp_enabled' => true,
             'whatsapp_access_token' => 'secret-business-token',
             'whatsapp_phone_number_id' => '1234567890',
@@ -64,10 +62,6 @@ class WhatsAppOtpDeliveryTest extends TestCase
 
     public function test_failed_whatsapp_delivery_does_not_leave_an_unusable_otp_challenge(): void
     {
-        config([
-            'designhub.otp_static_enabled' => true,
-            'designhub.otp_static_code' => '1234',
-        ]);
         $machine = Machine::query()->create([
             'public_id' => 'embroidery',
             'name' => 'Embroidery',
@@ -75,6 +69,8 @@ class WhatsAppOtpDeliveryTest extends TestCase
             'sort_order' => 1,
         ]);
         SiteSetting::current()->update([
+            'otp_test_mode_enabled' => true,
+            'otp_test_code' => '1234',
             'whatsapp_otp_enabled' => true,
             'whatsapp_access_token' => 'bad-token',
             'whatsapp_phone_number_id' => '1234567890',

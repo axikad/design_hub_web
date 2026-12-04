@@ -11,7 +11,10 @@ use Illuminate\Support\Facades\Mail;
 
 class ProfileContactOtpService
 {
-    public function __construct(private readonly WhatsAppOtpService $whatsApp) {}
+    public function __construct(
+        private readonly WhatsAppOtpService $whatsApp,
+        private readonly OtpCodeService $codes,
+    ) {}
 
     /** @return array{type: string, destination: string} */
     public function request(
@@ -39,7 +42,7 @@ class ProfileContactOtpService
             }
         }
 
-        $code = $this->generateCode();
+        $code = $this->codes->generate();
         $challenge = ProfileContactChallenge::query()->create([
             'user_id' => $user->id,
             'type' => $type,
@@ -202,23 +205,6 @@ class ProfileContactOtpService
         if (User::query()->where('email', $contact['target'])->where('id', '!=', $user->id)->exists()) {
             throw new \InvalidArgumentException('This email address is already registered.');
         }
-    }
-
-    private function generateCode(): string
-    {
-        $length = (int) config('designhub.otp_length');
-        $staticCode = config('designhub.otp_static_code');
-
-        if (
-            (app()->environment('local') || config('designhub.otp_static_enabled'))
-            && is_string($staticCode)
-            && strlen($staticCode) === $length
-            && ctype_digit($staticCode)
-        ) {
-            return $staticCode;
-        }
-
-        return str_pad((string) random_int(0, (10 ** $length) - 1), $length, '0', STR_PAD_LEFT);
     }
 
     private function mask(string $type, string $target): string

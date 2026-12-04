@@ -38,7 +38,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        $exceptions->dontFlash(['whatsappBusinessToken']);
+        $exceptions->dontFlash(['otpTestCode', 'whatsappBusinessToken']);
 
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request, Throwable $exception) => $request->is('api/*')
