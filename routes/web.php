@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\DesignFileInspectorController;
 use App\Http\Controllers\Admin\DesignFileTypeAdminController;
 use App\Http\Controllers\Admin\FolderAdminController;
 use App\Http\Controllers\Admin\MachineAdminController;
+use App\Http\Controllers\Admin\MachineScreenExtractorController;
 use App\Http\Controllers\Admin\MachineTypeAdminController;
 use App\Http\Controllers\Admin\PurchaseAdminController;
 use App\Http\Controllers\Admin\RoleAdminController;
@@ -163,6 +164,13 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('admin/design-file-inspector', [DesignFileInspectorController::class, 'inspect'])
         ->middleware('permission:design_file_types.read')
         ->name('admin.design-file-inspector.inspect');
+
+    Route::get('admin/machine-screen-extractor', [MachineScreenExtractorController::class, 'index'])
+        ->middleware('permission:design_file_types.read')
+        ->name('admin.machine-screen-extractor.index');
+    Route::post('admin/machine-screen-extractor', [MachineScreenExtractorController::class, 'extract'])
+        ->middleware('permission:design_file_types.read')
+        ->name('admin.machine-screen-extractor.extract');
 
     Route::post('admin/designs/search-by-image', [DesignAdminController::class, 'searchByImage'])
         ->middleware('permission:designs.read')

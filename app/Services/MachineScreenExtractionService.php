@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+class MachineScreenExtractionService
+{
+    public function __construct(
+        private readonly GoogleCloudAccessTokenService $accessTokens,
+        private readonly GeminiImagePreprocessor $preprocessor,
+    ) {}
+
+    public function enabled(): bool
+    {
+        return (bool) config('designhub.machine_screen_extraction.enabled')
+            && filled(config('designhub.machine_screen_extraction.project_id'))
+            && filled(config('designhub.image_matching.gemini.credentials'));
+    }
+
+    /** @return array{model: string, extraction: array<string, mixed>, rawResponse: array<string, mixed>} */
+    public function extract(string $contents, string $mime): array
+    {
+        if (! $this->enabled()) {
+            throw new RuntimeException('Machine-screen extraction is not configured. Check the Google project and service-account settings.');
+        }
+
+        $prepared = $this->preprocessor->prepare($contents, $mime);
+
+        try {
+            $response = Http::acceptJson()
+                ->asJson()
+                ->withToken($this->accessTokens->token())
+                ->withHeaders(['x-goog-user-project' => $this->projectId()])
+                ->timeout((int) config('designhub.machine_screen_extraction.timeout_seconds', 60))
+                ->post($this->endpoint(), [
+                    'contents' => [[
+                        'role' => 'user',
+                        'parts' => [
+                            ['text' => $this->prompt()],
+                            ['inlineData' => [
+                                'mimeType' => $prepared['mime'],
+                                'data' => base64_encode($prepared['contents']),
+                            ]],
+                        ],
+                    ]],
+                    'generationConfig' => [
+                        'temperature' => 0.1,
+                        'maxOutputTokens' => 2048,
+                        'responseMimeType' => 'application/json',
+                        'responseSchema' => $this->responseSchema(),
+                    ],
+                ]);
+        } catch (ConnectionException $exception) {
+            throw new RuntimeException('Unable to connect to Gemini for machine-screen extraction.', previous: $exception);
+        }
+
+        if (! $response->successful()) {
+            throw new RuntimeException(sprintf(
+                'Machine-screen extraction failed (HTTP %d): %s',
+                $response->status(),
+                $response->body(),
+            ));
+        }
+
+        $text = $response->json('candidates.0.content.parts.0.text');
+
+        if (! is_string($text) || trim($text) === '') {
+            throw new RuntimeException('Gemini did not return machine-screen details.');
+        }
+
+        $extraction = json_decode($text, true);
+
+        if (! is_array($extraction)) {
+            throw new RuntimeException('Gemini returned an unreadable machine-screen response.');
+        }
+
+        return [
+            'model' => (string) config('designhub.machine_screen_extraction.model'),
+            'extraction' => $extraction,
+            'rawResponse' => $response->json(),
+        ];
+    }
+
+    private function endpoint(): string
+    {
+        $location = (string) config('designhub.machine_screen_extraction.location', 'global');
+        $model = rawurlencode((string) config('designhub.machine_screen_extraction.model', 'gemini-2.5-flash'));
+        $base = $location === 'global'
+            ? 'https://aiplatform.googleapis.com'
+            : 'https://aiplatform.'.rawurlencode($location).'.rep.googleapis.com';
+
+        return sprintf(
+            '%s/v1/projects/%s/locations/%s/publishers/google/models/%s:generateContent',
+            $base,
+            rawurlencode($this->projectId()),
+            rawurlencode($location),
+            $model,
+        );
+    }
+
+    private function projectId(): string
+    {
+        return (string) config('designhub.machine_screen_extraction.project_id');
+    }
+
+    private function prompt(): string
+    {
+        return <<<'PROMPT'
+Read the visible information from this textile or embroidery machine screen.
+Return only the requested structured fields. Do not guess hidden or unreadable values: use null instead.
+Treat a value before a slash as the current count and the value after a slash as the total count.
+Remove thousands separators from numeric values. Keep measurements in millimetres.
+Include all visible screen text in rawVisibleText and add a short warning for every ambiguous value.
+Confidence must be a number from 0 to 1 describing the overall extraction quality.
+PROMPT;
+    }
+
+    /** @return array<string, mixed> */
+    private function responseSchema(): array
+    {
+        $nullableString = ['type' => 'STRING', 'nullable' => true];
+        $nullableInteger = ['type' => 'INTEGER', 'nullable' => true];
+        $nullableNumber = ['type' => 'NUMBER', 'nullable' => true];
+
+        return [
+            'type' => 'OBJECT',
+            'properties' => [
+                'designName' => $nullableString,
+                'fileExtension' => $nullableString,
+                'currentStitchCount' => $nullableInteger,
+                'totalStitchCount' => $nullableInteger,
+                'colorCount' => $nullableInteger,
+                'currentColorNumber' => $nullableInteger,
+                'currentColorName' => $nullableString,
+                'rpm' => $nullableInteger,
+                'xPositionMm' => $nullableNumber,
+                'yPositionMm' => $nullableNumber,
+                'frameNumber' => $nullableInteger,
+                'widthMm' => $nullableNumber,
+                'heightMm' => $nullableNumber,
+                'rawVisibleText' => ['type' => 'STRING'],
+                'warnings' => ['type' => 'ARRAY', 'items' => ['type' => 'STRING']],
+                'confidence' => ['type' => 'NUMBER'],
+            ],
+            'required' => [
+                'designName', 'fileExtension', 'currentStitchCount', 'totalStitchCount',
+                'colorCount', 'currentColorNumber', 'currentColorName', 'rpm',
+                'xPositionMm', 'yPositionMm', 'frameNumber', 'widthMm', 'heightMm',
+                'rawVisibleText', 'warnings', 'confidence',
+            ],
+        ];
+    }
+}

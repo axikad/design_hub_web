@@ -42,6 +42,14 @@ return [
         ],
     ],
 
+    'machine_screen_extraction' => [
+        'enabled' => env('DESIGNHUB_MACHINE_SCREEN_EXTRACTION_ENABLED', true),
+        'project_id' => env('DESIGNHUB_GOOGLE_PROJECT_ID'),
+        'location' => env('DESIGNHUB_GOOGLE_LOCATION', 'global'),
+        'model' => env('DESIGNHUB_MACHINE_SCREEN_MODEL', 'gemini-2.5-flash'),
+        'timeout_seconds' => (int) env('DESIGNHUB_MACHINE_SCREEN_TIMEOUT', 60),
+    ],
+
     'razorpay_key_id' => env('RAZORPAY_KEY_ID'),
     'razorpay_key_secret' => env('RAZORPAY_KEY_SECRET'),
     'razorpay_webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET'),

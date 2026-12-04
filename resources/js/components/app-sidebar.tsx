@@ -15,6 +15,7 @@ import {
     Layers,
     LayoutGrid,
     Palette,
+    ScanText,
     Settings,
     ShieldCheck,
     ShoppingBag,
@@ -99,6 +100,12 @@ const catalogNavItems: NavItem[] = [
         title: 'File Inspector',
         url: '/admin/design-file-inspector',
         icon: FileSearch,
+        permission: 'design_file_types.read',
+    },
+    {
+        title: 'Screen Extractor',
+        url: '/admin/machine-screen-extractor',
+        icon: ScanText,
         permission: 'design_file_types.read',
     },
 ];
