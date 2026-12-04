@@ -26,6 +26,12 @@ class SiteSettingController extends Controller
                     ?? Role::query()->where('slug', 'marketplace_user')->value('id'),
                 'imageSearchSimilarity' => $settings->image_search_similarity,
                 'duplicateImageSimilarity' => $settings->duplicate_image_similarity,
+                'whatsappOtpEnabled' => (bool) $settings->whatsapp_otp_enabled,
+                'whatsappTokenConfigured' => filled($settings->whatsapp_access_token),
+                'whatsappPhoneNumberId' => $settings->whatsapp_phone_number_id ?? '',
+                'whatsappOtpTemplateName' => $settings->whatsapp_otp_template_name ?? '',
+                'whatsappOtpTemplateLanguage' => $settings->whatsapp_otp_template_language ?? 'en',
+                'whatsappApiVersion' => $settings->whatsapp_api_version ?? 'v24.0',
             ],
             'registrationRoles' => Role::query()
                 ->where('slug', '!=', 'super_admin')
@@ -59,9 +65,31 @@ class SiteSettingController extends Controller
             ],
             'imageSearchSimilarity' => ['required', 'integer', 'between:1,100'],
             'duplicateImageSimilarity' => ['required', 'integer', 'between:1,100', 'gte:imageSearchSimilarity'],
+            'whatsappOtpEnabled' => ['required', 'boolean'],
+            'whatsappBusinessToken' => ['nullable', 'string', 'max:4096'],
+            'whatsappPhoneNumberId' => ['nullable', 'string', 'regex:/^\d+$/', 'max:100'],
+            'whatsappOtpTemplateName' => ['nullable', 'string', 'regex:/^[a-z0-9_]+$/', 'max:120'],
+            'whatsappOtpTemplateLanguage' => ['nullable', 'string', 'regex:/^[a-z]{2,3}(?:_[A-Z]{2})?$/', 'max:20'],
+            'whatsappApiVersion' => ['nullable', 'string', 'regex:/^v\d+\.\d+$/', 'max:20'],
         ]);
 
         $setting = SiteSetting::current();
+
+        if ($validated['whatsappOtpEnabled']) {
+            $whatsappErrors = [];
+            if (blank($validated['whatsappBusinessToken'] ?? null) && blank($setting->whatsapp_access_token)) {
+                $whatsappErrors['whatsappBusinessToken'] = 'Enter the Meta WhatsApp business access token.';
+            }
+            if (blank($validated['whatsappPhoneNumberId'] ?? null)) {
+                $whatsappErrors['whatsappPhoneNumberId'] = 'Enter the WhatsApp phone number ID.';
+            }
+            if (blank($validated['whatsappOtpTemplateName'] ?? null)) {
+                $whatsappErrors['whatsappOtpTemplateName'] = 'Enter the approved authentication template name.';
+            }
+            if ($whatsappErrors !== []) {
+                return back()->withErrors($whatsappErrors)->withInput($request->except('whatsappBusinessToken'));
+            }
+        }
 
         $registrationRole = Role::query()->findOrFail($validated['defaultRegistrationRoleId']);
         $mobileRegistrationRole = Role::query()->findOrFail($validated['defaultMobileRegistrationRoleId']);
@@ -84,7 +112,16 @@ class SiteSettingController extends Controller
             'default_mobile_registration_role_id' => $mobileRegistrationRole->id,
             'image_search_similarity' => $validated['imageSearchSimilarity'],
             'duplicate_image_similarity' => $validated['duplicateImageSimilarity'],
+            'whatsapp_otp_enabled' => $validated['whatsappOtpEnabled'],
+            'whatsapp_phone_number_id' => trim((string) ($validated['whatsappPhoneNumberId'] ?? '')) ?: null,
+            'whatsapp_otp_template_name' => trim((string) ($validated['whatsappOtpTemplateName'] ?? '')) ?: null,
+            'whatsapp_otp_template_language' => trim((string) ($validated['whatsappOtpTemplateLanguage'] ?? '')) ?: 'en',
+            'whatsapp_api_version' => strtolower(trim((string) ($validated['whatsappApiVersion'] ?? ''))) ?: 'v24.0',
         ];
+
+        if (filled($validated['whatsappBusinessToken'] ?? null)) {
+            $payload['whatsapp_access_token'] = trim($validated['whatsappBusinessToken']);
+        }
 
         if ($request->hasFile('logo')) {
             if ($setting->logo_path) {

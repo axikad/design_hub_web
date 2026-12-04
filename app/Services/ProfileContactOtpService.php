@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Mail;
 
 class ProfileContactOtpService
 {
+    public function __construct(private readonly WhatsAppOtpService $whatsApp) {}
+
     /** @return array{type: string, destination: string} */
     public function request(
         User $user,
@@ -38,8 +40,7 @@ class ProfileContactOtpService
         }
 
         $code = $this->generateCode();
-
-        ProfileContactChallenge::query()->create([
+        $challenge = ProfileContactChallenge::query()->create([
             'user_id' => $user->id,
             'type' => $type,
             'target' => $contact['target'],
@@ -50,6 +51,15 @@ class ProfileContactOtpService
             'expires_at' => now()->addMinutes((int) config('designhub.otp_ttl_minutes')),
             'last_sent_at' => now(),
         ]);
+
+        if ($type === 'mobile') {
+            try {
+                $this->whatsApp->send($contact['target'], $code);
+            } catch (\Throwable $exception) {
+                $challenge->delete();
+                throw $exception;
+            }
+        }
 
         if ($type === 'email') {
             Mail::raw(

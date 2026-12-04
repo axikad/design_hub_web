@@ -14,6 +14,8 @@ use Illuminate\Support\Str;
 
 class OtpService
 {
+    public function __construct(private readonly WhatsAppOtpService $whatsApp) {}
+
     public function request(
         string $flow,
         ?string $name,
@@ -59,7 +61,7 @@ class OtpService
         }
 
         $code = $this->generateCode();
-        OtpChallenge::query()->create([
+        $challenge = OtpChallenge::query()->create([
             'phone_key' => $phoneKey,
             'flow' => $flow,
             'name' => $flow === 'register' ? trim((string) $name) : null,
@@ -68,6 +70,13 @@ class OtpService
             'expires_at' => now()->addMinutes((int) config('designhub.otp_ttl_minutes')),
             'last_sent_at' => now(),
         ]);
+
+        try {
+            $this->whatsApp->send($phoneKey, $code);
+        } catch (\Throwable $exception) {
+            $challenge->delete();
+            throw $exception;
+        }
 
         if (config('designhub.otp_log_code')) {
             Log::info('DesignHub OTP issued', ['phone_key' => $phoneKey, 'code' => $code]);

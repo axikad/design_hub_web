@@ -3,8 +3,11 @@
 namespace Tests\Feature\Admin;
 
 use App\Models\Role;
+use App\Models\SiteSetting;
 use App\Models\User;
+use Database\Seeders\RoleAndPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -28,5 +31,43 @@ class SiteSettingManagementTest extends TestCase
         $marketplaceRole = Role::query()->where('slug', 'marketplace_user')->firstOrFail();
         $this->assertTrue($marketplaceRole->hasPermission('dashboard.read'));
         $this->assertTrue($marketplaceRole->hasPermission('marketplace.manage_own'));
+    }
+
+    public function test_whatsapp_credentials_are_encrypted_and_never_returned_to_the_settings_page(): void
+    {
+        $this->seed(RoleAndPermissionSeeder::class);
+        $admin = User::factory()->superAdmin()->create();
+        $websiteRole = Role::query()->where('slug', 'staff')->firstOrFail();
+        $mobileRole = Role::query()->where('slug', 'marketplace_user')->firstOrFail();
+
+        $this->actingAs($admin)
+            ->post(route('admin.settings.site.update'), [
+                'name' => 'Textile Design Hub',
+                'defaultRegistrationRoleId' => $websiteRole->id,
+                'defaultMobileRegistrationRoleId' => $mobileRole->id,
+                'imageSearchSimilarity' => 85,
+                'duplicateImageSimilarity' => 95,
+                'whatsappOtpEnabled' => true,
+                'whatsappBusinessToken' => 'secret-business-token',
+                'whatsappPhoneNumberId' => '1234567890',
+                'whatsappOtpTemplateName' => 'designhub_login_otp',
+                'whatsappOtpTemplateLanguage' => 'en_US',
+                'whatsappApiVersion' => 'v24.0',
+            ])
+            ->assertRedirect(route('admin.settings.site.edit'))
+            ->assertSessionHasNoErrors();
+
+        $setting = SiteSetting::query()->firstOrFail();
+        $this->assertTrue($setting->whatsapp_otp_enabled);
+        $this->assertSame('secret-business-token', $setting->whatsapp_access_token);
+        $this->assertNotSame('secret-business-token', DB::table('site_settings')->where('id', $setting->id)->value('whatsapp_access_token'));
+
+        $this->actingAs($admin)
+            ->get(route('admin.settings.site.edit'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('settings.whatsappOtpEnabled', true)
+                ->where('settings.whatsappTokenConfigured', true)
+                ->missing('settings.whatsappBusinessToken'));
     }
 }

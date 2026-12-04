@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
-import { Globe2, ImageIcon, LoaderCircle, Save, ScanSearch, UserRoundCog } from 'lucide-react';
+import { Globe2, ImageIcon, LoaderCircle, MessageCircle, Save, ScanSearch, ShieldCheck, UserRoundCog } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 type SiteSettings = {
@@ -19,6 +19,12 @@ type SiteSettings = {
     defaultMobileRegistrationRoleId: number | null;
     imageSearchSimilarity: number;
     duplicateImageSimilarity: number;
+    whatsappOtpEnabled: boolean;
+    whatsappTokenConfigured: boolean;
+    whatsappPhoneNumberId: string;
+    whatsappOtpTemplateName: string;
+    whatsappOtpTemplateLanguage: string;
+    whatsappApiVersion: string;
 };
 type RegistrationRole = { id: number; name: string; slug: string };
 type Props = { settings: SiteSettings; registrationRoles: RegistrationRole[]; mobileRegistrationRoles: RegistrationRole[] };
@@ -37,6 +43,12 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
         defaultMobileRegistrationRoleId: settings.defaultMobileRegistrationRoleId?.toString() ?? '',
         imageSearchSimilarity: settings.imageSearchSimilarity.toString(),
         duplicateImageSimilarity: settings.duplicateImageSimilarity.toString(),
+        whatsappOtpEnabled: settings.whatsappOtpEnabled,
+        whatsappBusinessToken: '',
+        whatsappPhoneNumberId: settings.whatsappPhoneNumberId,
+        whatsappOtpTemplateName: settings.whatsappOtpTemplateName,
+        whatsappOtpTemplateLanguage: settings.whatsappOtpTemplateLanguage,
+        whatsappApiVersion: settings.whatsappApiVersion,
     });
     const { data, setData, post, processing, errors } = form;
     const submit: FormEventHandler = (event) => {
@@ -149,10 +161,115 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
                                     className={inputClass}
                                     required
                                 />
-                                <p className="text-xs leading-5 text-slate-500">
-                                    New uploads at or above this score are rejected. Recommended: 95%.
-                                </p>
+                                <p className="text-xs leading-5 text-slate-500">New uploads at or above this score are rejected. Recommended: 95%.</p>
                                 <InputError message={errors.duplicateImageSimilarity} />
+                            </div>
+                        </div>
+                    </AdminFormPanel>
+
+                    <AdminFormPanel
+                        title="WhatsApp OTP"
+                        description="Send mobile verification codes through the official Meta WhatsApp Cloud API."
+                        icon={MessageCircle}
+                    >
+                        <div className="space-y-5">
+                            <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700 dark:bg-slate-900/50">
+                                <div>
+                                    <p className="font-semibold text-slate-900 dark:text-white">Use WhatsApp for mobile OTP</p>
+                                    <p className="mt-1 text-xs leading-5 text-slate-500">
+                                        When off, the current OTP flow stays unchanged. Email verification continues to use email.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={data.whatsappOtpEnabled}
+                                    onClick={() => setData('whatsappOtpEnabled', !data.whatsappOtpEnabled)}
+                                    className={`relative h-7 w-12 shrink-0 rounded-full transition ${data.whatsappOtpEnabled ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-600'}`}
+                                >
+                                    <span
+                                        className={`absolute top-1 size-5 rounded-full bg-white shadow-sm transition ${data.whatsappOtpEnabled ? 'left-6' : 'left-1'}`}
+                                    />
+                                </button>
+                            </div>
+                            <InputError message={errors.whatsappOtpEnabled} />
+
+                            <div className="grid gap-5 sm:grid-cols-2">
+                                <div className="grid gap-2 sm:col-span-2">
+                                    <Label htmlFor="whatsappBusinessToken">Business access token</Label>
+                                    <Input
+                                        id="whatsappBusinessToken"
+                                        type="password"
+                                        value={data.whatsappBusinessToken}
+                                        onChange={(event) => setData('whatsappBusinessToken', event.target.value)}
+                                        autoComplete="new-password"
+                                        placeholder={
+                                            settings.whatsappTokenConfigured
+                                                ? 'Token saved — enter a new token only to replace it'
+                                                : 'Enter Meta business access token'
+                                        }
+                                        className={inputClass}
+                                    />
+                                    <div className="flex items-start gap-2 text-xs leading-5 text-slate-500">
+                                        <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                                        <span>The token is encrypted in the database and is never returned to this page.</span>
+                                    </div>
+                                    <InputError message={errors.whatsappBusinessToken} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="whatsappPhoneNumberId">Phone number ID</Label>
+                                    <Input
+                                        id="whatsappPhoneNumberId"
+                                        inputMode="numeric"
+                                        value={data.whatsappPhoneNumberId}
+                                        onChange={(event) => setData('whatsappPhoneNumberId', event.target.value.replace(/\D/g, ''))}
+                                        placeholder="Example: 123456789012345"
+                                        className={inputClass}
+                                    />
+                                    <InputError message={errors.whatsappPhoneNumberId} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="whatsappOtpTemplateName">Authentication template name</Label>
+                                    <Input
+                                        id="whatsappOtpTemplateName"
+                                        value={data.whatsappOtpTemplateName}
+                                        onChange={(event) =>
+                                            setData('whatsappOtpTemplateName', event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))
+                                        }
+                                        placeholder="designhub_login_otp"
+                                        className={inputClass}
+                                    />
+                                    <p className="text-xs leading-5 text-slate-500">
+                                        Use an approved Meta authentication template with one OTP body variable.
+                                    </p>
+                                    <InputError message={errors.whatsappOtpTemplateName} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="whatsappOtpTemplateLanguage">Template language code</Label>
+                                    <Input
+                                        id="whatsappOtpTemplateLanguage"
+                                        value={data.whatsappOtpTemplateLanguage}
+                                        onChange={(event) => setData('whatsappOtpTemplateLanguage', event.target.value)}
+                                        placeholder="en"
+                                        className={inputClass}
+                                    />
+                                    <InputError message={errors.whatsappOtpTemplateLanguage} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="whatsappApiVersion">Meta Graph API version</Label>
+                                    <Input
+                                        id="whatsappApiVersion"
+                                        value={data.whatsappApiVersion}
+                                        onChange={(event) => setData('whatsappApiVersion', event.target.value.toLowerCase())}
+                                        placeholder="v24.0"
+                                        className={inputClass}
+                                    />
+                                    <InputError message={errors.whatsappApiVersion} />
+                                </div>
                             </div>
                         </div>
                     </AdminFormPanel>
