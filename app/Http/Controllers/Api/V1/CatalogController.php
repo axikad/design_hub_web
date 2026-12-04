@@ -8,12 +8,15 @@ use App\Models\DesignFileType;
 use App\Models\DesignType;
 use App\Models\Machine;
 use App\Models\MachineType;
+use App\Services\MachineScreenExtractionService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
 class CatalogController extends Controller
 {
+    public function __construct(private readonly MachineScreenExtractionService $machineScreenExtraction) {}
+
     public function browseFilters()
     {
         $machines = Machine::query()
@@ -69,6 +72,7 @@ class CatalogController extends Controller
             ->get();
 
         return ApiResponse::data([
+            'machineScreenExtractionEnabled' => $this->machineScreenExtraction->enabled(),
             'machines' => $machines->map(fn (Machine $machine) => [
                 'id' => $machine->public_id,
                 'name' => $machine->name,
