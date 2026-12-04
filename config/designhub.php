@@ -46,7 +46,7 @@ return [
         'enabled' => env('DESIGNHUB_MACHINE_SCREEN_EXTRACTION_ENABLED', true),
         'project_id' => env('DESIGNHUB_GOOGLE_PROJECT_ID'),
         'location' => env('DESIGNHUB_GOOGLE_LOCATION', 'global'),
-        'model' => env('DESIGNHUB_MACHINE_SCREEN_MODEL', 'gemini-2.5-flash'),
+        'model' => env('DESIGNHUB_MACHINE_SCREEN_MODEL', 'gemini-3.5-flash'),
         'timeout_seconds' => (int) env('DESIGNHUB_MACHINE_SCREEN_TIMEOUT', 60),
     ],
 

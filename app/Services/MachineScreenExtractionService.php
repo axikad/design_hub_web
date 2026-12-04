@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class MachineScreenExtractionService
@@ -58,11 +59,17 @@ class MachineScreenExtractionService
         }
 
         if (! $response->successful()) {
-            throw new RuntimeException(sprintf(
-                'Machine-screen extraction failed (HTTP %d): %s',
-                $response->status(),
-                $response->body(),
-            ));
+            Log::warning('Vertex AI machine-screen extraction failed.', [
+                'status' => $response->status(),
+                'model' => config('designhub.machine_screen_extraction.model'),
+                'response' => $response->json() ?: $response->body(),
+            ]);
+
+            if ($response->status() === 404) {
+                throw new RuntimeException('The configured Gemini model is unavailable. Please update the machine-screen model setting.');
+            }
+
+            throw new RuntimeException('Google could not read this machine screen right now. Please try again.');
         }
 
         $text = $response->json('candidates.0.content.parts.0.text');
@@ -87,7 +94,7 @@ class MachineScreenExtractionService
     private function endpoint(): string
     {
         $location = (string) config('designhub.machine_screen_extraction.location', 'global');
-        $model = rawurlencode((string) config('designhub.machine_screen_extraction.model', 'gemini-2.5-flash'));
+        $model = rawurlencode((string) config('designhub.machine_screen_extraction.model', 'gemini-3.5-flash'));
         $base = $location === 'global'
             ? 'https://aiplatform.googleapis.com'
             : 'https://aiplatform.'.rawurlencode($location).'.rep.googleapis.com';
