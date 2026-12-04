@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\DesignController;
 use App\Http\Controllers\Api\V1\DesignImageSearchController;
 use App\Http\Controllers\Api\V1\FolderController;
 use App\Http\Controllers\Api\V1\HomeController;
+use App\Http\Controllers\Api\V1\MachineScreenExtractionController;
 use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\ProfileContactController;
 use App\Http\Controllers\Api\V1\SellerPricingController;
@@ -92,6 +93,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
         Route::post('designs/search-by-image', DesignImageSearchController::class)
             ->name('designs.search-by-image');
+        Route::post('designs/extract-machine-screen', MachineScreenExtractionController::class)
+            ->name('designs.extract-machine-screen');
         Route::post('designs', [DesignController::class, 'store']);
         Route::post('designs/{designId}/publish', [DesignController::class, 'publish']);
         Route::patch('designs/{designId}', [DesignController::class, 'update']);

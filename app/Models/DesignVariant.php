@@ -14,6 +14,7 @@ class DesignVariant extends Model
         'specification_mode',
         'image_path',
         'image_name',
+        'machine_screen_data',
         'name_or_number',
         'stitch_count',
         'needle',
@@ -26,6 +27,7 @@ class DesignVariant extends Model
     protected function casts(): array
     {
         return [
+            'machine_screen_data' => 'array',
             'stitch_count' => 'integer',
             'needle' => 'integer',
             'area' => 'decimal:2',

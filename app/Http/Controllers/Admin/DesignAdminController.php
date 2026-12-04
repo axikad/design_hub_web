@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\DesignImageMatchingService;
 use App\Services\DesignPresenter;
 use App\Services\DesignWatermarkService;
+use App\Services\MachineScreenExtractionService;
 use App\Services\SellerKycService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,6 +33,7 @@ class DesignAdminController extends Controller
         private readonly DesignPresenter $presenter,
         private readonly DesignImageMatchingService $imageMatching,
         private readonly DesignWatermarkService $watermarks,
+        private readonly MachineScreenExtractionService $machineScreenExtraction,
         private readonly SellerKycService $sellerKyc,
     ) {}
 
@@ -213,6 +215,7 @@ class DesignAdminController extends Controller
             'canChooseSeller' => $request->user()->isSuperAdmin(),
             'catalog' => $this->catalogForForm(),
             'fileTypes' => $this->fileTypeOptions(),
+            'machineScreenExtractionEnabled' => $this->machineScreenExtraction->enabled(),
         ]);
     }
 
@@ -306,6 +309,7 @@ class DesignAdminController extends Controller
             'canChooseSeller' => $request->user()->isSuperAdmin(),
             'catalog' => $this->catalogForForm(),
             'fileTypes' => $this->fileTypeOptions($model->design_file_type_id),
+            'machineScreenExtractionEnabled' => $this->machineScreenExtraction->enabled(),
         ]);
     }
 
@@ -514,6 +518,28 @@ class DesignAdminController extends Controller
             'variants.*.specificationMode' => [$config['designSpecifications'] ? 'sometimes' : 'exclude', Rule::in($allowedSpecificationModes)],
             'variants.*.image' => [$config['designSpecifications'] && $specificationFields['image'] ? 'nullable' : 'exclude', 'file', 'mimetypes:image/*'],
             'variants.*.removeImage' => ['sometimes', 'boolean'],
+            'variants.*.machineScreenData' => ['nullable', 'array:model,sourceFileName,extractedAt,values'],
+            'variants.*.machineScreenData.model' => ['required_with:variants.*.machineScreenData', 'string', 'max:120'],
+            'variants.*.machineScreenData.sourceFileName' => ['nullable', 'string', 'max:255'],
+            'variants.*.machineScreenData.extractedAt' => ['nullable', 'date'],
+            'variants.*.machineScreenData.values' => ['required_with:variants.*.machineScreenData', 'array:designName,fileExtension,currentStitchCount,totalStitchCount,colorCount,currentColorNumber,currentColorName,rpm,xPositionMm,yPositionMm,frameNumber,widthMm,heightMm,rawVisibleText,warnings,confidence'],
+            'variants.*.machineScreenData.values.designName' => ['nullable', 'string', 'max:255'],
+            'variants.*.machineScreenData.values.fileExtension' => ['nullable', 'string', 'max:30'],
+            'variants.*.machineScreenData.values.currentStitchCount' => ['nullable', 'integer', 'min:0'],
+            'variants.*.machineScreenData.values.totalStitchCount' => ['nullable', 'integer', 'min:0'],
+            'variants.*.machineScreenData.values.colorCount' => ['nullable', 'integer', 'min:0'],
+            'variants.*.machineScreenData.values.currentColorNumber' => ['nullable', 'integer', 'min:0'],
+            'variants.*.machineScreenData.values.currentColorName' => ['nullable', 'string', 'max:120'],
+            'variants.*.machineScreenData.values.rpm' => ['nullable', 'integer', 'min:0'],
+            'variants.*.machineScreenData.values.xPositionMm' => ['nullable', 'numeric'],
+            'variants.*.machineScreenData.values.yPositionMm' => ['nullable', 'numeric'],
+            'variants.*.machineScreenData.values.frameNumber' => ['nullable', 'integer', 'min:0'],
+            'variants.*.machineScreenData.values.widthMm' => ['nullable', 'numeric', 'min:0'],
+            'variants.*.machineScreenData.values.heightMm' => ['nullable', 'numeric', 'min:0'],
+            'variants.*.machineScreenData.values.rawVisibleText' => ['nullable', 'string', 'max:10000'],
+            'variants.*.machineScreenData.values.warnings' => ['nullable', 'array', 'max:20'],
+            'variants.*.machineScreenData.values.warnings.*' => ['string', 'max:500'],
+            'variants.*.machineScreenData.values.confidence' => ['nullable', 'numeric', 'between:0,1'],
             'variants.*.nameOrNumber' => [$config['designSpecifications'] && $specificationFields['nameOrNumber'] ? 'nullable' : 'exclude', 'string', 'min:1', 'max:120'],
             'variants.*.stitchCount' => [$config['designSpecifications'] && $specificationFields['stitchCount'] ? 'nullable' : 'exclude', 'integer', 'min:0'],
             'variants.*.needle' => [$config['designSpecifications'] && $specificationFields['needle'] ? 'nullable' : 'exclude', 'integer', 'min:0'],
@@ -660,6 +686,9 @@ class DesignAdminController extends Controller
             $removeImage = $imageEnabled && $request->boolean("variants.{$index}.removeImage");
             $imagePath = $imageEnabled && ! $removeImage ? $existingVariant?->image_path : null;
             $imageName = $imageEnabled && ! $removeImage ? $existingVariant?->image_name : null;
+            $machineScreenData = $designPropertyMode
+                ? (array_key_exists('machineScreenData', $variant) ? $variant['machineScreenData'] : $existingVariant?->machine_screen_data)
+                : null;
 
             if ($designPropertyMode && $imageEnabled && ! $hasNewImage && blank($imagePath)) {
                 throw ValidationException::withMessages([
@@ -673,6 +702,7 @@ class DesignAdminController extends Controller
                 'specification_mode' => $specificationMode,
                 'image_path' => $imagePath,
                 'image_name' => $imageName,
+                'machine_screen_data' => $machineScreenData,
                 '_store_image' => $hasNewImage,
                 'name_or_number' => $config['designSpecifications'] && $specificationFields['nameOrNumber']
                     ? trim((string) ($variant['nameOrNumber'] ?? $fallbackName)) : $fallbackName,
@@ -746,6 +776,7 @@ class DesignAdminController extends Controller
                 'customTypeName' => $variant->custom_type_name ?? '',
                 'imageUri' => $variant->image_path ? Storage::disk('public')->url($variant->image_path) : null,
                 'imageName' => $variant->image_name,
+                'machineScreenData' => $variant->machine_screen_data,
                 'specificationMode' => $variant->specification_mode ?? 'technical',
                 'nameOrNumber' => $variant->name_or_number,
                 'stitchCount' => $variant->stitch_count,
@@ -761,6 +792,7 @@ class DesignAdminController extends Controller
             'customTypeName' => '',
             'imageUri' => null,
             'imageName' => null,
+            'machineScreenData' => null,
             'specificationMode' => 'technical',
             'nameOrNumber' => $design->title,
             'stitchCount' => 0,

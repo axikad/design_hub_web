@@ -171,6 +171,9 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('admin/machine-screen-extractor', [MachineScreenExtractorController::class, 'extract'])
         ->middleware('permission:design_file_types.read')
         ->name('admin.machine-screen-extractor.extract');
+    Route::post('admin/designs/extract-machine-screen', [MachineScreenExtractorController::class, 'extractJson'])
+        ->middleware('permission:designs.create')
+        ->name('admin.designs.extract-machine-screen');
 
     Route::post('admin/designs/search-by-image', [DesignAdminController::class, 'searchByImage'])
         ->middleware('permission:designs.read')

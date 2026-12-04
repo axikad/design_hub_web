@@ -552,6 +552,28 @@ class DesignController extends Controller
             'designTypes.*.details.image.name' => ['required_with:designTypes.*.details.image', 'string', 'max:255'],
             'designTypes.*.details.image.uri' => ['required_with:designTypes.*.details.image', 'string', 'max:2048'],
             'designTypes.*.details.removeImage' => ['sometimes', 'boolean'],
+            'designTypes.*.details.machineScreenData' => ['sometimes', 'nullable', 'array:model,sourceFileName,extractedAt,values'],
+            'designTypes.*.details.machineScreenData.model' => ['required_with:designTypes.*.details.machineScreenData', 'string', 'max:120'],
+            'designTypes.*.details.machineScreenData.sourceFileName' => ['nullable', 'string', 'max:255'],
+            'designTypes.*.details.machineScreenData.extractedAt' => ['nullable', 'date'],
+            'designTypes.*.details.machineScreenData.values' => ['required_with:designTypes.*.details.machineScreenData', 'array:designName,fileExtension,currentStitchCount,totalStitchCount,colorCount,currentColorNumber,currentColorName,rpm,xPositionMm,yPositionMm,frameNumber,widthMm,heightMm,rawVisibleText,warnings,confidence'],
+            'designTypes.*.details.machineScreenData.values.designName' => ['nullable', 'string', 'max:255'],
+            'designTypes.*.details.machineScreenData.values.fileExtension' => ['nullable', 'string', 'max:30'],
+            'designTypes.*.details.machineScreenData.values.currentStitchCount' => ['nullable', 'integer', 'min:0'],
+            'designTypes.*.details.machineScreenData.values.totalStitchCount' => ['nullable', 'integer', 'min:0'],
+            'designTypes.*.details.machineScreenData.values.colorCount' => ['nullable', 'integer', 'min:0'],
+            'designTypes.*.details.machineScreenData.values.currentColorNumber' => ['nullable', 'integer', 'min:0'],
+            'designTypes.*.details.machineScreenData.values.currentColorName' => ['nullable', 'string', 'max:120'],
+            'designTypes.*.details.machineScreenData.values.rpm' => ['nullable', 'integer', 'min:0'],
+            'designTypes.*.details.machineScreenData.values.xPositionMm' => ['nullable', 'numeric'],
+            'designTypes.*.details.machineScreenData.values.yPositionMm' => ['nullable', 'numeric'],
+            'designTypes.*.details.machineScreenData.values.frameNumber' => ['nullable', 'integer', 'min:0'],
+            'designTypes.*.details.machineScreenData.values.widthMm' => ['nullable', 'numeric', 'min:0'],
+            'designTypes.*.details.machineScreenData.values.heightMm' => ['nullable', 'numeric', 'min:0'],
+            'designTypes.*.details.machineScreenData.values.rawVisibleText' => ['nullable', 'string', 'max:10000'],
+            'designTypes.*.details.machineScreenData.values.warnings' => ['nullable', 'array', 'max:20'],
+            'designTypes.*.details.machineScreenData.values.warnings.*' => ['string', 'max:500'],
+            'designTypes.*.details.machineScreenData.values.confidence' => ['nullable', 'numeric', 'between:0,1'],
             'designTypes.*.details.nameOrNumber' => [$config['designSpecifications'] && $specificationFields['nameOrNumber'] ? 'sometimes' : 'exclude', 'string', 'max:120'],
             'designTypes.*.details.stitchCount' => [$config['designSpecifications'] && $specificationFields['stitchCount'] ? 'sometimes' : 'exclude', 'integer', 'min:0'],
             'designTypes.*.details.needle' => [$config['designSpecifications'] && $specificationFields['needle'] ? 'sometimes' : 'exclude', 'integer', 'min:0'],
@@ -970,6 +992,9 @@ class DesignController extends Controller
             $removeImage = $imageEnabled && (bool) ($details['removeImage'] ?? false);
             $imagePath = $imageEnabled && ! $removeImage ? $existingVariant?->image_path : null;
             $imageName = $imageEnabled && ! $removeImage ? $existingVariant?->image_name : null;
+            $machineScreenData = $designPropertyMode
+                ? (array_key_exists('machineScreenData', $details) ? $details['machineScreenData'] : $existingVariant?->machine_screen_data)
+                : null;
 
             if ($imageEnabled && isset($details['image'])) {
                 try {
@@ -1010,6 +1035,7 @@ class DesignController extends Controller
                 'specification_mode' => $specificationMode,
                 'image_path' => $imagePath,
                 'image_name' => $imageName,
+                'machine_screen_data' => $machineScreenData,
                 'name_or_number' => $hasSpecifications && $specificationFields['nameOrNumber']
                     ? trim((string) ($details['nameOrNumber'] ?? $fallbackName))
                     : $fallbackName,

@@ -165,6 +165,7 @@ class DesignPresenter
                     'specificationMode' => $variant->specification_mode ?? 'technical',
                     'details' => [
                         'image' => $this->variantImage($variant),
+                        'machineScreenData' => $variant->machine_screen_data,
                         'nameOrNumber' => $variant->name_or_number,
                         'stitchCount' => $variant->stitch_count,
                         'needle' => $variant->needle,
@@ -187,6 +188,7 @@ class DesignPresenter
             'specificationMode' => 'technical',
             'details' => [
                 'image' => null,
+                'machineScreenData' => null,
                 'nameOrNumber' => $details['names'][0] ?? $design->title,
                 'stitchCount' => is_numeric($details['stitch'] ?? null) ? (int) $details['stitch'] : 0,
                 'needle' => (int) ($details['needle'] ?? 0),

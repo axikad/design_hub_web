@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, FileArchive, ImageIcon, Layers3, LoaderCircle, Plus, Save, Tag, Trash2, TriangleAlert, UserRound, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, FileArchive, ImageIcon, Layers3, LoaderCircle, Plus, Save, Sparkles, Tag, Trash2, TriangleAlert, UserRound, X } from 'lucide-react';
 import { type FormEventHandler, useEffect, useRef, useState } from 'react';
 
 type OwnerOption = { id: string; label: string };
@@ -36,6 +36,35 @@ type DesignFormConfig = Record<DesignFieldKey, boolean> & {
 };
 type MachineOption = { id: string; name: string; designFormConfig: DesignFormConfig; machineTypes: MachineTypeOption[] };
 type FileTypeOption = { id: string; name: string; extension: string; machineIds: string[] };
+type MachineScreenValues = {
+    designName: string | null;
+    fileExtension: string | null;
+    currentStitchCount: number | null;
+    totalStitchCount: number | null;
+    colorCount: number | null;
+    currentColorNumber: number | null;
+    currentColorName: string | null;
+    rpm: number | null;
+    xPositionMm: number | null;
+    yPositionMm: number | null;
+    frameNumber: number | null;
+    widthMm: number | null;
+    heightMm: number | null;
+    rawVisibleText: string;
+    warnings: string[];
+    confidence: number;
+};
+type MachineScreenData = {
+    model: string;
+    sourceFileName: string | null;
+    extractedAt: string;
+    values: MachineScreenValues;
+};
+type MachineScreenResponse = {
+    file: { name: string };
+    model: string;
+    extraction: MachineScreenValues;
+};
 type VariantInput = {
     typeId: string;
     customTypeName: string;
@@ -43,6 +72,7 @@ type VariantInput = {
     imageUri: string | null;
     imageName: string | null;
     removeImage: boolean;
+    machineScreenData: MachineScreenData | null;
     specificationMode: 'design_property' | 'technical';
     nameOrNumber: string;
     stitchCount: string;
@@ -71,12 +101,28 @@ type Props = {
     canChooseSeller: boolean;
     catalog: MachineOption[];
     fileTypes: FileTypeOption[];
+    machineScreenExtractionEnabled: boolean;
 };
 
 const uniqueCategories = (categories: CategoryOption[]) => Array.from(new Map(categories.map((category) => [category.id, category])).values());
 
 const selectClass = 'h-11 rounded-xl border-slate-200 dark:border-slate-700';
 const inputClass = 'h-11 rounded-xl border-slate-200 focus-visible:border-indigo-500 dark:border-slate-700';
+const machineScreenFields: Array<{ key: keyof MachineScreenValues; label: string; type: 'text' | 'number'; step?: string }> = [
+    { key: 'designName', label: 'Design name', type: 'text' },
+    { key: 'fileExtension', label: 'File extension', type: 'text' },
+    { key: 'currentStitchCount', label: 'Current stitch count', type: 'number' },
+    { key: 'totalStitchCount', label: 'Total stitch count', type: 'number' },
+    { key: 'colorCount', label: 'Total colors', type: 'number' },
+    { key: 'currentColorNumber', label: 'Current color number', type: 'number' },
+    { key: 'currentColorName', label: 'Current color name', type: 'text' },
+    { key: 'rpm', label: 'RPM', type: 'number' },
+    { key: 'xPositionMm', label: 'X position (mm)', type: 'number', step: '0.01' },
+    { key: 'yPositionMm', label: 'Y position (mm)', type: 'number', step: '0.01' },
+    { key: 'frameNumber', label: 'Frame number', type: 'number' },
+    { key: 'widthMm', label: 'Width (mm)', type: 'number', step: '0.01' },
+    { key: 'heightMm', label: 'Height (mm)', type: 'number', step: '0.01' },
+];
 
 const defaultSpecificationMode = (config?: DesignFormConfig): VariantInput['specificationMode'] =>
     config?.specificationModes.technicalSpecifications ? 'technical' : 'design_property';
@@ -88,6 +134,7 @@ const emptyVariant = (typeId: string, specificationMode: VariantInput['specifica
     imageUri: null,
     imageName: null,
     removeImage: false,
+    machineScreenData: null,
     specificationMode,
     nameOrNumber: '',
     stitchCount: '0',
@@ -102,7 +149,7 @@ const emptyCustomVariant = (specificationMode: VariantInput['specificationMode']
     customTypeName: '',
 });
 
-export default function AdminDesignForm({ design, owners, canChooseSeller, catalog, fileTypes }: Props) {
+export default function AdminDesignForm({ design, owners, canChooseSeller, catalog, fileTypes, machineScreenExtractionEnabled }: Props) {
     const initialMachine =
         catalog.find((machine) => machine.id === design?.machineId || machine.machineTypes.some((type) => type.id === design?.machineTypeId)) ??
         catalog[0];
@@ -120,6 +167,9 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
     const initialFileType = initialFileTypes.find((fileType) => fileType.id === design?.designFileTypeId) ?? initialFileTypes[0];
     const editing = Boolean(design?.id);
     const [pendingSpecificationMode, setPendingSpecificationMode] = useState<VariantInput['specificationMode'] | null>(null);
+    const [extractingVariantIndex, setExtractingVariantIndex] = useState<number | null>(null);
+    const [extractionError, setExtractionError] = useState<{ variantIndex: number; message: string } | null>(null);
+    const [machineScreenReview, setMachineScreenReview] = useState<{ variantIndex: number; data: MachineScreenData } | null>(null);
     const initialSpecificationMode = design?.variants?.[0]?.specificationMode ?? defaultSpecificationMode(initialConfig);
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Overview', href: '/dashboard' },
@@ -271,6 +321,79 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
             data.variants.map((variant, variantIndex) => (variantIndex === index ? { ...variant, ...fields } : variant)),
         );
     };
+    const extractMachineScreen = async (index: number) => {
+        const image = data.variants[index]?.image;
+
+        if (!image) {
+            setExtractionError({ variantIndex: index, message: 'Select a new machine-screen image before reading its details.' });
+            return;
+        }
+
+        setExtractingVariantIndex(index);
+        setExtractionError(null);
+        const body = new FormData();
+        body.append('machineScreen', image);
+
+        try {
+            const csrfToken = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+            const response = await fetch(route('admin.designs.extract-machine-screen'), {
+                method: 'POST',
+                headers: {
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+                credentials: 'same-origin',
+                body,
+            });
+            const payload = (await response.json()) as MachineScreenResponse & { message?: string; errors?: { machineScreen?: string[] } };
+
+            if (!response.ok) {
+                throw new Error(payload.errors?.machineScreen?.[0] ?? payload.message ?? 'Machine-screen details could not be read.');
+            }
+
+            setMachineScreenReview({
+                variantIndex: index,
+                data: {
+                    model: payload.model,
+                    sourceFileName: payload.file.name,
+                    extractedAt: new Date().toISOString(),
+                    values: payload.extraction,
+                },
+            });
+        } catch (error) {
+            setExtractionError({
+                variantIndex: index,
+                message: error instanceof Error ? error.message : 'Machine-screen details could not be read.',
+            });
+        } finally {
+            setExtractingVariantIndex(null);
+        }
+    };
+    const reviewSavedMachineScreen = (index: number) => {
+        const saved = data.variants[index]?.machineScreenData;
+        if (saved) setMachineScreenReview({ variantIndex: index, data: saved });
+    };
+    const updateMachineScreenReview = (key: keyof MachineScreenValues, rawValue: string, type: 'text' | 'number') => {
+        setMachineScreenReview((current) => {
+            if (!current) return current;
+
+            return {
+                ...current,
+                data: {
+                    ...current.data,
+                    values: {
+                        ...current.data.values,
+                        [key]: rawValue === '' ? null : type === 'number' ? Number(rawValue) : rawValue,
+                    },
+                },
+            };
+        });
+    };
+    const applyMachineScreenReview = () => {
+        if (!machineScreenReview) return;
+        updateVariant(machineScreenReview.variantIndex, 'machineScreenData', machineScreenReview.data);
+        setMachineScreenReview(null);
+    };
     const requestSpecificationMode = (mode: VariantInput['specificationMode']) => {
         if (mode === specificationMode) return;
 
@@ -302,6 +425,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                           imageUri: null,
                           imageName: null,
                           removeImage: Boolean(variant.imageUri || variant.image),
+                          machineScreenData: null,
                       }),
             })),
         );
@@ -362,6 +486,75 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                             onClick={() => pendingSpecificationMode && commitSpecificationMode(pendingSpecificationMode)}
                         >
                             Change mode
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+            <Dialog open={machineScreenReview !== null} onOpenChange={(open) => !open && setMachineScreenReview(null)}>
+                <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl sm:max-w-3xl">
+                    <DialogHeader>
+                        <div className="mb-2 flex size-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-300">
+                            <Sparkles className="size-5" />
+                        </div>
+                        <DialogTitle className="text-left">Review machine-screen details</DialogTitle>
+                        <DialogDescription className="text-left leading-6">
+                            AI suggestions are not saved automatically. Check every value, edit anything incorrect, then use the reviewed details.
+                        </DialogDescription>
+                    </DialogHeader>
+                    {machineScreenReview ? (
+                        <div className="space-y-5 py-2">
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900">
+                                <div>
+                                    <p className="font-semibold text-slate-900 dark:text-white">{machineScreenReview.data.sourceFileName ?? 'Machine-screen image'}</p>
+                                    <p className="text-xs text-slate-500">Detected with {machineScreenReview.data.model}</p>
+                                </div>
+                                <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                    {Math.round((machineScreenReview.data.values.confidence ?? 0) * 100)}% confidence
+                                </span>
+                            </div>
+                            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                {machineScreenFields.map((field) => (
+                                    <div key={field.key} className="grid gap-2">
+                                        <Label htmlFor={`machine-screen-${field.key}`}>{field.label}</Label>
+                                        <Input
+                                            id={`machine-screen-${field.key}`}
+                                            type={field.type}
+                                            step={field.step}
+                                            min={field.type === 'number' && !['xPositionMm', 'yPositionMm'].includes(field.key) ? '0' : undefined}
+                                            value={(machineScreenReview.data.values[field.key] as string | number | null) ?? ''}
+                                            placeholder="Not detected"
+                                            onChange={(event) => updateMachineScreenReview(field.key, event.target.value, field.type)}
+                                            className={inputClass}
+                                        />
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="machine-screen-visible-text">All visible text</Label>
+                                <textarea
+                                    id="machine-screen-visible-text"
+                                    value={machineScreenReview.data.values.rawVisibleText ?? ''}
+                                    onChange={(event) => updateMachineScreenReview('rawVisibleText', event.target.value, 'text')}
+                                    rows={4}
+                                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950"
+                                />
+                            </div>
+                            {machineScreenReview.data.values.warnings?.length ? (
+                                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                                    <p className="mb-2 font-semibold">Please verify</p>
+                                    <ul className="list-disc space-y-1 pl-5">
+                                        {machineScreenReview.data.values.warnings.map((warning, index) => <li key={`${warning}-${index}`}>{warning}</li>)}
+                                    </ul>
+                                </div>
+                            ) : null}
+                        </div>
+                    ) : null}
+                    <DialogFooter>
+                        <Button type="button" variant="outline" className="rounded-xl" onClick={() => setMachineScreenReview(null)}>
+                            Cancel
+                        </Button>
+                        <Button type="button" className="rounded-xl bg-indigo-600 font-semibold text-white hover:bg-indigo-700" onClick={applyMachineScreenReview}>
+                            <CheckCircle2 className="size-4" /> Use reviewed details
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -664,15 +857,26 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                                             imageUri={variant.imageUri}
                                                             imageName={variant.imageName}
                                                             removed={variant.removeImage}
+                                                            extractionEnabled={machineScreenExtractionEnabled}
+                                                            machineScreenData={variant.machineScreenData}
+                                                            extracting={extractingVariantIndex === index}
+                                                            extractionError={extractionError?.variantIndex === index ? extractionError.message : null}
                                                             required
                                                             error={fieldError('image')}
-                                                            onChange={(image) => updateVariantFields(index, { image, removeImage: false })}
+                                                            onChange={(image) => {
+                                                                setExtractionError(null);
+                                                                updateVariantFields(index, { image, removeImage: false, machineScreenData: null });
+                                                            }}
                                                             onRemove={() =>
                                                                 updateVariantFields(index, {
                                                                     image: null,
                                                                     removeImage: Boolean(variant.imageUri),
+                                                                    machineScreenData: null,
                                                                 })
                                                             }
+                                                            onExtract={() => extractMachineScreen(index)}
+                                                            onReview={() => reviewSavedMachineScreen(index)}
+                                                            onRemoveMachineScreenData={() => updateVariant(index, 'machineScreenData', null)}
                                                         />
                                                     ) : null}
                                                 </div>
@@ -862,13 +1066,37 @@ type VariantImageFieldProps = {
     imageUri: string | null;
     imageName: string | null;
     removed: boolean;
+    extractionEnabled: boolean;
+    machineScreenData: MachineScreenData | null;
+    extracting: boolean;
+    extractionError: string | null;
     required: boolean;
     error?: string;
     onChange: (image: File | null) => void;
     onRemove: () => void;
+    onExtract: () => void;
+    onReview: () => void;
+    onRemoveMachineScreenData: () => void;
 };
 
-function VariantImageField({ id, image, imageUri, imageName, removed, required, error, onChange, onRemove }: VariantImageFieldProps) {
+function VariantImageField({
+    id,
+    image,
+    imageUri,
+    imageName,
+    removed,
+    extractionEnabled,
+    machineScreenData,
+    extracting,
+    extractionError,
+    required,
+    error,
+    onChange,
+    onRemove,
+    onExtract,
+    onReview,
+    onRemoveMachineScreenData,
+}: VariantImageFieldProps) {
     const inputRef = useRef<HTMLInputElement>(null);
     const [selectedPreview, setSelectedPreview] = useState<string | null>(null);
 
@@ -928,6 +1156,40 @@ function VariantImageField({ id, image, imageUri, imageName, removed, required, 
             />
             <p className="text-xs text-slate-500">Select one image file. No file-size limit is applied.</p>
             <InputError message={error} />
+            {extractionEnabled ? <div className="mt-2 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 dark:border-indigo-900 dark:bg-indigo-950/20">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white">
+                            {machineScreenData ? <CheckCircle2 className="size-4 text-emerald-600" /> : <Sparkles className="size-4 text-indigo-600" />}
+                            {machineScreenData ? 'Machine details added' : 'Read machine-screen details'}
+                        </div>
+                        <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">
+                            {machineScreenData
+                                ? 'Reviewed details will be saved with this design type.'
+                                : 'Optional. Use this only when the selected image shows a machine screen.'}
+                        </p>
+                    </div>
+                    {machineScreenData ? (
+                        <div className="flex shrink-0 flex-wrap gap-2">
+                            <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={onReview}>
+                                Review details
+                            </Button>
+                            <Button type="button" variant="ghost" size="sm" className="rounded-lg text-red-600 hover:text-red-700" onClick={onRemoveMachineScreenData}>
+                                Remove
+                            </Button>
+                        </div>
+                    ) : (
+                        <Button type="button" variant="outline" size="sm" className="shrink-0 rounded-lg" disabled={!image || extracting} onClick={onExtract}>
+                            {extracting ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                            {extracting ? 'Reading...' : 'Read details'}
+                        </Button>
+                    )}
+                </div>
+                {!machineScreenData && !image ? (
+                    <p className="mt-3 text-xs text-slate-500">Select a new image to enable extraction.</p>
+                ) : null}
+                {extractionError ? <p className="mt-3 text-xs font-medium text-red-600">{extractionError}</p> : null}
+            </div> : null}
         </div>
     );
 }
