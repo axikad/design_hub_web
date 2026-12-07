@@ -34,6 +34,8 @@ class SiteSettingController extends Controller
                 'whatsappOtpTemplateName' => $settings->whatsapp_otp_template_name ?? '',
                 'whatsappOtpTemplateLanguage' => $settings->whatsapp_otp_template_language ?? 'en',
                 'whatsappApiVersion' => $settings->whatsapp_api_version ?? 'v24.0',
+                'gstzenEnabled' => (bool) $settings->gstzen_enabled,
+                'gstzenTokenConfigured' => filled($settings->gstzen_api_token),
             ],
             'registrationRoles' => Role::query()
                 ->where('slug', '!=', 'super_admin')
@@ -75,6 +77,8 @@ class SiteSettingController extends Controller
             'whatsappOtpTemplateName' => ['nullable', 'string', 'regex:/^[a-z0-9_]+$/', 'max:120'],
             'whatsappOtpTemplateLanguage' => ['nullable', 'string', 'regex:/^[a-z]{2,3}(?:_[A-Z]{2})?$/', 'max:20'],
             'whatsappApiVersion' => ['nullable', 'string', 'regex:/^v\d+\.\d+$/', 'max:20'],
+            'gstzenEnabled' => ['required', 'boolean'],
+            'gstzenApiToken' => ['nullable', 'string', 'max:4096'],
         ]);
 
         $setting = SiteSetting::current();
@@ -82,7 +86,7 @@ class SiteSettingController extends Controller
         if ($validated['otpTestModeEnabled'] && blank($validated['otpTestCode'] ?? null) && blank($setting->otp_test_code)) {
             return back()
                 ->withErrors(['otpTestCode' => 'Enter the fixed test OTP code.'])
-                ->withInput($request->except(['otpTestCode', 'whatsappBusinessToken']));
+                ->withInput($request->except(['otpTestCode', 'whatsappBusinessToken', 'gstzenApiToken']));
         }
 
         if ($validated['whatsappOtpEnabled']) {
@@ -97,8 +101,14 @@ class SiteSettingController extends Controller
                 $whatsappErrors['whatsappOtpTemplateName'] = 'Enter the approved authentication template name.';
             }
             if ($whatsappErrors !== []) {
-                return back()->withErrors($whatsappErrors)->withInput($request->except('whatsappBusinessToken'));
+                return back()->withErrors($whatsappErrors)->withInput($request->except(['whatsappBusinessToken', 'gstzenApiToken']));
             }
+        }
+
+        if ($validated['gstzenEnabled'] && blank($validated['gstzenApiToken'] ?? null) && blank($setting->gstzen_api_token)) {
+            return back()
+                ->withErrors(['gstzenApiToken' => 'Enter the GSTZen API token.'])
+                ->withInput($request->except(['otpTestCode', 'whatsappBusinessToken', 'gstzenApiToken']));
         }
 
         $registrationRole = Role::query()->findOrFail($validated['defaultRegistrationRoleId']);
@@ -128,6 +138,7 @@ class SiteSettingController extends Controller
             'whatsapp_otp_template_name' => trim((string) ($validated['whatsappOtpTemplateName'] ?? '')) ?: null,
             'whatsapp_otp_template_language' => trim((string) ($validated['whatsappOtpTemplateLanguage'] ?? '')) ?: 'en',
             'whatsapp_api_version' => strtolower(trim((string) ($validated['whatsappApiVersion'] ?? ''))) ?: 'v24.0',
+            'gstzen_enabled' => $validated['gstzenEnabled'],
         ];
 
         if (filled($validated['otpTestCode'] ?? null)) {
@@ -136,6 +147,10 @@ class SiteSettingController extends Controller
 
         if (filled($validated['whatsappBusinessToken'] ?? null)) {
             $payload['whatsapp_access_token'] = trim($validated['whatsappBusinessToken']);
+        }
+
+        if (filled($validated['gstzenApiToken'] ?? null)) {
+            $payload['gstzen_api_token'] = trim($validated['gstzenApiToken']);
         }
 
         if ($request->hasFile('logo')) {

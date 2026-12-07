@@ -5,6 +5,7 @@ import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
 import {
     Archive,
+    BadgeCheck,
     Cog,
     Cpu,
     FileText,
@@ -111,6 +112,12 @@ const catalogNavItems: NavItem[] = [
 ];
 
 const administrationNavItems: NavItem[] = [
+    {
+        title: 'GSTIN Verifier',
+        url: '/admin/gstin-verifier',
+        icon: BadgeCheck,
+        permission: 'branding.read',
+    },
     {
         title: 'Seller KYC',
         url: '/admin/seller-kyc',

@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
-import { Globe2, ImageIcon, KeyRound, LoaderCircle, MessageCircle, Save, ScanSearch, ShieldCheck, UserRoundCog } from 'lucide-react';
+import { BadgeCheck, Globe2, ImageIcon, KeyRound, LoaderCircle, MessageCircle, Save, ScanSearch, ShieldCheck, UserRoundCog } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 type SiteSettings = {
@@ -27,6 +27,8 @@ type SiteSettings = {
     whatsappOtpTemplateName: string;
     whatsappOtpTemplateLanguage: string;
     whatsappApiVersion: string;
+    gstzenEnabled: boolean;
+    gstzenTokenConfigured: boolean;
 };
 type RegistrationRole = { id: number; name: string; slug: string };
 type Props = { settings: SiteSettings; registrationRoles: RegistrationRole[]; mobileRegistrationRoles: RegistrationRole[] };
@@ -53,6 +55,8 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
         whatsappOtpTemplateName: settings.whatsappOtpTemplateName,
         whatsappOtpTemplateLanguage: settings.whatsappOtpTemplateLanguage,
         whatsappApiVersion: settings.whatsappApiVersion,
+        gstzenEnabled: settings.gstzenEnabled,
+        gstzenApiToken: '',
     });
     const { data, setData, post, processing, errors } = form;
     const submit: FormEventHandler = (event) => {
@@ -320,6 +324,55 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
                                     />
                                     <InputError message={errors.whatsappApiVersion} />
                                 </div>
+                            </div>
+                        </div>
+                    </AdminFormPanel>
+
+                    <AdminFormPanel
+                        title="GSTZen verification"
+                        description="Configure the official server-side connection used by the GSTIN Verifier demo."
+                        icon={BadgeCheck}
+                    >
+                        <div className="space-y-5">
+                            <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-700 dark:bg-slate-900/50">
+                                <div>
+                                    <p className="font-semibold text-slate-900 dark:text-white">Enable GSTZen GSTIN verification</p>
+                                    <p className="mt-1 text-xs leading-5 text-slate-500">
+                                        This currently enables only the isolated admin demo. Checkout, profile, and KYC remain unchanged.
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    role="switch"
+                                    aria-checked={data.gstzenEnabled}
+                                    onClick={() => setData('gstzenEnabled', !data.gstzenEnabled)}
+                                    className={`relative h-7 w-12 shrink-0 rounded-full transition ${data.gstzenEnabled ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-600'}`}
+                                >
+                                    <span className={`absolute top-1 size-5 rounded-full bg-white shadow-sm transition ${data.gstzenEnabled ? 'left-6' : 'left-1'}`} />
+                                </button>
+                            </div>
+                            <InputError message={errors.gstzenEnabled} />
+
+                            <div className="grid gap-2">
+                                <Label htmlFor="gstzenApiToken">GSTZen API token</Label>
+                                <Input
+                                    id="gstzenApiToken"
+                                    type="password"
+                                    value={data.gstzenApiToken}
+                                    onChange={(event) => setData('gstzenApiToken', event.target.value)}
+                                    autoComplete="new-password"
+                                    placeholder={
+                                        settings.gstzenTokenConfigured
+                                            ? 'Token saved — enter a new token only to replace it'
+                                            : 'Enter GSTZen API token'
+                                    }
+                                    className={inputClass}
+                                />
+                                <div className="flex items-start gap-2 text-xs leading-5 text-slate-500">
+                                    <ShieldCheck className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                                    <span>The token is encrypted in the database and is never sent to the browser.</span>
+                                </div>
+                                <InputError message={errors.gstzenApiToken} />
                             </div>
                         </div>
                     </AdminFormPanel>

@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\DesignAdminController;
 use App\Http\Controllers\Admin\DesignFileInspectorController;
 use App\Http\Controllers\Admin\DesignFileTypeAdminController;
 use App\Http\Controllers\Admin\FolderAdminController;
+use App\Http\Controllers\Admin\GstinVerifierController;
 use App\Http\Controllers\Admin\MachineAdminController;
 use App\Http\Controllers\Admin\MachineScreenExtractorController;
 use App\Http\Controllers\Admin\MachineTypeAdminController;
@@ -171,6 +172,12 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('admin/machine-screen-extractor', [MachineScreenExtractorController::class, 'extract'])
         ->middleware('permission:design_file_types.read')
         ->name('admin.machine-screen-extractor.extract');
+    Route::get('admin/gstin-verifier', [GstinVerifierController::class, 'index'])
+        ->middleware('permission:branding.read')
+        ->name('admin.gstin-verifier.index');
+    Route::post('admin/gstin-verifier', [GstinVerifierController::class, 'verify'])
+        ->middleware('permission:branding.read')
+        ->name('admin.gstin-verifier.verify');
     Route::post('admin/designs/extract-machine-screen', [MachineScreenExtractorController::class, 'extractJson'])
         ->middleware('permission:designs.create')
         ->name('admin.designs.extract-machine-screen');
