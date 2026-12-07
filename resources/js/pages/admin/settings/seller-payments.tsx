@@ -9,7 +9,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { CalendarClock, FlaskConical, HandCoins, LoaderCircle, Percent, Plus, ReceiptText, Save, ShieldCheck, Trash2, WalletCards } from 'lucide-react';
+import {
+    AlertTriangle,
+    CalendarClock,
+    FlaskConical,
+    HandCoins,
+    LoaderCircle,
+    Percent,
+    Plus,
+    ReceiptText,
+    Save,
+    ShieldCheck,
+    Trash2,
+    WalletCards,
+} from 'lucide-react';
 import { type FormEventHandler, type ReactNode, useEffect, useState } from 'react';
 
 type SellerPaymentSettings = {
@@ -33,6 +46,7 @@ type Props = {
     paymentEnvironment: string;
     marketplaceTimezone: string;
     serverTime: string;
+    canResetTestTransactions: boolean;
 };
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -42,10 +56,19 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 const inputClass = 'h-11 rounded-xl border-slate-200 focus-visible:border-indigo-500 dark:border-slate-700';
 
-export default function SellerPaymentSettingsPage({ settings, paymentEnvironment, marketplaceTimezone, serverTime }: Props) {
+const resetConfirmationPhrase = 'RESET TEST TRANSACTIONS';
+
+export default function SellerPaymentSettingsPage({
+    settings,
+    paymentEnvironment,
+    marketplaceTimezone,
+    serverTime,
+    canResetTestTransactions,
+}: Props) {
     const permissions = usePage<SharedData>().props.auth.permissions ?? [];
     const canUpdate = permissions.includes('seller_payments.update');
     const form = useForm({ ...settings });
+    const resetForm = useForm({ confirmation: '' });
     const { data, setData, put, processing, errors, isDirty } = form;
     const [currentTime, setCurrentTime] = useState(() => new Date(serverTime));
     const totalReferralPercent = Number(data.buyerReferralPercent || 0) + Number(data.sellerReferralPercent || 0);
@@ -63,6 +86,17 @@ export default function SellerPaymentSettingsPage({ settings, paymentEnvironment
         if (!canUpdate) return;
 
         put(route('admin.settings.seller-payments.update'), { preserveScroll: true });
+    };
+
+    const resetTestTransactions: FormEventHandler = (event) => {
+        event.preventDefault();
+
+        if (!canResetTestTransactions || resetForm.data.confirmation !== resetConfirmationPhrase) return;
+
+        resetForm.delete(route('admin.settings.seller-payments.test-transactions.destroy'), {
+            preserveScroll: true,
+            onSuccess: () => resetForm.reset(),
+        });
     };
 
     return (
@@ -188,10 +222,13 @@ export default function SellerPaymentSettingsPage({ settings, paymentEnvironment
                                     hint="Paid to the seller's referrer from the base price."
                                 />
                             </div>
-                            <div className={`rounded-xl border p-4 text-sm ${gstPlatformNet < 0 || nonGstPlatformNet < 0 ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-900'} dark:bg-transparent`}>
+                            <div
+                                className={`rounded-xl border p-4 text-sm ${gstPlatformNet < 0 || nonGstPlatformNet < 0 ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-900'} dark:bg-transparent`}
+                            >
                                 <p className="font-semibold">Maximum referral deduction per order: {totalReferralPercent.toFixed(2)}%</p>
                                 <p className="mt-1 text-xs opacity-80">
-                                    Platform keeps {gstPlatformNet.toFixed(2)}% for a GST seller and {nonGstPlatformNet.toFixed(2)}% for a non-GST seller when both referral rewards apply.
+                                    Platform keeps {gstPlatformNet.toFixed(2)}% for a GST seller and {nonGstPlatformNet.toFixed(2)}% for a non-GST
+                                    seller when both referral rewards apply.
                                 </p>
                             </div>
                         </div>
@@ -356,6 +393,52 @@ export default function SellerPaymentSettingsPage({ settings, paymentEnvironment
                         ) : null}
                     </div>
                 </form>
+
+                {canResetTestTransactions ? (
+                    <form
+                        onSubmit={resetTestTransactions}
+                        className="rounded-2xl border border-red-200 bg-red-50/70 p-5 shadow-sm dark:border-red-900/70 dark:bg-red-950/20"
+                    >
+                        <div className="flex items-start gap-3">
+                            <span className="rounded-xl bg-red-100 p-2 text-red-700 dark:bg-red-950 dark:text-red-300">
+                                <AlertTriangle className="size-5" />
+                            </span>
+                            <div>
+                                <h2 className="font-semibold text-red-950 dark:text-red-100">Reset test financial data</h2>
+                                <p className="mt-1 text-sm leading-6 text-red-800/80 dark:text-red-200/80">
+                                    Permanently removes test purchases, payment orders, earnings, referral rewards, ledger entries, withdrawals and
+                                    generated test invoices. Users, designs, KYC, settings and invoice numbering are kept.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="mt-5 grid gap-2">
+                            <Label htmlFor="test-reset-confirmation">
+                                Type <span className="font-mono font-semibold">{resetConfirmationPhrase}</span> to confirm
+                            </Label>
+                            <Input
+                                id="test-reset-confirmation"
+                                value={resetForm.data.confirmation}
+                                onChange={(event) => resetForm.setData('confirmation', event.target.value)}
+                                autoComplete="off"
+                                className={`${inputClass} border-red-200 bg-white dark:border-red-900 dark:bg-slate-950`}
+                            />
+                            <InputError message={resetForm.errors.confirmation} />
+                        </div>
+
+                        <div className="mt-4 flex justify-end">
+                            <Button
+                                type="submit"
+                                variant="destructive"
+                                disabled={resetForm.processing || resetForm.data.confirmation !== resetConfirmationPhrase}
+                                className="rounded-xl"
+                            >
+                                {resetForm.processing ? <LoaderCircle className="size-4 animate-spin" /> : <Trash2 className="size-4" />}
+                                Reset test transactions
+                            </Button>
+                        </div>
+                    </form>
+                ) : null}
             </div>
         </AppLayout>
     );

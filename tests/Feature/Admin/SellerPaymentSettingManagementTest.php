@@ -33,7 +33,8 @@ class SellerPaymentSettingManagementTest extends TestCase
                 ->where('settings.sellerReferralPercent', '2.50')
                 ->where('settings.earningHoldDays', 7)
                 ->where('settings.minimumWithdrawalRupees', '500.00')
-                ->where('settings.sellerPayoutsEnabled', false));
+                ->where('settings.sellerPayoutsEnabled', false)
+                ->where('canResetTestTransactions', true));
     }
 
     public function test_super_admin_can_update_seller_payment_settings_in_integer_units(): void
@@ -240,6 +241,56 @@ class SellerPaymentSettingManagementTest extends TestCase
 
         $this->assertDatabaseHas('sale_earnings', ['id' => $earning->id, 'status' => 'pending']);
         $this->assertDatabaseCount('withdrawals', 0);
+    }
+
+    public function test_super_admin_can_reset_only_test_financial_records_with_exact_confirmation(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $seller = User::factory()->create();
+        $testEarning = $this->createPendingEarning($seller, 'test');
+        $liveEarning = $this->createPendingEarning($seller, 'live');
+
+        $this->actingAs($admin)
+            ->delete(route('admin.settings.seller-payments.test-transactions.destroy'), [
+                'confirmation' => 'RESET TEST TRANSACTIONS',
+            ])
+            ->assertRedirect(route('admin.settings.seller-payments.edit'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseMissing('sale_earnings', ['id' => $testEarning->id]);
+        $this->assertDatabaseMissing('seller_ledger_entries', ['sale_earning_id' => $testEarning->id]);
+        $this->assertDatabaseHas('sale_earnings', ['id' => $liveEarning->id, 'payment_environment' => 'live']);
+        $this->assertDatabaseHas('seller_ledger_entries', ['sale_earning_id' => $liveEarning->id, 'payment_environment' => 'live']);
+        $this->assertDatabaseHas('users', ['id' => $seller->id]);
+    }
+
+    public function test_test_financial_reset_requires_exact_confirmation(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $earning = $this->createPendingEarning(User::factory()->create(), 'test');
+
+        $this->actingAs($admin)
+            ->delete(route('admin.settings.seller-payments.test-transactions.destroy'), [
+                'confirmation' => 'reset',
+            ])
+            ->assertSessionHasErrors('confirmation');
+
+        $this->assertDatabaseHas('sale_earnings', ['id' => $earning->id]);
+    }
+
+    public function test_test_financial_reset_is_forbidden_in_live_mode(): void
+    {
+        config()->set('designhub.payment_environment', 'live');
+        $admin = User::factory()->superAdmin()->create();
+        $earning = $this->createPendingEarning(User::factory()->create(), 'test');
+
+        $this->actingAs($admin)
+            ->delete(route('admin.settings.seller-payments.test-transactions.destroy'), [
+                'confirmation' => 'RESET TEST TRANSACTIONS',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('sale_earnings', ['id' => $earning->id]);
     }
 
     private function createPendingEarning(User $seller, string $environment = 'test'): SaleEarning

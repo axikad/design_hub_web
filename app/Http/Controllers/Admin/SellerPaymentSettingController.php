@@ -9,6 +9,7 @@ use App\Models\SiteSetting;
 use App\Services\MarketplacePaymentSettings;
 use App\Services\SellerEarningReleaseService;
 use App\Services\SellerWithdrawalService;
+use App\Services\TestFinancialResetService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,10 +19,11 @@ use Inertia\Response;
 
 class SellerPaymentSettingController extends Controller
 {
-    public function edit(): Response
+    public function edit(Request $request, MarketplacePaymentSettings $paymentSettings): Response
     {
         $settings = SiteSetting::current();
         $timezone = (string) config('designhub.marketplace_timezone', 'Asia/Kolkata');
+        $paymentEnvironment = $paymentSettings->environment();
 
         return Inertia::render('admin/settings/seller-payments', [
             'settings' => [
@@ -47,9 +49,10 @@ class SellerPaymentSettingController extends Controller
                         'settlementDay' => $cycle->settlement_day,
                     ])->values()->all(),
             ],
-            'paymentEnvironment' => config('designhub.payment_environment', 'test'),
+            'paymentEnvironment' => $paymentEnvironment,
             'marketplaceTimezone' => $timezone,
             'serverTime' => now()->setTimezone($timezone)->toIso8601String(),
+            'canResetTestTransactions' => $request->user()->isSuperAdmin() && $paymentEnvironment === 'test',
         ]);
     }
 
@@ -191,6 +194,28 @@ class SellerPaymentSettingController extends Controller
             : 'Test earning moved from waiting settlement to the seller available balance.';
 
         return back()->with('success', $message);
+    }
+
+    public function resetTestTransactions(
+        Request $request,
+        MarketplacePaymentSettings $paymentSettings,
+        TestFinancialResetService $resetService,
+    ): RedirectResponse {
+        abort_unless($request->user()->isSuperAdmin(), 403, 'Only a super administrator can reset test transactions.');
+        abort_if($paymentSettings->environment() !== 'test', 403, 'Test transactions can only be reset in test payment mode.');
+
+        $request->validate([
+            'confirmation' => ['required', 'string', 'in:'.TestFinancialResetService::CONFIRMATION_PHRASE],
+        ], [
+            'confirmation.in' => 'Type the confirmation phrase exactly as shown.',
+        ]);
+
+        $counts = $resetService->reset();
+        $removed = array_sum($counts);
+
+        return redirect()
+            ->route('admin.settings.seller-payments.edit')
+            ->with('success', "Test financial data reset completed. {$removed} records were removed; users, designs, KYC and settings were kept.");
     }
 
     private function basisPointsToPercent(int $basisPoints): string

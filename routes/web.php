@@ -68,6 +68,9 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::put('admin/settings/seller-payments', [SellerPaymentSettingController::class, 'update'])
         ->middleware('permission:seller_payments.update')
         ->name('admin.settings.seller-payments.update');
+    Route::delete('admin/settings/seller-payments/test-transactions', [SellerPaymentSettingController::class, 'resetTestTransactions'])
+        ->middleware('permission:seller_payments.update')
+        ->name('admin.settings.seller-payments.test-transactions.destroy');
     Route::get('admin/settlement-earnings', [SettlementEarningController::class, 'index'])
         ->middleware('permission:seller_payments.read')
         ->name('admin.settlement-earnings.index');
