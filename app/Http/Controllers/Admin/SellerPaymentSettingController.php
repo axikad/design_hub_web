@@ -189,8 +189,8 @@ class SellerPaymentSettingController extends Controller
 
         $message = $earning->seller?->usesAutomaticSettlement()
             ? ($payoutCreated
-                ? 'Test earning released and its automatic simulated payout was completed.'
-                : 'Test earning released. No automatic payout was created; check whether seller payouts are enabled.')
+                ? 'Test earning released and an automatic withdrawal request was created for admin review.'
+                : 'Test earning released. No automatic withdrawal request was created; check KYC and whether seller payouts are enabled.')
             : 'Test earning moved from waiting settlement to the seller available balance.';
 
         return back()->with('success', $message);

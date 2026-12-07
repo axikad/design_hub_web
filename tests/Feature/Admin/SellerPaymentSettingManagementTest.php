@@ -6,6 +6,8 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SaleEarning;
 use App\Models\SellerLedgerEntry;
+use App\Models\SellerPayoutAccount;
+use App\Models\SellerProfile;
 use App\Models\SiteSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -206,6 +208,16 @@ class SellerPaymentSettingManagementTest extends TestCase
     {
         $admin = User::factory()->superAdmin()->create();
         $seller = User::factory()->create(['seller_settlement_mode' => 'automatic']);
+        $profile = SellerProfile::query()->create([
+            'user_id' => $seller->id,
+            'kyc_status' => 'verified',
+            'kyc_verified_at' => now(),
+        ]);
+        SellerPayoutAccount::query()->create([
+            'seller_profile_id' => $profile->id,
+            'verification_status' => 'verified',
+            'verified_at' => now(),
+        ]);
         $earning = $this->createPendingEarning($seller);
         SiteSetting::current()->update(['seller_payouts_enabled' => true]);
         SiteSetting::forgetCache();
@@ -222,10 +234,11 @@ class SellerPaymentSettingManagementTest extends TestCase
             'amount_paise' => 7500,
             'request_source' => 'automatic',
             'payout_mode' => 'simulated',
-            'status' => 'paid',
+            'status' => 'requested',
         ]);
         $this->assertSame(0, (int) SellerLedgerEntry::query()->where('seller_id', $seller->id)->where('balance_bucket', 'available')->sum('amount_paise'));
-        $this->assertSame(7500, (int) SellerLedgerEntry::query()->where('seller_id', $seller->id)->where('balance_bucket', 'paid')->sum('amount_paise'));
+        $this->assertSame(7500, (int) SellerLedgerEntry::query()->where('seller_id', $seller->id)->where('balance_bucket', 'reserved')->sum('amount_paise'));
+        $this->assertSame(0, (int) SellerLedgerEntry::query()->where('seller_id', $seller->id)->where('balance_bucket', 'paid')->sum('amount_paise'));
     }
 
     public function test_process_now_is_never_available_in_live_mode(): void

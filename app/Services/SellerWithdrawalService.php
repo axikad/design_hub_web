@@ -149,7 +149,6 @@ class SellerWithdrawalService
             }
 
             $isTest = $environment === 'test';
-            $now = now();
             $withdrawal = Withdrawal::query()->create([
                 'seller_id' => $seller->id,
                 'amount_paise' => $amountPaise,
@@ -159,27 +158,15 @@ class SellerWithdrawalService
                 'payment_environment' => $environment,
                 'payout_mode' => $isTest ? 'simulated' : 'automatic',
                 'request_source' => 'automatic',
-                'status' => $isTest ? 'paid' : 'requested',
+                'status' => 'requested',
                 'idempotency_key' => $idempotencyKey,
-                'requested_at' => $now,
-                'approved_at' => $isTest ? $now : null,
-                'processed_at' => $isTest ? $now : null,
-                'provider' => $isTest ? 'internal_simulator' : null,
-                'provider_status' => $isTest ? 'simulated_paid' : null,
+                'requested_at' => now(),
                 'payout_snapshot' => ['automatic' => true, 'settlementKey' => $settlementKey],
             ]);
 
             $this->ledger($withdrawal, 'withdrawal_reserve_available_debit', 'available', -$amountPaise);
             $this->ledger($withdrawal, 'withdrawal_reserve_reserved_credit', 'reserved', $amountPaise);
-            $this->history($withdrawal, null, 'requested', null, 'Automatic settlement created by the scheduler.');
-
-            if ($isTest) {
-                $this->ledger($withdrawal, 'withdrawal_paid_reserved_debit', 'reserved', -$amountPaise);
-                $this->ledger($withdrawal, 'withdrawal_paid_credit', 'paid', $amountPaise);
-                $this->history($withdrawal, 'requested', 'approved', null, 'Automatic test settlement approved.');
-                $this->history($withdrawal, 'approved', 'paid', null, 'Automatic test settlement paid by the simulator.');
-                $withdrawal->update(['provider_transfer_id' => "simulated_{$withdrawal->public_id}"]);
-            }
+            $this->history($withdrawal, null, 'requested', null, 'Automatic withdrawal request created by the scheduler.');
 
             return $withdrawal->fresh();
         }, 3);

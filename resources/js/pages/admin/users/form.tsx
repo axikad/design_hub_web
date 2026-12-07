@@ -183,14 +183,17 @@ export default function AdminUserForm({ user, roles, machines, indiaStates }: Pr
                                             value={data.sellerSettlementMode}
                                             onValueChange={(value: 'manual' | 'automatic') => setData('sellerSettlementMode', value)}
                                         >
-                                            <SelectTrigger className={fieldClass}><SelectValue /></SelectTrigger>
+                                            <SelectTrigger className={fieldClass}>
+                                                <SelectValue />
+                                            </SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="manual">Wallet + manual withdrawal</SelectItem>
-                                                <SelectItem value="automatic">Automatic cycle settlement</SelectItem>
+                                                <SelectItem value="automatic">Automatic withdrawal request</SelectItem>
                                             </SelectContent>
                                         </Select>
                                         <p className="text-xs text-slate-500">
-                                            Automatic sellers cannot submit withdrawal requests; eligible earnings are settled on the configured date.
+                                            On the settlement date, the system reserves eligible earnings and creates a withdrawal request for admin
+                                            review.
                                         </p>
                                         <InputError message={errors.sellerSettlementMode} />
                                     </div>
@@ -209,10 +212,14 @@ export default function AdminUserForm({ user, roles, machines, indiaStates }: Pr
                                 <div className="grid gap-2">
                                     <Label>GST state</Label>
                                     <Select value={data.taxStateCode || undefined} onValueChange={(value) => setData('taxStateCode', value)}>
-                                        <SelectTrigger className={fieldClass}><SelectValue placeholder="Select state" /></SelectTrigger>
+                                        <SelectTrigger className={fieldClass}>
+                                            <SelectValue placeholder="Select state" />
+                                        </SelectTrigger>
                                         <SelectContent>
                                             {Object.entries(indiaStates).map(([code, name]) => (
-                                                <SelectItem key={code} value={code}>{code} · {name}</SelectItem>
+                                                <SelectItem key={code} value={code}>
+                                                    {code} · {name}
+                                                </SelectItem>
                                             ))}
                                         </SelectContent>
                                     </Select>

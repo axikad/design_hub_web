@@ -160,7 +160,7 @@ export default function SellerWalletIndex({ wallet, earnings, withdrawals, trans
 
                     {!wallet.manualWithdrawalsEnabled ? (
                         <p className="mt-5 rounded-xl bg-indigo-50 px-4 py-3 text-sm font-medium text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300">
-                            Automatic settlement is enabled. Eligible earnings are paid on their configured settlement date; no manual request is needed.
+                            Automatic withdrawal requests are enabled. Eligible earnings are reserved on their settlement date for admin review.
                         </p>
                     ) : !wallet.payoutsEnabled ? (
                         <p className="mt-5 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-500 dark:bg-slate-950">
@@ -227,7 +227,7 @@ export default function SellerWalletIndex({ wallet, earnings, withdrawals, trans
                                         <div key={withdrawal.id} className="flex flex-wrap items-center justify-between gap-4 p-4">
                                             <div>
                                                 <p className="font-semibold text-slate-900 dark:text-white">
-                                                    {withdrawal.requestSource === 'automatic' ? 'Automatic settlement' : 'Withdrawal request'}
+                                                    {withdrawal.requestSource === 'automatic' ? 'Automatic withdrawal request' : 'Withdrawal request'}
                                                 </p>
                                                 <p className="mt-1 text-xs text-slate-500">
                                                     {formatDate(withdrawal.requestedAt)} · {withdrawal.payoutMode}
