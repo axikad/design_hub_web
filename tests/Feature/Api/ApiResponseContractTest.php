@@ -151,6 +151,47 @@ class ApiResponseContractTest extends TestCase
             ->assertJsonStructure(['errors' => ['machineIds']]);
     }
 
+    public function test_mobile_registration_accepts_an_existing_mobile_number_as_referral_code(): void
+    {
+        $this->seed(RoleAndPermissionSeeder::class);
+        $referrer = User::factory()->create([
+            'name' => 'Existing Referrer',
+            'country_code' => '+91',
+            'mobile_number' => '9000000001',
+            'phone_key' => '+919000000001',
+            'status' => 'active',
+        ]);
+        $machine = Machine::query()->create([
+            'public_id' => 'referral-machine',
+            'name' => 'Referral Machine',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+        config([
+            'designhub.otp_static_enabled' => true,
+            'designhub.otp_static_code' => '1234',
+        ]);
+        $payload = [
+            'flow' => 'register',
+            'name' => 'Referred User',
+            'countryCode' => '+91',
+            'mobileNumber' => '9000000002',
+            'referralCode' => '9000000001',
+            'machineIds' => [$machine->public_id],
+        ];
+
+        $this->postJson('/api/v1/auth/request-otp', $payload)->assertOk();
+        $this->postJson('/api/v1/auth/verify-otp', $payload + ['code' => '1234'])
+            ->assertOk()
+            ->assertJsonPath('data.user.referral.code', '9000000002')
+            ->assertJsonPath('data.user.referral.referredBy.id', $referrer->public_id);
+
+        $this->assertDatabaseHas('users', [
+            'phone_key' => '+919000000002',
+            'referrer_id' => $referrer->id,
+        ]);
+    }
+
     public function test_mobile_registration_uses_the_admin_configured_default_role(): void
     {
         $mobileRole = Role::query()->create([

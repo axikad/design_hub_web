@@ -27,6 +27,7 @@ class User extends Authenticatable
     protected $fillable = [
         'public_id',
         'role_id',
+        'referrer_id',
         'name',
         'country_code',
         'mobile_number',
@@ -73,6 +74,21 @@ class User extends Authenticatable
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    public function referrer(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'referrer_id');
+    }
+
+    public function referrals(): HasMany
+    {
+        return $this->hasMany(self::class, 'referrer_id');
+    }
+
+    public function referralRewards(): HasMany
+    {
+        return $this->hasMany(ReferralReward::class, 'referrer_id');
     }
 
     public function designs(): HasMany
@@ -193,7 +209,7 @@ class User extends Authenticatable
 
     public function toMobileArray(): array
     {
-        $this->loadMissing('role.permissions', 'machines', 'buyerBillingProfile');
+        $this->loadMissing('role.permissions', 'machines', 'buyerBillingProfile', 'referrer');
 
         $permissions = $this->isSuperAdmin()
             ? Permission::query()->where('is_active', true)->pluck('slug')->values()->all()
@@ -212,6 +228,13 @@ class User extends Authenticatable
                 : Storage::disk('public')->url($this->avatar_path),
             'countryCode' => $this->country_code,
             'mobileNumber' => $this->mobile_number,
+            'referral' => [
+                'code' => $this->mobile_number,
+                'referredBy' => $this->referrer === null ? null : [
+                    'id' => $this->referrer->public_id,
+                    'name' => $this->referrer->name,
+                ],
+            ],
             'role' => $this->role === null ? null : [
                 'id' => $this->role->id,
                 'name' => $this->role->name,

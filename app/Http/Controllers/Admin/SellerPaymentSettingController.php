@@ -28,6 +28,9 @@ class SellerPaymentSettingController extends Controller
                 'sellerPayoutsEnabled' => (bool) ($settings->seller_payouts_enabled ?? false),
                 'gstSellerCommissionPercent' => $this->basisPointsToPercent((int) ($settings->gst_seller_commission_basis_points ?? 2000)),
                 'nonGstSellerCommissionPercent' => $this->basisPointsToPercent((int) ($settings->non_gst_seller_commission_basis_points ?? 1500)),
+                'referralProgramEnabled' => (bool) ($settings->referral_program_enabled ?? false),
+                'buyerReferralPercent' => $this->basisPointsToPercent((int) ($settings->buyer_referral_basis_points ?? 250)),
+                'sellerReferralPercent' => $this->basisPointsToPercent((int) ($settings->seller_referral_basis_points ?? 250)),
                 'earningHoldDays' => (int) ($settings->earning_hold_days ?? 7),
                 'minimumWithdrawalRupees' => $this->paiseToRupees((int) ($settings->minimum_withdrawal_paise ?? 50000)),
                 'buyerGstEnabled' => (bool) ($settings->buyer_gst_enabled ?? false),
@@ -56,6 +59,9 @@ class SellerPaymentSettingController extends Controller
             'sellerPayoutsEnabled' => ['required', 'boolean'],
             'gstSellerCommissionPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
             'nonGstSellerCommissionPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
+            'referralProgramEnabled' => ['required', 'boolean'],
+            'buyerReferralPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
+            'sellerReferralPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
             'earningHoldDays' => ['required', 'integer', 'between:0,365'],
             'minimumWithdrawalRupees' => ['required', 'numeric', 'between:1,10000000', 'decimal:0,2'],
             'buyerGstEnabled' => ['required', 'boolean'],
@@ -67,6 +73,18 @@ class SellerPaymentSettingController extends Controller
             'settlementCycles.*.endDay' => ['required', 'integer', 'between:1,31'],
             'settlementCycles.*.settlementDay' => ['required', 'integer', 'between:1,31'],
         ]);
+
+        $totalReferralPercent = (float) $validated['buyerReferralPercent'] + (float) $validated['sellerReferralPercent'];
+        $minimumCommissionPercent = min(
+            (float) $validated['gstSellerCommissionPercent'],
+            (float) $validated['nonGstSellerCommissionPercent'],
+        );
+        if ($validated['referralProgramEnabled'] && $totalReferralPercent > $minimumCommissionPercent) {
+            throw ValidationException::withMessages([
+                'buyerReferralPercent' => 'Buyer and seller referral rewards together cannot exceed the lowest platform commission.',
+                'sellerReferralPercent' => 'Reduce the referral rewards or increase the platform commission.',
+            ]);
+        }
 
         $submittedCycles = $validated['settlementCycles'] ?? SettlementCycle::query()
             ->orderBy('sort_order')->get()->map(fn (SettlementCycle $cycle) => [
@@ -98,6 +116,9 @@ class SellerPaymentSettingController extends Controller
                 'platform_commission_basis_points' => $this->percentToBasisPoints($validated['gstSellerCommissionPercent']),
                 'gst_seller_commission_basis_points' => $this->percentToBasisPoints($validated['gstSellerCommissionPercent']),
                 'non_gst_seller_commission_basis_points' => $this->percentToBasisPoints($validated['nonGstSellerCommissionPercent']),
+                'referral_program_enabled' => $validated['referralProgramEnabled'],
+                'buyer_referral_basis_points' => $this->percentToBasisPoints($validated['buyerReferralPercent']),
+                'seller_referral_basis_points' => $this->percentToBasisPoints($validated['sellerReferralPercent']),
                 'earning_hold_days' => $validated['earningHoldDays'],
                 'minimum_withdrawal_paise' => $this->rupeesToPaise($validated['minimumWithdrawalRupees']),
                 'buyer_gst_enabled' => $validated['buyerGstEnabled'],

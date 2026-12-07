@@ -110,4 +110,9 @@ class SaleEarning extends Model
     {
         return $this->hasMany(SellerLedgerEntry::class);
     }
+
+    public function referralRewards(): HasMany
+    {
+        return $this->hasMany(ReferralReward::class);
+    }
 }

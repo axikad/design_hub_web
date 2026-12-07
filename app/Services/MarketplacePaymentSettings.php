@@ -71,4 +71,19 @@ class MarketplacePaymentSettings
     {
         return (bool) (SiteSetting::current()->seller_payouts_enabled ?? false);
     }
+
+    public function referralProgramEnabled(): bool
+    {
+        return (bool) (SiteSetting::current()->referral_program_enabled ?? false);
+    }
+
+    public function buyerReferralBasisPoints(): int
+    {
+        return (int) (SiteSetting::current()->buyer_referral_basis_points ?? 250);
+    }
+
+    public function sellerReferralBasisPoints(): int
+    {
+        return (int) (SiteSetting::current()->seller_referral_basis_points ?? 250);
+    }
 }

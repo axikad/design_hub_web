@@ -28,6 +28,9 @@ class SellerPaymentSettingManagementTest extends TestCase
                 ->where('paymentEnvironment', 'test')
                 ->where('settings.gstSellerCommissionPercent', '20.00')
                 ->where('settings.nonGstSellerCommissionPercent', '15.00')
+                ->where('settings.referralProgramEnabled', false)
+                ->where('settings.buyerReferralPercent', '2.50')
+                ->where('settings.sellerReferralPercent', '2.50')
                 ->where('settings.earningHoldDays', 7)
                 ->where('settings.minimumWithdrawalRupees', '500.00')
                 ->where('settings.sellerPayoutsEnabled', false));
@@ -44,6 +47,9 @@ class SellerPaymentSettingManagementTest extends TestCase
                 'nonGstSellerCommissionPercent' => '12.75',
                 'earningHoldDays' => 10,
                 'minimumWithdrawalRupees' => '750.25',
+                'referralProgramEnabled' => true,
+                'buyerReferralPercent' => '1.25',
+                'sellerReferralPercent' => '2.75',
             ]))
             ->assertRedirect(route('admin.settings.seller-payments.edit'))
             ->assertSessionHas('success');
@@ -56,6 +62,9 @@ class SellerPaymentSettingManagementTest extends TestCase
         $this->assertSame(1275, $settings->non_gst_seller_commission_basis_points);
         $this->assertSame(10, $settings->earning_hold_days);
         $this->assertSame(75025, $settings->minimum_withdrawal_paise);
+        $this->assertTrue($settings->referral_program_enabled);
+        $this->assertSame(125, $settings->buyer_referral_basis_points);
+        $this->assertSame(275, $settings->seller_referral_basis_points);
         $this->assertSame(0, $settings->buyer_gst_basis_points);
     }
 
@@ -128,6 +137,21 @@ class SellerPaymentSettingManagementTest extends TestCase
 
         $this->assertDatabaseHas('settlement_cycles', ['start_day' => 1, 'end_day' => 4, 'settlement_day' => 6]);
         $this->assertDatabaseHas('settlement_cycles', ['start_day' => 5, 'end_day' => 31, 'settlement_day' => 3]);
+    }
+
+    public function test_referral_rewards_cannot_exceed_the_lowest_platform_commission(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+
+        $this->actingAs($admin)
+            ->put(route('admin.settings.seller-payments.update'), $this->validPayload([
+                'referralProgramEnabled' => true,
+                'gstSellerCommissionPercent' => '25.00',
+                'nonGstSellerCommissionPercent' => '10.00',
+                'buyerReferralPercent' => '6.00',
+                'sellerReferralPercent' => '5.00',
+            ]))
+            ->assertSessionHasErrors(['buyerReferralPercent', 'sellerReferralPercent']);
     }
 
     public function test_admin_can_review_the_cycle_and_scheduled_time_for_each_earning(): void
@@ -276,6 +300,9 @@ class SellerPaymentSettingManagementTest extends TestCase
             'sellerPayoutsEnabled' => false,
             'gstSellerCommissionPercent' => '20.00',
             'nonGstSellerCommissionPercent' => '15.00',
+            'referralProgramEnabled' => false,
+            'buyerReferralPercent' => '2.50',
+            'sellerReferralPercent' => '2.50',
             'earningHoldDays' => 7,
             'minimumWithdrawalRupees' => '500.00',
             'buyerGstEnabled' => false,

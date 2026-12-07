@@ -9,13 +9,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { CalendarClock, FlaskConical, LoaderCircle, Percent, Plus, ReceiptText, Save, ShieldCheck, Trash2, WalletCards } from 'lucide-react';
+import { CalendarClock, FlaskConical, HandCoins, LoaderCircle, Percent, Plus, ReceiptText, Save, ShieldCheck, Trash2, WalletCards } from 'lucide-react';
 import { type FormEventHandler, type ReactNode, useEffect, useState } from 'react';
 
 type SellerPaymentSettings = {
     sellerPayoutsEnabled: boolean;
     gstSellerCommissionPercent: string;
     nonGstSellerCommissionPercent: string;
+    referralProgramEnabled: boolean;
+    buyerReferralPercent: string;
+    sellerReferralPercent: string;
     earningHoldDays: number;
     minimumWithdrawalRupees: string;
     buyerGstEnabled: boolean;
@@ -45,6 +48,9 @@ export default function SellerPaymentSettingsPage({ settings, paymentEnvironment
     const form = useForm({ ...settings });
     const { data, setData, put, processing, errors, isDirty } = form;
     const [currentTime, setCurrentTime] = useState(() => new Date(serverTime));
+    const totalReferralPercent = Number(data.buyerReferralPercent || 0) + Number(data.sellerReferralPercent || 0);
+    const gstPlatformNet = Number(data.gstSellerCommissionPercent || 0) - totalReferralPercent;
+    const nonGstPlatformNet = Number(data.nonGstSellerCommissionPercent || 0) - totalReferralPercent;
 
     useEffect(() => {
         const timer = window.setInterval(() => setCurrentTime((value) => new Date(value.getTime() + 1000)), 1000);
@@ -137,6 +143,57 @@ export default function SellerPaymentSettingsPage({ settings, paymentEnvironment
                                 disabled={!canUpdate}
                                 hint="Pending earnings become eligible after this period."
                             />
+                        </div>
+                    </AdminFormPanel>
+
+                    <AdminFormPanel
+                        title="Referral rewards"
+                        description="Reward the person who referred a buyer or seller. Rewards are paid from the platform commission, never from the seller share."
+                        icon={HandCoins}
+                    >
+                        <div className="space-y-5">
+                            <ToggleCard
+                                id="referralProgramEnabled"
+                                checked={data.referralProgramEnabled}
+                                onCheckedChange={(checked) => setData('referralProgramEnabled', checked)}
+                                title="Enable referral rewards"
+                                description="A user's mobile number is their referral code. One order may pay both buyer-side and seller-side rewards."
+                                disabled={!canUpdate}
+                            />
+                            <div className="grid gap-5 sm:grid-cols-2">
+                                <NumberField
+                                    id="buyerReferralPercent"
+                                    label="When referred user buys"
+                                    value={data.buyerReferralPercent}
+                                    onChange={(value) => setData('buyerReferralPercent', value)}
+                                    suffix="%"
+                                    min="0"
+                                    max="100"
+                                    step="0.01"
+                                    error={errors.buyerReferralPercent}
+                                    disabled={!canUpdate}
+                                    hint="Paid to the buyer's referrer from the base price."
+                                />
+                                <NumberField
+                                    id="sellerReferralPercent"
+                                    label="When referred user sells"
+                                    value={data.sellerReferralPercent}
+                                    onChange={(value) => setData('sellerReferralPercent', value)}
+                                    suffix="%"
+                                    min="0"
+                                    max="100"
+                                    step="0.01"
+                                    error={errors.sellerReferralPercent}
+                                    disabled={!canUpdate}
+                                    hint="Paid to the seller's referrer from the base price."
+                                />
+                            </div>
+                            <div className={`rounded-xl border p-4 text-sm ${gstPlatformNet < 0 || nonGstPlatformNet < 0 ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-900'} dark:bg-transparent`}>
+                                <p className="font-semibold">Maximum referral deduction per order: {totalReferralPercent.toFixed(2)}%</p>
+                                <p className="mt-1 text-xs opacity-80">
+                                    Platform keeps {gstPlatformNet.toFixed(2)}% for a GST seller and {nonGstPlatformNet.toFixed(2)}% for a non-GST seller when both referral rewards apply.
+                                </p>
+                            </div>
                         </div>
                     </AdminFormPanel>
 

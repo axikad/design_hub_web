@@ -19,6 +19,7 @@ class SaleEarningService
         private readonly CommissionCalculator $calculator,
         private readonly MarketplacePaymentSettings $settings,
         private readonly SettlementScheduleService $settlements,
+        private readonly ReferralRewardService $referralRewards,
     ) {}
 
     public function createForDesignPurchase(Purchase $purchase, Design $design): SaleEarning
@@ -189,6 +190,8 @@ class SaleEarningService
                     ],
                 ],
             );
+
+            $this->referralRewards->createForSaleEarning($earning, $purchase->public_id);
 
             return $earning;
         });

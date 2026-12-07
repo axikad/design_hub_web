@@ -10,6 +10,7 @@ class OtpChallenge extends Model
         'phone_key',
         'flow',
         'name',
+        'referrer_id',
         'machine_ids',
         'code_hash',
         'attempts',

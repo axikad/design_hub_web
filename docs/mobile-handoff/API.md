@@ -31,8 +31,8 @@ Design and user collection endpoints accept `page` and `per_page` (default 20, m
 | Method | Path                                               | Request                                                                                                 | Response data                                                                     |
 | ------ | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | GET    | `/auth/register/machines`                          | No token required                                                                                       | Full active machine list for registration                                         |
-| POST   | `/auth/request-otp`                                | Login fields; registration additionally requires `name` and `machineIds: string[]`                     | `{ message: "OTP sent successfully." }`                                           |
-| POST   | `/auth/verify-otp`                                 | Same fields and machine IDs plus `{ code: "1234" }`                                                   | `{ user: User, accessToken: string }`                                             |
+| POST   | `/auth/request-otp`                                | Login fields; registration additionally requires `name`, `machineIds: string[]`, and optional `referralCode` | `{ message: "OTP sent successfully." }`                                           |
+| POST   | `/auth/verify-otp`                                 | Same registration fields plus `{ code: "1234" }`                                                       | `{ user: User, accessToken: string }`                                             |
 | POST   | `/auth/logout`                                     | Bearer token; no request body                                                                              | Current access token revoked                                                      |
 | GET    | `/users/me`                                        | Bearer token                                                                                            | `User`                                                                            |
 | GET    | `/users/me/machines`                               | Bearer token                                                                                            | All active machines with `selected`, plus selected IDs                            |
@@ -77,6 +77,10 @@ type User = {
     avatarUri: string | null;
     countryCode: string;
     mobileNumber: string;
+    referral: {
+        code: string | null; // The user's own mobile-number referral code.
+        referredBy: { id: string; name: string | null } | null;
+    };
     machineFilteringActive: boolean;
     selectedMachineIds: string[];
     selectedMachines: Array<{ id: string; name: string; imageUri: string | null }>;
@@ -262,7 +266,7 @@ Email and mobile number cannot be changed directly through `/users/me`. First ca
 
 Machine preferences are managed with `GET /users/me/machines` and `PUT /users/me/machines`. The update request must contain at least one active machine public ID. Once saved, `/catalog/machines`, `/catalog/design-options`, `/catalog/categories`, `/home`, `/designs`, and image-search results are limited to those machines. Existing users with no saved preference keep the backward-compatible behavior and see all machines until they make a selection.
 
-Registration must first load the full public list from `GET /auth/register/machines`. For `flow: "register"`, send the selected `machineIds` in both OTP calls. The server binds that selection to the OTP request and rejects a different selection during verification. After successful verification the machines are attached to the new account, so the first authenticated home and catalog responses are already filtered. Login requests do not send `machineIds`.
+Registration must first load the full public list from `GET /auth/register/machines`. For `flow: "register"`, send the selected `machineIds` in both OTP calls. An optional `referralCode` accepts an existing active user's mobile number and is permanently bound to the OTP request. The server binds that selection to the OTP request and rejects a different machine selection during verification. After successful verification the machines are attached to the new account, so the first authenticated home and catalog responses are already filtered. Login requests do not send `machineIds` or `referralCode`.
 
 Delete an authenticated account with `DELETE /users/me` and body `{ "confirmation": "DELETE" }`. The confirmation is case-sensitive. The server anonymizes personal contact data, removes the profile image and saved-design collection, revokes every API token and session, and soft-deletes the account while retaining purchase/design records required for marketplace integrity. The Super Admin account cannot use this endpoint.
 

@@ -39,6 +39,7 @@ class AuthController extends Controller
             'name' => ['nullable', 'string'],
             'countryCode' => ['required', 'string', 'max:8'],
             'mobileNumber' => ['required', 'string', 'max:20'],
+            'referralCode' => ['nullable', 'string', 'max:32'],
             'machineIds' => ['required_if:flow,register', 'array', 'min:1', 'max:50'],
             'machineIds.*' => [
                 'string',
@@ -54,9 +55,11 @@ class AuthController extends Controller
                 $validated['countryCode'],
                 $validated['mobileNumber'],
                 $validated['machineIds'] ?? [],
+                $validated['referralCode'] ?? null,
             );
         } catch (\InvalidArgumentException $exception) {
-            throw ValidationException::withMessages(['mobileNumber' => $exception->getMessage()]);
+            $field = str_contains(strtolower($exception->getMessage()), 'referral') ? 'referralCode' : 'mobileNumber';
+            throw ValidationException::withMessages([$field => $exception->getMessage()]);
         }
 
         return ApiResponse::success('OTP sent successfully.');
@@ -69,6 +72,7 @@ class AuthController extends Controller
             'name' => ['nullable', 'string'],
             'countryCode' => ['required', 'string', 'max:8'],
             'mobileNumber' => ['required', 'string', 'max:20'],
+            'referralCode' => ['nullable', 'string', 'max:32'],
             'code' => ['required', 'string', 'size:4'],
             'machineIds' => ['required_if:flow,register', 'array', 'min:1', 'max:50'],
             'machineIds.*' => [

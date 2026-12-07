@@ -25,6 +25,7 @@ class OtpService
         string $countryCode,
         string $mobileNumber,
         array $machineIds = [],
+        ?string $referralCode = null,
     ): void {
         $phoneKey = PhoneNormalizer::key($countryCode, $mobileNumber);
         if ($phoneKey === null) {
@@ -50,6 +51,10 @@ class OtpService
             throw new \InvalidArgumentException('Invalid authentication flow.');
         }
 
+        $referrer = $flow === 'register'
+            ? $this->resolveReferrer($referralCode, $phoneKey)
+            : null;
+
         $latest = OtpChallenge::query()
             ->where('phone_key', $phoneKey)
             ->whereNull('consumed_at')
@@ -68,6 +73,7 @@ class OtpService
             'phone_key' => $phoneKey,
             'flow' => $flow,
             'name' => $flow === 'register' ? trim((string) $name) : null,
+            'referrer_id' => $referrer?->id,
             'machine_ids' => $flow === 'register' ? array_values($machineIds) : null,
             'code_hash' => Hash::make($code),
             'expires_at' => now()->addMinutes((int) config('designhub.otp_ttl_minutes')),
@@ -146,6 +152,7 @@ class OtpService
 
             $user = User::query()->create([
                 'role_id' => $mobileRegistrationRole->id,
+                'referrer_id' => $challenge->referrer_id,
                 'name' => trim((string) ($name ?? $challenge->name)),
                 'country_code' => $countryCode,
                 'mobile_number' => preg_replace('/\D+/', '', $mobileNumber),
@@ -184,5 +191,36 @@ class OtpService
         if ($len < 2 || $len > 40) {
             throw new \InvalidArgumentException('Name must be between 2 and 40 characters.');
         }
+    }
+
+    private function resolveReferrer(?string $referralCode, string $registrantPhoneKey): ?User
+    {
+        $code = trim((string) $referralCode);
+        if ($code === '') {
+            return null;
+        }
+
+        $digits = preg_replace('/\D+/', '', $code) ?? '';
+        if ($digits === '') {
+            throw new \InvalidArgumentException('Enter a valid referral code.');
+        }
+
+        $referrer = User::query()
+            ->where('status', 'active')
+            ->where(function ($query) use ($code, $digits): void {
+                $query->where('phone_key', $code)
+                    ->orWhere('mobile_number', $digits);
+            })
+            ->first();
+
+        if ($referrer === null) {
+            throw new \InvalidArgumentException('This referral code is not valid.');
+        }
+
+        if ($referrer->phone_key === $registrantPhoneKey) {
+            throw new \InvalidArgumentException('You cannot use your own mobile number as a referral code.');
+        }
+
+        return $referrer;
     }
 }

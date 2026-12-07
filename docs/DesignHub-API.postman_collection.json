@@ -26,6 +26,10 @@
             "value": "9876543210"
         },
         {
+            "key": "referral_code",
+            "value": ""
+        },
+        {
             "key": "otp_code",
             "value": "1234"
         },
@@ -250,7 +254,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"flow\": \"register\",\n  \"name\": \"{{user_name}}\",\n  \"countryCode\": \"{{country_code}}\",\n  \"mobileNumber\": \"{{mobile_number}}\",\n  \"machineIds\": [\"{{machine_id}}\"]\n}"
+                            "raw": "{\n  \"flow\": \"register\",\n  \"name\": \"{{user_name}}\",\n  \"countryCode\": \"{{country_code}}\",\n  \"mobileNumber\": \"{{mobile_number}}\",\n  \"referralCode\": \"{{referral_code}}\",\n  \"machineIds\": [\"{{machine_id}}\"]\n}"
                         },
                         "url": "{{base_url}}/auth/request-otp"
                     },
@@ -547,7 +551,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"flow\": \"register\",\n  \"name\": \"{{user_name}}\",\n  \"countryCode\": \"{{country_code}}\",\n  \"mobileNumber\": \"{{mobile_number}}\",\n  \"machineIds\": [\"{{machine_id}}\"],\n  \"code\": \"{{otp_code}}\"\n}"
+                            "raw": "{\n  \"flow\": \"register\",\n  \"name\": \"{{user_name}}\",\n  \"countryCode\": \"{{country_code}}\",\n  \"mobileNumber\": \"{{mobile_number}}\",\n  \"referralCode\": \"{{referral_code}}\",\n  \"machineIds\": [\"{{machine_id}}\"],\n  \"code\": \"{{otp_code}}\"\n}"
                         },
                         "url": "{{base_url}}/auth/verify-otp",
                         "description": "Set `otp_code` to the four-digit code from `storage/logs/laravel.log` in local development. A successful response automatically saves the Bearer token."

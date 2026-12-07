@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ReferralReward;
 use App\Models\SaleEarning;
 use App\Models\SellerLedgerEntry;
 use App\Models\User;
@@ -109,6 +110,52 @@ class SellerEarningReleaseService
                     'metadata' => $metadata,
                 ],
             );
+
+            ReferralReward::query()
+                ->where('sale_earning_id', $earning->id)
+                ->where('status', 'pending')
+                ->lockForUpdate()
+                ->get()
+                ->each(function (ReferralReward $reward) use ($earning): void {
+                    $metadata = [
+                        'referral_reward_id' => $reward->public_id,
+                        'earning_id' => $earning->public_id,
+                        'side' => $reward->side,
+                        'released_at' => now()->toIso8601String(),
+                    ];
+
+                    SellerLedgerEntry::query()->firstOrCreate(
+                        ['idempotency_key' => 'referral_reward:'.$reward->public_id.':release:pending'],
+                        [
+                            'seller_id' => $reward->referrer_id,
+                            'sale_earning_id' => $earning->id,
+                            'referral_reward_id' => $reward->id,
+                            'entry_type' => 'referral_reward_pending_debit',
+                            'balance_bucket' => 'pending',
+                            'amount_paise' => -$reward->amount_paise,
+                            'currency' => $reward->currency,
+                            'payment_environment' => $reward->payment_environment,
+                            'metadata' => $metadata,
+                        ],
+                    );
+
+                    SellerLedgerEntry::query()->firstOrCreate(
+                        ['idempotency_key' => 'referral_reward:'.$reward->public_id.':release:available'],
+                        [
+                            'seller_id' => $reward->referrer_id,
+                            'sale_earning_id' => $earning->id,
+                            'referral_reward_id' => $reward->id,
+                            'entry_type' => 'referral_reward_available_credit',
+                            'balance_bucket' => 'available',
+                            'amount_paise' => $reward->amount_paise,
+                            'currency' => $reward->currency,
+                            'payment_environment' => $reward->payment_environment,
+                            'metadata' => $metadata,
+                        ],
+                    );
+
+                    $reward->update(['status' => 'available']);
+                });
 
             $earning->update(['status' => 'available']);
 

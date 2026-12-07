@@ -13,6 +13,7 @@ class SellerLedgerEntry extends Model
         'public_id',
         'seller_id',
         'sale_earning_id',
+        'referral_reward_id',
         'withdrawal_id',
         'entry_type',
         'balance_bucket',
@@ -56,5 +57,10 @@ class SellerLedgerEntry extends Model
     public function withdrawal(): BelongsTo
     {
         return $this->belongsTo(Withdrawal::class);
+    }
+
+    public function referralReward(): BelongsTo
+    {
+        return $this->belongsTo(ReferralReward::class);
     }
 }
