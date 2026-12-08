@@ -14,8 +14,8 @@ use App\Http\Controllers\Admin\MachineScreenExtractorController;
 use App\Http\Controllers\Admin\MachineTypeAdminController;
 use App\Http\Controllers\Admin\PurchaseAdminController;
 use App\Http\Controllers\Admin\RoleAdminController;
-use App\Http\Controllers\Admin\SellerPaymentSettingController;
 use App\Http\Controllers\Admin\SellerKycAdminController;
+use App\Http\Controllers\Admin\SellerPaymentSettingController;
 use App\Http\Controllers\Admin\SellerWalletController;
 use App\Http\Controllers\Admin\SettlementEarningController;
 use App\Http\Controllers\Admin\SiteSettingController;
@@ -75,6 +75,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
         ->middleware('permission:seller_payments.read')
         ->name('admin.settlement-earnings.index');
     Route::get('admin/seller-kyc', [SellerKycAdminController::class, 'index'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.index');
+    Route::get('admin/seller-kyc/documents/{document}/preview', [SellerKycAdminController::class, 'previewDocument'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.documents.preview');
     Route::get('admin/seller-kyc/documents/{document}/download', [SellerKycAdminController::class, 'downloadDocument'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.documents.download');
     Route::get('admin/seller-kyc/{sellerKyc}', [SellerKycAdminController::class, 'show'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.show');
     Route::put('admin/seller-kyc/{sellerKyc}/review', [SellerKycAdminController::class, 'review'])->middleware('permission:seller_kyc.update')->name('admin.seller-kyc.review');

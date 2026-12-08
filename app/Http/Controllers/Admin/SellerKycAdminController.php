@@ -8,12 +8,14 @@ use App\Models\SellerProfile;
 use App\Services\SellerKycService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SellerKycAdminController extends Controller
@@ -44,6 +46,7 @@ class SellerKycAdminController extends Controller
     {
         $sellerKyc->load(['user', 'payoutAccount', 'documents', 'events.actor', 'reviewer']);
         $address = $sellerKyc->address_encrypted ?? [];
+
         return Inertia::render('admin/seller-kyc/show', ['profile' => [
             'id' => $sellerKyc->id, 'status' => $sellerKyc->kyc_status, 'reviewNote' => $sellerKyc->review_note,
             'seller' => ['id' => $sellerKyc->user?->public_id, 'name' => $sellerKyc->user?->name, 'email' => $sellerKyc->user?->email, 'mobile' => $sellerKyc->user?->phone_key],
@@ -52,7 +55,15 @@ class SellerKycAdminController extends Controller
             'taxStateCode' => $sellerKyc->tax_state_code, 'gstRegistered' => $sellerKyc->gst_registered, 'gstin' => $sellerKyc->gstin,
             'address' => $address,
             'bank' => ['accountHolderName' => $sellerKyc->payoutAccount?->account_holder_name, 'accountNumber' => $sellerKyc->payoutAccount?->account_number_encrypted, 'ifsc' => $sellerKyc->payoutAccount?->ifsc_encrypted, 'bankName' => $sellerKyc->payoutAccount?->bank_name, 'status' => $sellerKyc->payoutAccount?->verification_status],
-            'documents' => $sellerKyc->documents->map(fn ($document) => ['id' => $document->public_id, 'type' => $document->document_type, 'name' => $document->original_name, 'sizeBytes' => $document->size_bytes, 'status' => $document->verification_status]),
+            'documents' => $sellerKyc->documents->map(fn ($document) => [
+                'id' => $document->public_id,
+                'type' => $document->document_type,
+                'name' => $document->original_name,
+                'mimeType' => $document->mime_type,
+                'sizeBytes' => $document->size_bytes,
+                'status' => $document->verification_status,
+                'uploadedAt' => $document->uploaded_at?->toIso8601String(),
+            ]),
             'events' => $sellerKyc->events->map(fn ($event) => ['id' => $event->id, 'type' => $event->event_type, 'from' => $event->from_status, 'to' => $event->to_status, 'note' => $event->note, 'actor' => $event->actor?->name, 'createdAt' => $event->created_at?->toIso8601String()]),
             'submittedAt' => $sellerKyc->kyc_submitted_at?->toIso8601String(), 'verifiedAt' => $sellerKyc->kyc_verified_at?->toIso8601String(),
         ], 'statusOptions' => ['verified', 'needs_action', 'rejected', 'suspended']]);
@@ -65,7 +76,8 @@ class SellerKycAdminController extends Controller
             return back()->withErrors(['note' => 'Add a clear note for this decision.']);
         }
         DB::transaction(function () use ($request, $sellerKyc, $validated): void {
-            $from = $sellerKyc->kyc_status; $status = $validated['status'];
+            $from = $sellerKyc->kyc_status;
+            $status = $validated['status'];
             $sellerKyc->update([
                 'kyc_status' => $status, 'review_note' => $validated['note'] ?? null, 'reviewed_by' => $request->user()->id,
                 'kyc_verified_at' => $status === 'verified' ? now() : null,
@@ -79,17 +91,43 @@ class SellerKycAdminController extends Controller
             }
             $this->kyc->event($sellerKyc, $request->user(), 'admin_review', $from, $status, $validated['note'] ?? null);
         });
+
         return back()->with('success', 'Seller KYC status updated.');
     }
 
     public function downloadDocument(SellerKycDocument $document): StreamedResponse
     {
+        $binary = $this->documentContents($document);
+
+        return response()->streamDownload(static fn () => print $binary, $document->original_name, ['Content-Type' => $document->mime_type, 'Cache-Control' => 'private, no-store']);
+    }
+
+    public function previewDocument(SellerKycDocument $document): HttpResponse
+    {
+        abort_unless(in_array($document->mime_type, ['application/pdf', 'image/jpeg', 'image/png'], true), 415);
+        $binary = $this->documentContents($document);
+
+        return response($binary, 200, [
+            'Content-Type' => $document->mime_type,
+            'Content-Disposition' => HeaderUtils::makeDisposition('inline', $document->original_name, 'kyc-document'),
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Pragma' => 'no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    private function documentContents(SellerKycDocument $document): string
+    {
         abort_unless(Storage::disk($document->private_disk)->exists($document->encrypted_path), 404);
         $encrypted = Storage::disk($document->private_disk)->get($document->encrypted_path);
         $binary = base64_decode(Crypt::decryptString($encrypted), true);
         abort_if($binary === false || ! hash_equals($document->sha256, hash('sha256', $binary)), 409, 'Document integrity check failed.');
-        return response()->streamDownload(static fn () => print $binary, $document->original_name, ['Content-Type' => $document->mime_type, 'Cache-Control' => 'private, no-store']);
+
+        return $binary;
     }
 
-    private function statuses(): array { return ['not_started', 'draft', 'under_review', 'needs_action', 'verified', 'rejected', 'suspended']; }
+    private function statuses(): array
+    {
+        return ['not_started', 'draft', 'under_review', 'needs_action', 'verified', 'rejected', 'suspended'];
+    }
 }

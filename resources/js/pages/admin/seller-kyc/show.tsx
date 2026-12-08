@@ -6,38 +6,83 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Download, FileCheck2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Download, Eye, FileCheck2, FileWarning, Landmark, MapPin, ReceiptText, ShieldCheck, UserRoundCheck } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+type KycDocument = {
+    id: string;
+    type: string;
+    name: string;
+    mimeType: string;
+    sizeBytes: number;
+    status: string;
+    uploadedAt: string | null;
+};
 
 type Profile = {
-    id: number; status: string; reviewNote: string | null;
+    id: number;
+    status: string;
+    reviewNote: string | null;
     seller: { id: string; name: string | null; email: string | null; mobile: string | null };
-    sellerType: string | null; legalName: string | null; businessName: string | null; pan: string | null;
-    birthOrIncorporationDate: string | null; taxStateCode: string | null; gstRegistered: boolean; gstin: string | null;
+    sellerType: string | null;
+    legalName: string | null;
+    businessName: string | null;
+    pan: string | null;
+    birthOrIncorporationDate: string | null;
+    taxStateCode: string | null;
+    gstRegistered: boolean;
+    gstin: string | null;
     address: { addressLine1?: string; addressLine2?: string; city?: string; postalCode?: string };
     bank: { accountHolderName: string | null; accountNumber: string | null; ifsc: string | null; bankName: string | null; status: string | null };
-    documents: { id: string; type: string; name: string; sizeBytes: number; status: string }[];
+    documents: KycDocument[];
     events: { id: number; type: string; from: string | null; to: string; note: string | null; actor: string | null; createdAt: string | null }[];
-    submittedAt: string | null; verifiedAt: string | null;
+    submittedAt: string | null;
+    verifiedAt: string | null;
 };
+
 type Props = { profile: Profile; statusOptions: string[] };
+
 const title = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 const Field = ({ label, value }: { label: string; value: string | null | undefined }) => <div><p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">{label}</p><p className="mt-1 break-words text-sm font-medium text-slate-900">{value || '—'}</p></div>;
+
+function ReviewSection({ title: heading, description, icon: Icon, fields, document }: {
+    title: string;
+    description: string;
+    icon: typeof UserRoundCheck;
+    fields: ReactNode;
+    document: ReactNode;
+}) {
+    return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex items-start gap-3 border-b border-slate-100 px-6 py-5"><span className="rounded-xl bg-indigo-50 p-2.5 text-indigo-600"><Icon className="size-5" /></span><div><h2 className="text-lg font-bold text-slate-950">{heading}</h2><p className="mt-1 text-sm text-slate-500">{description}</p></div></div>
+        <div className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_320px]"><div className="grid content-start gap-5 sm:grid-cols-2 lg:grid-cols-3">{fields}</div>{document}</div>
+    </section>;
+}
+
+function DocumentReview({ document, label, required = false, emptyMessage }: { document?: KycDocument; label: string; required?: boolean; emptyMessage: string }) {
+    if (!document) return <div className={`rounded-xl border border-dashed p-5 ${required ? 'border-red-200 bg-red-50/70' : 'border-slate-200 bg-slate-50'}`}><div className="flex items-center gap-2"><FileWarning className={`size-5 ${required ? 'text-red-500' : 'text-slate-400'}`} /><p className={`text-sm font-semibold ${required ? 'text-red-800' : 'text-slate-700'}`}>{label}</p></div><p className={`mt-2 text-xs leading-5 ${required ? 'text-red-600' : 'text-slate-500'}`}>{emptyMessage}</p></div>;
+
+    return <div className="rounded-xl border border-slate-200 bg-slate-50 p-5"><div className="flex items-start gap-3"><span className="rounded-lg bg-emerald-50 p-2 text-emerald-600"><FileCheck2 className="size-5" /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-slate-900">{label}</p><AdminStatusBadge tone={document.status === 'verified' ? 'success' : 'neutral'}>{title(document.status)}</AdminStatusBadge></div><p className="mt-1 truncate text-xs text-slate-500">{document.name}</p><p className="mt-1 text-xs text-slate-400">{(document.sizeBytes / 1024).toFixed(0)} KB{document.uploadedAt ? ` · ${new Date(document.uploadedAt).toLocaleString()}` : ''}</p></div></div><div className="mt-4 grid grid-cols-2 gap-2"><Button asChild size="sm" className="bg-indigo-600 hover:bg-indigo-700"><a href={route('admin.seller-kyc.documents.preview', document.id)} target="_blank" rel="noreferrer"><Eye className="size-4" /> Preview</a></Button><Button asChild variant="outline" size="sm"><a href={route('admin.seller-kyc.documents.download', document.id)}><Download className="size-4" /> Download</a></Button></div></div>;
+}
 
 export default function SellerKycShow({ profile, statusOptions }: Props) {
     const breadcrumbs: BreadcrumbItem[] = [{ title: 'Overview', href: '/dashboard' }, { title: 'Seller KYC', href: '/admin/seller-kyc' }, { title: profile.seller.name || profile.legalName || 'Review', href: `/admin/seller-kyc/${profile.id}` }];
     const form = useForm({ status: profile.status === 'verified' ? 'verified' : 'needs_action', note: profile.reviewNote ?? '' });
     const submit = () => form.put(route('admin.seller-kyc.review', profile.id), { preserveScroll: true });
+    const document = (type: string) => profile.documents.find((item) => item.type === type);
+
     return <AppLayout breadcrumbs={breadcrumbs}>
         <Head title={`Seller KYC · ${profile.seller.name || profile.legalName || 'Review'}`} />
         <div className="space-y-6 p-4 md:p-6">
-            <AdminPageHeader title="Seller KYC review" description="Private identity and payout information. Review only for marketplace onboarding." actions={<Button asChild variant="outline" className="rounded-xl"><Link href={route('admin.seller-kyc.index')}><ArrowLeft className="size-4" /> Back</Link></Button>} />
-            <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
+            <AdminPageHeader title="Seller KYC review" description="Compare each seller detail with its supporting document before making a decision." actions={<Button asChild variant="outline" className="rounded-xl"><Link href={route('admin.seller-kyc.index')}><ArrowLeft className="size-4" /> Back</Link></Button>} />
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm"><div><p className="font-semibold text-slate-950">{profile.seller.name || profile.legalName || 'Seller'}</p><p className="mt-1 text-xs text-slate-500">{profile.seller.mobile || 'No mobile'} · {profile.seller.email || 'No email'}</p></div><AdminStatusBadge tone={profile.status === 'verified' ? 'success' : profile.status === 'under_review' ? 'warning' : 'neutral'}>{title(profile.status)}</AdminStatusBadge></div>
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
                 <div className="space-y-6">
-                    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><div className="mb-6 flex items-center justify-between"><h2 className="text-lg font-bold text-slate-950">Identity and business</h2><AdminStatusBadge tone={profile.status === 'verified' ? 'success' : profile.status === 'under_review' ? 'warning' : 'neutral'}>{title(profile.status)}</AdminStatusBadge></div><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"><Field label="Account" value={profile.seller.name} /><Field label="Mobile" value={profile.seller.mobile} /><Field label="Email" value={profile.seller.email} /><Field label="Seller type" value={profile.sellerType ? title(profile.sellerType) : null} /><Field label="Legal name" value={profile.legalName} /><Field label="Business name" value={profile.businessName} /><Field label="PAN" value={profile.pan} /><Field label="Date of birth / incorporation" value={profile.birthOrIncorporationDate} /><Field label="GST registration" value={profile.gstRegistered ? 'Registered' : 'Not registered'} /><Field label="GSTIN" value={profile.gstin} /><Field label="State code" value={profile.taxStateCode} /></div></section>
-                    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="mb-6 text-lg font-bold text-slate-950">Address and payout bank</h2><div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3"><Field label="Address" value={[profile.address.addressLine1, profile.address.addressLine2].filter(Boolean).join(', ')} /><Field label="City" value={profile.address.city} /><Field label="PIN code" value={profile.address.postalCode} /><Field label="Account holder" value={profile.bank.accountHolderName} /><Field label="Account number" value={profile.bank.accountNumber} /><Field label="IFSC" value={profile.bank.ifsc} /><Field label="Bank" value={profile.bank.bankName} /><Field label="Bank status" value={profile.bank.status ? title(profile.bank.status) : null} /></div></section>
-                    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"><h2 className="mb-4 text-lg font-bold text-slate-950">Private documents</h2><div className="divide-y divide-slate-100">{profile.documents.map((document) => <div key={document.id} className="flex flex-wrap items-center justify-between gap-3 py-4"><div className="flex items-center gap-3"><span className="rounded-xl bg-indigo-50 p-2 text-indigo-600"><FileCheck2 className="size-5" /></span><div><p className="text-sm font-semibold text-slate-900">{title(document.type)}</p><p className="text-xs text-slate-400">{document.name} · {(document.sizeBytes / 1024).toFixed(0)} KB</p></div></div><Button asChild variant="outline" size="sm"><a href={route('admin.seller-kyc.documents.download', document.id)}><Download className="size-4" /> Download securely</a></Button></div>)}</div></section>
+                    <ReviewSection title="Identity verification" description="Match the seller's identity and PAN details with the uploaded PAN card." icon={UserRoundCheck} fields={<><Field label="Account" value={profile.seller.name} /><Field label="Seller type" value={profile.sellerType ? title(profile.sellerType) : null} /><Field label="Legal name" value={profile.legalName} /><Field label="Business name" value={profile.businessName} /><Field label="PAN" value={profile.pan} /><Field label="Date of birth / incorporation" value={profile.birthOrIncorporationDate} /></>} document={<DocumentReview document={document('pan_card')} label="PAN card" required emptyMessage="Required PAN card has not been uploaded." />} />
+                    <ReviewSection title="Address verification" description="Review the declared address and compare it with address proof when provided." icon={MapPin} fields={<><Field label="Address" value={[profile.address.addressLine1, profile.address.addressLine2].filter(Boolean).join(', ')} /><Field label="City" value={profile.address.city} /><Field label="State code" value={profile.taxStateCode} /><Field label="PIN code" value={profile.address.postalCode} /></>} document={<DocumentReview document={document('address_proof')} label="Address proof" emptyMessage="Optional address proof was not provided." />} />
+                    <ReviewSection title="Payout bank verification" description="Match payout details with the passbook front page or cancelled cheque." icon={Landmark} fields={<><Field label="Account holder" value={profile.bank.accountHolderName} /><Field label="Account number" value={profile.bank.accountNumber} /><Field label="IFSC" value={profile.bank.ifsc} /><Field label="Bank" value={profile.bank.bankName} /><Field label="Bank status" value={profile.bank.status ? title(profile.bank.status) : null} /></>} document={<DocumentReview document={document('bank_proof')} label="Bank proof" required emptyMessage="Required passbook or cancelled-cheque proof has not been uploaded." />} />
+                    <ReviewSection title="GST registration" description={profile.gstRegistered ? 'The seller declared GST registration. Review the GSTIN and certificate if provided.' : 'The seller declared that they are not GST registered.'} icon={ReceiptText} fields={<><Field label="GST registration" value={profile.gstRegistered ? 'Registered' : 'Not registered'} />{profile.gstRegistered && <Field label="GSTIN" value={profile.gstin} />}</>} document={profile.gstRegistered ? <DocumentReview document={document('gst_certificate')} label="GST certificate" emptyMessage="Optional GST certificate was not provided." /> : <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600">No GST document is required for this seller.</div>} />
                 </div>
-                <aside className="space-y-6">
+                <aside className="space-y-6 xl:sticky xl:top-6 xl:self-start">
                     <section className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-6"><div className="flex items-center gap-2"><ShieldCheck className="size-5 text-indigo-600" /><h2 className="font-bold text-slate-950">Review decision</h2></div><div className="mt-5 space-y-4"><div><Label>Status</Label><Select value={form.data.status} onValueChange={(value) => form.setData('status', value)}><SelectTrigger className="mt-2 bg-white"><SelectValue /></SelectTrigger><SelectContent>{statusOptions.map((status) => <SelectItem key={status} value={status}>{title(status)}</SelectItem>)}</SelectContent></Select></div><div><Label htmlFor="review-note">Review note</Label><textarea id="review-note" className="mt-2 min-h-28 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500" value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} placeholder="Explain any action the seller must take." />{form.errors.note && <p className="mt-1 text-xs text-red-600">{form.errors.note}</p>}</div><Button onClick={submit} disabled={form.processing} className="w-full bg-indigo-600 hover:bg-indigo-700">Save decision</Button></div></section>
                     <section className="rounded-2xl border border-slate-200 bg-white p-6"><h2 className="font-bold text-slate-950">Review history</h2><div className="mt-4 space-y-4">{profile.events.map((event) => <div key={event.id} className="border-l-2 border-slate-200 pl-4"><p className="text-sm font-semibold text-slate-800">{title(event.type)} · {title(event.to)}</p><p className="mt-1 text-xs text-slate-400">{event.actor || 'Seller'} · {event.createdAt ? new Date(event.createdAt).toLocaleString() : ''}</p>{event.note && <p className="mt-1 text-xs leading-5 text-slate-600">{event.note}</p>}</div>)}</div></section>
                 </aside>
