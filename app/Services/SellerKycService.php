@@ -69,13 +69,21 @@ class SellerKycService
                 'bank account number' => $profile->payoutAccount?->account_number_encrypted,
                 'IFSC' => $profile->payoutAccount?->ifsc_encrypted,
                 'seller agreement acceptance' => $profile->agreement_accepted_at,
-            ] as $label => $value) if (blank($value)) $missing[] = $label;
+            ] as $label => $value) {
+                if (blank($value)) {
+                    $missing[] = $label;
+                }
+            }
 
             $documentTypes = $profile->documents->pluck('document_type');
-            foreach (['pan_card' => 'PAN document', 'bank_proof' => 'bank proof'] as $type => $label) {
-                if (! $documentTypes->contains($type)) $missing[] = $label;
+            foreach (['pan_card' => 'PAN document', 'aadhaar_front' => 'Aadhaar front', 'aadhaar_back' => 'Aadhaar back', 'bank_proof' => 'bank proof'] as $type => $label) {
+                if (! $documentTypes->contains($type)) {
+                    $missing[] = $label;
+                }
             }
-            if ($profile->gst_registered && blank($profile->gstin)) $missing[] = 'GSTIN';
+            if ($profile->gst_registered && blank($profile->gstin)) {
+                $missing[] = 'GSTIN';
+            }
             if ($missing !== []) {
                 throw ValidationException::withMessages(['kyc' => 'Complete: '.implode(', ', $missing).'.']);
             }

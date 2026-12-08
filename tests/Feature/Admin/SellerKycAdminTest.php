@@ -43,4 +43,46 @@ class SellerKycAdminTest extends TestCase
             ->assertHeader('Cache-Control', 'max-age=0, no-store, private')
             ->assertContent($contents);
     }
+
+    public function test_super_admin_can_approve_an_individual_kyc_section(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $seller = User::factory()->create();
+        $profile = SellerProfile::query()->create(['user_id' => $seller->id, 'kyc_status' => 'under_review']);
+
+        $this->actingAs($admin)
+            ->put(route('admin.seller-kyc.sections.review', [$profile, 'identity']), [
+                'status' => 'approved',
+                'note' => null,
+            ])
+            ->assertRedirect();
+
+        $profile->refresh();
+        $this->assertSame('approved', $profile->kyc_section_reviews['identity']['status']);
+        $this->assertSame($admin->id, $profile->kyc_section_reviews['identity']['reviewedBy']);
+    }
+
+    public function test_overall_kyc_cannot_be_verified_until_every_section_is_approved(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $seller = User::factory()->create();
+        $profile = SellerProfile::query()->create([
+            'user_id' => $seller->id,
+            'kyc_status' => 'under_review',
+            'kyc_section_reviews' => [
+                'identity' => ['status' => 'approved'],
+                'address' => ['status' => 'pending'],
+                'bank' => ['status' => 'approved'],
+                'gst' => ['status' => 'approved'],
+            ],
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.seller-kyc.show', $profile))
+            ->put(route('admin.seller-kyc.review', $profile), ['status' => 'verified', 'note' => null])
+            ->assertRedirect(route('admin.seller-kyc.show', $profile))
+            ->assertSessionHasErrors('status');
+
+        $this->assertSame('under_review', $profile->refresh()->kyc_status);
+    }
 }

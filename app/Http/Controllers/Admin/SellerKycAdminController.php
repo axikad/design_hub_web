@@ -49,6 +49,7 @@ class SellerKycAdminController extends Controller
 
         return Inertia::render('admin/seller-kyc/show', ['profile' => [
             'id' => $sellerKyc->id, 'status' => $sellerKyc->kyc_status, 'reviewNote' => $sellerKyc->review_note,
+            'sectionReviews' => $this->sectionReviews($sellerKyc),
             'seller' => ['id' => $sellerKyc->user?->public_id, 'name' => $sellerKyc->user?->name, 'email' => $sellerKyc->user?->email, 'mobile' => $sellerKyc->user?->phone_key],
             'sellerType' => $sellerKyc->seller_type, 'legalName' => $sellerKyc->legal_name, 'businessName' => $sellerKyc->business_name,
             'pan' => $sellerKyc->pan_encrypted, 'birthOrIncorporationDate' => $sellerKyc->birth_or_incorporation_date?->format('Y-m-d'),
@@ -75,6 +76,12 @@ class SellerKycAdminController extends Controller
         if (in_array($validated['status'], ['needs_action', 'rejected', 'suspended'], true) && blank($validated['note'] ?? null)) {
             return back()->withErrors(['note' => 'Add a clear note for this decision.']);
         }
+        if ($validated['status'] === 'verified') {
+            $incomplete = collect($this->sectionReviews($sellerKyc))->filter(fn (array $review) => $review['status'] !== 'approved')->keys();
+            if ($incomplete->isNotEmpty()) {
+                return back()->withErrors(['status' => 'Approve every KYC section before verifying the seller.']);
+            }
+        }
         DB::transaction(function () use ($request, $sellerKyc, $validated): void {
             $from = $sellerKyc->kyc_status;
             $status = $validated['status'];
@@ -93,6 +100,46 @@ class SellerKycAdminController extends Controller
         });
 
         return back()->with('success', 'Seller KYC status updated.');
+    }
+
+    public function reviewSection(Request $request, SellerProfile $sellerKyc, string $section): RedirectResponse
+    {
+        abort_unless(in_array($section, ['identity', 'address', 'bank', 'gst'], true), 404);
+        $validated = $request->validate([
+            'status' => ['required', Rule::in(['pending', 'approved', 'needs_action'])],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+        if ($validated['status'] === 'needs_action' && blank($validated['note'] ?? null)) {
+            return back()->withErrors(['note' => 'Add a note explaining what the seller must correct.']);
+        }
+
+        DB::transaction(function () use ($request, $sellerKyc, $section, $validated): void {
+            $reviews = $sellerKyc->kyc_section_reviews ?? [];
+            $reviews[$section] = [
+                'status' => $validated['status'],
+                'note' => $validated['note'] ?? null,
+                'reviewedBy' => $request->user()->id,
+                'reviewedAt' => now()->toIso8601String(),
+            ];
+            $updates = ['kyc_section_reviews' => $reviews, 'reviewed_by' => $request->user()->id];
+            if ($validated['status'] === 'needs_action') {
+                $updates += ['kyc_status' => 'needs_action', 'review_note' => $validated['note']];
+            }
+            $sellerKyc->update($updates);
+
+            $documentTypes = match ($section) {
+                'identity' => ['pan_card', 'aadhaar_front', 'aadhaar_back', 'business_registration'],
+                'address' => ['address_proof'],
+                'bank' => ['bank_proof'],
+                'gst' => ['gst_certificate'],
+            };
+            $sellerKyc->documents()->whereIn('document_type', $documentTypes)->update([
+                'verification_status' => $validated['status'] === 'approved' ? 'verified' : $validated['status'],
+            ]);
+            $this->kyc->event($sellerKyc, $request->user(), "section_{$section}_review", null, $validated['status'], $validated['note'] ?? null);
+        });
+
+        return back()->with('success', ucfirst($section).' section review saved.');
     }
 
     public function downloadDocument(SellerKycDocument $document): StreamedResponse
@@ -129,5 +176,16 @@ class SellerKycAdminController extends Controller
     private function statuses(): array
     {
         return ['not_started', 'draft', 'under_review', 'needs_action', 'verified', 'rejected', 'suspended'];
+    }
+
+    private function sectionReviews(SellerProfile $profile): array
+    {
+        $reviews = $profile->kyc_section_reviews ?? [];
+
+        return collect(['identity', 'address', 'bank', 'gst'])->mapWithKeys(fn (string $section) => [$section => [
+            'status' => $reviews[$section]['status'] ?? 'pending',
+            'note' => $reviews[$section]['note'] ?? null,
+            'reviewedAt' => $reviews[$section]['reviewedAt'] ?? null,
+        ]])->all();
     }
 }
