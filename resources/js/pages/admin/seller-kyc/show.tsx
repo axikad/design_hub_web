@@ -1,12 +1,13 @@
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminStatusBadge } from '@/components/admin/admin-status-badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Download, Eye, FileCheck2, FileWarning, Landmark, MapPin, ReceiptText, ShieldCheck, UserRoundCheck } from 'lucide-react';
+import { ArrowLeft, Download, FileCheck2, FileWarning, Landmark, Maximize2, MapPin, ReceiptText, ShieldCheck, UserRoundCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 type KycDocument = {
@@ -61,7 +62,35 @@ function ReviewSection({ title: heading, description, icon: Icon, fields, docume
 function DocumentReview({ document, label, required = false, emptyMessage }: { document?: KycDocument; label: string; required?: boolean; emptyMessage: string }) {
     if (!document) return <div className={`rounded-xl border border-dashed p-5 ${required ? 'border-red-200 bg-red-50/70' : 'border-slate-200 bg-slate-50'}`}><div className="flex items-center gap-2"><FileWarning className={`size-5 ${required ? 'text-red-500' : 'text-slate-400'}`} /><p className={`text-sm font-semibold ${required ? 'text-red-800' : 'text-slate-700'}`}>{label}</p></div><p className={`mt-2 text-xs leading-5 ${required ? 'text-red-600' : 'text-slate-500'}`}>{emptyMessage}</p></div>;
 
-    return <div className="rounded-xl border border-slate-200 bg-slate-50 p-5"><div className="flex items-start gap-3"><span className="rounded-lg bg-emerald-50 p-2 text-emerald-600"><FileCheck2 className="size-5" /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-slate-900">{label}</p><AdminStatusBadge tone={document.status === 'verified' ? 'success' : 'neutral'}>{title(document.status)}</AdminStatusBadge></div><p className="mt-1 truncate text-xs text-slate-500">{document.name}</p><p className="mt-1 text-xs text-slate-400">{(document.sizeBytes / 1024).toFixed(0)} KB{document.uploadedAt ? ` · ${new Date(document.uploadedAt).toLocaleString()}` : ''}</p></div></div><div className="mt-4 grid grid-cols-2 gap-2"><Button asChild size="sm" className="bg-indigo-600 hover:bg-indigo-700"><a href={route('admin.seller-kyc.documents.preview', document.id)} target="_blank" rel="noreferrer"><Eye className="size-4" /> Preview</a></Button><Button asChild variant="outline" size="sm"><a href={route('admin.seller-kyc.documents.download', document.id)}><Download className="size-4" /> Download</a></Button></div></div>;
+    const previewUrl = route('admin.seller-kyc.documents.preview', document.id);
+    const isPdf = document.mimeType === 'application/pdf';
+    const preview = isPdf
+        ? <iframe src={`${previewUrl}#toolbar=0&navpanes=0`} title={`${label} preview`} className="h-full w-full bg-white" />
+        : <img src={previewUrl} alt={`${label} preview`} className="h-full w-full object-contain" />;
+
+    return <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <Dialog>
+            <div className="group relative h-48 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                {preview}
+                <DialogTrigger asChild>
+                    <button type="button" className="absolute inset-0 flex items-center justify-center bg-slate-950/0 transition focus:bg-slate-950/25 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500 group-hover:bg-slate-950/25" aria-label={`Open ${label} preview`}><span className="flex items-center gap-2 rounded-full bg-white/95 px-3 py-2 text-xs font-semibold text-slate-900 opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-within:opacity-100"><Maximize2 className="size-4" /> View larger</span></button>
+                </DialogTrigger>
+            </div>
+            <DialogContent className="h-[90vh] max-w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden rounded-2xl p-4 sm:max-w-5xl">
+                <DialogHeader className="pr-8">
+                    <DialogTitle>{label}</DialogTitle>
+                    <DialogDescription>{document.name}</DialogDescription>
+                </DialogHeader>
+                <div className="min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                    {isPdf
+                        ? <iframe src={previewUrl} title={`${label} full preview`} className="h-full min-h-[70vh] w-full bg-white" />
+                        : <img src={previewUrl} alt={`${label} full preview`} className="h-full max-h-[76vh] w-full object-contain" />}
+                </div>
+            </DialogContent>
+        </Dialog>
+        <div className="mt-4 flex items-start gap-3"><span className="rounded-lg bg-emerald-50 p-2 text-emerald-600"><FileCheck2 className="size-5" /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-slate-900">{label}</p><AdminStatusBadge tone={document.status === 'verified' ? 'success' : 'neutral'}>{title(document.status)}</AdminStatusBadge></div><p className="mt-1 truncate text-xs text-slate-500">{document.name}</p><p className="mt-1 text-xs text-slate-400">{(document.sizeBytes / 1024).toFixed(0)} KB{document.uploadedAt ? ` · ${new Date(document.uploadedAt).toLocaleString()}` : ''}</p></div></div>
+        <Button asChild variant="outline" size="sm" className="mt-4 w-full"><a href={route('admin.seller-kyc.documents.download', document.id)}><Download className="size-4" /> Download document</a></Button>
+    </div>;
 }
 
 export default function SellerKycShow({ profile, statusOptions }: Props) {
