@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Services\MachineScreenExtractionService;
+use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -36,13 +37,13 @@ class MachineScreenExtractionController extends Controller
             ]);
         }
 
-        return response()->json([
+        return ApiResponse::data([
             'file' => [
                 'name' => $image->getClientOriginalName(),
                 'mimeType' => $image->getMimeType(),
                 'sizeBytes' => $image->getSize(),
             ],
             ...$result,
-        ]);
+        ], message: 'Machine-screen details extracted successfully.');
     }
 }
