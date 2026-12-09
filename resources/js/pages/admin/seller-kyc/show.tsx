@@ -203,9 +203,9 @@ function ReviewSection({
                 </div>
                 <SectionDecision profileId={profileId} section={section} review={review} />
             </div>
-            <div className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-                <div className="grid content-start gap-5 sm:grid-cols-2 lg:grid-cols-3">{fields}</div>
-                {document}
+            <div className="space-y-5 p-5 sm:p-6">
+                <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">{fields}</div>
+                <div className="border-t border-slate-100 pt-5">{document}</div>
             </div>
         </section>
     );
@@ -242,9 +242,9 @@ function DocumentReview({
     );
 
     return (
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
             <Dialog>
-                <div className="group relative h-48 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                <div className="group relative h-36 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm sm:h-40">
                     {preview}
                     <DialogTrigger asChild>
                         <button
@@ -272,7 +272,7 @@ function DocumentReview({
                     </div>
                 </DialogContent>
             </Dialog>
-            <div className="mt-4 flex items-center gap-3">
+            <div className="mt-3 flex items-center gap-3">
                 <span className="rounded-lg bg-emerald-50 p-2 text-emerald-600">
                     <FileCheck2 className="size-5" />
                 </span>
@@ -353,12 +353,14 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                 </>
                             }
                             document={
-                                <DocumentReview
-                                    document={document('pan_card')}
-                                    label="PAN card"
-                                    required
-                                    emptyMessage="Required PAN card has not been uploaded."
-                                />
+                                <div className="max-w-sm">
+                                    <DocumentReview
+                                        document={document('pan_card')}
+                                        label="PAN card"
+                                        required
+                                        emptyMessage="Required PAN card has not been uploaded."
+                                    />
+                                </div>
                             }
                         />
                         <ReviewSection
@@ -380,7 +382,7 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                 </>
                             }
                             document={
-                                <div className="space-y-4">
+                                <div className="grid gap-4 md:grid-cols-2 xl:max-w-3xl">
                                     <DocumentReview
                                         document={document('aadhaar_front')}
                                         label="Aadhaar front"
@@ -413,12 +415,14 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                 </>
                             }
                             document={
-                                <DocumentReview
-                                    document={document('bank_proof')}
-                                    label="Bank proof"
-                                    required
-                                    emptyMessage="Required passbook or cancelled-cheque proof has not been uploaded."
-                                />
+                                <div className="max-w-sm">
+                                    <DocumentReview
+                                        document={document('bank_proof')}
+                                        label="Bank proof"
+                                        required
+                                        emptyMessage="Required passbook or cancelled-cheque proof has not been uploaded."
+                                    />
+                                </div>
                             }
                         />
                         <ReviewSection
@@ -439,17 +443,19 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                 </>
                             }
                             document={
-                                profile.gstRegistered ? (
-                                    <DocumentReview
-                                        document={document('gst_certificate')}
-                                        label="GST certificate"
-                                        emptyMessage="Optional GST certificate was not provided."
-                                    />
-                                ) : (
-                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600">
-                                        No GST document is required for this seller.
-                                    </div>
-                                )
+                                <div className="max-w-sm">
+                                    {profile.gstRegistered ? (
+                                        <DocumentReview
+                                            document={document('gst_certificate')}
+                                            label="GST certificate"
+                                            emptyMessage="Optional GST certificate was not provided."
+                                        />
+                                    ) : (
+                                        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+                                            No GST document is required for this seller.
+                                        </div>
+                                    )}
+                                </div>
                             }
                         />
                     </div>
