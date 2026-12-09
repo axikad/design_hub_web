@@ -122,8 +122,7 @@ function DocumentReview({ document, label, required = false, emptyMessage }: { d
                 </div>
             </DialogContent>
         </Dialog>
-        <div className="mt-4 flex items-start gap-3"><span className="rounded-lg bg-emerald-50 p-2 text-emerald-600"><FileCheck2 className="size-5" /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-slate-900">{label}</p><AdminStatusBadge tone={document.status === 'verified' ? 'success' : 'neutral'}>{title(document.status)}</AdminStatusBadge></div><p className="mt-1 truncate text-xs text-slate-500">{document.name}</p><p className="mt-1 text-xs text-slate-400">{(document.sizeBytes / 1024).toFixed(0)} KB{document.uploadedAt ? ` · ${new Date(document.uploadedAt).toLocaleString()}` : ''}</p></div></div>
-        <Button asChild variant="outline" size="sm" className="mt-4 w-full"><a href={route('admin.seller-kyc.documents.download', document.id)}><Download className="size-4" /> Download document</a></Button>
+        <div className="mt-4 flex items-center gap-3"><span className="rounded-lg bg-emerald-50 p-2 text-emerald-600"><FileCheck2 className="size-5" /></span><p className="min-w-0 flex-1 text-sm font-semibold text-slate-900">{label}</p><div className="flex items-center gap-1.5"><AdminStatusBadge tone={document.status === 'verified' ? 'success' : 'neutral'}>{title(document.status)}</AdminStatusBadge><TooltipProvider delayDuration={150}><Tooltip><TooltipTrigger asChild><Button asChild variant="ghost" size="icon" className="size-8 text-slate-500 hover:text-slate-900"><a href={route('admin.seller-kyc.documents.download', document.id)} aria-label={`Download ${label}`}><Download className="size-4" /></a></Button></TooltipTrigger><TooltipContent>Download document</TooltipContent></Tooltip></TooltipProvider></div></div>
     </div>;
 }
 
