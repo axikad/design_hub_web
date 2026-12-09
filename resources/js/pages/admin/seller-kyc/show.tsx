@@ -1,5 +1,5 @@
-import { AdminPageHeader } from '@/components/admin/page-header';
 import { AdminStatusBadge } from '@/components/admin/admin-status-badge';
+import { AdminPageHeader } from '@/components/admin/page-header';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -8,7 +8,21 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Check, Download, FileCheck2, FileWarning, Landmark, Maximize2, MessageSquareWarning, MapPin, ReceiptText, RotateCcw, ShieldCheck, UserRoundCheck } from 'lucide-react';
+import {
+    ArrowLeft,
+    Check,
+    Download,
+    FileCheck2,
+    FileWarning,
+    Landmark,
+    MapPin,
+    Maximize2,
+    MessageSquareWarning,
+    ReceiptText,
+    RotateCcw,
+    ShieldCheck,
+    UserRoundCheck,
+} from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 type KycDocument = {
@@ -48,7 +62,12 @@ type KycSection = 'identity' | 'address' | 'bank' | 'gst';
 type SectionReview = { status: 'pending' | 'approved' | 'needs_action'; note: string | null; reviewedAt: string | null };
 
 const title = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
-const Field = ({ label, value }: { label: string; value: string | null | undefined }) => <div><p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">{label}</p><p className="mt-1 break-words text-sm font-medium text-slate-900">{value || '—'}</p></div>;
+const Field = ({ label, value }: { label: string; value: string | null | undefined }) => (
+    <div>
+        <p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">{label}</p>
+        <p className="mt-1 text-sm font-medium break-words text-slate-900">{value || '—'}</p>
+    </div>
+);
 
 function SectionDecision({ profileId, section, review }: { profileId: number; section: KycSection; review: SectionReview }) {
     const [correctionOpen, setCorrectionOpen] = useState(false);
@@ -61,23 +80,106 @@ function SectionDecision({ profileId, section, review }: { profileId: number; se
     const requestCorrection = () => correctionForm.put(url, { preserveScroll: true, onSuccess: () => setCorrectionOpen(false) });
     const processing = approveForm.processing || correctionForm.processing || pendingForm.processing;
 
-    return <TooltipProvider delayDuration={150}><div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-        <AdminStatusBadge tone={review.status === 'approved' ? 'success' : review.status === 'needs_action' ? 'danger' : 'warning'}>{review.status === 'needs_action' ? 'Needs correction' : title(review.status)}</AdminStatusBadge>
-        <Tooltip><TooltipTrigger asChild><Button type="button" size="icon" variant="outline" onClick={approve} disabled={processing || review.status === 'approved'} className="size-9 border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800" aria-label="Approve section"><Check className="size-4" /></Button></TooltipTrigger><TooltipContent>Approve section</TooltipContent></Tooltip>
-        <Dialog open={correctionOpen} onOpenChange={setCorrectionOpen}>
-            <Tooltip><TooltipTrigger asChild><Button type="button" size="icon" variant="outline" disabled={processing} onClick={() => setCorrectionOpen(true)} className="size-9 border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 hover:text-rose-800" aria-label="Request correction"><MessageSquareWarning className="size-4" /></Button></TooltipTrigger><TooltipContent>Needs correction</TooltipContent></Tooltip>
-            <DialogContent className="rounded-2xl sm:max-w-md">
-                <DialogHeader><DialogTitle>Request a correction</DialogTitle><DialogDescription>Tell the seller exactly what needs to be fixed in this section.</DialogDescription></DialogHeader>
-                <textarea autoFocus className="min-h-28 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500" value={correctionForm.data.note} onChange={(event) => correctionForm.setData('note', event.target.value)} placeholder="Example: Upload a clearer Aadhaar front image." />
-                {correctionForm.errors.note && <p className="text-xs text-red-600">{correctionForm.errors.note}</p>}
-                <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setCorrectionOpen(false)}>Cancel</Button><Button type="button" onClick={requestCorrection} disabled={correctionForm.processing} className="bg-rose-600 hover:bg-rose-700">Send correction</Button></div>
-            </DialogContent>
-        </Dialog>
-        {review.status !== 'pending' && <Tooltip><TooltipTrigger asChild><Button type="button" size="icon" variant="ghost" onClick={reset} disabled={processing} className="size-9 text-slate-400 hover:text-slate-700" aria-label="Reset to pending"><RotateCcw className="size-4" /></Button></TooltipTrigger><TooltipContent>Reset to pending</TooltipContent></Tooltip>}
-    </div></TooltipProvider>;
+    return (
+        <TooltipProvider delayDuration={150}>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+                <AdminStatusBadge tone={review.status === 'approved' ? 'success' : review.status === 'needs_action' ? 'danger' : 'warning'}>
+                    {review.status === 'needs_action' ? 'Needs correction' : title(review.status)}
+                </AdminStatusBadge>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            onClick={approve}
+                            disabled={processing || review.status === 'approved'}
+                            className="size-9 border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800"
+                            aria-label="Approve section"
+                        >
+                            <Check className="size-4" />
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Approve section</TooltipContent>
+                </Tooltip>
+                <Dialog open={correctionOpen} onOpenChange={setCorrectionOpen}>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button
+                                type="button"
+                                size="icon"
+                                variant="outline"
+                                disabled={processing}
+                                onClick={() => setCorrectionOpen(true)}
+                                className="size-9 border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 hover:text-rose-800"
+                                aria-label="Request correction"
+                            >
+                                <MessageSquareWarning className="size-4" />
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Needs correction</TooltipContent>
+                    </Tooltip>
+                    <DialogContent className="rounded-2xl sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>Request a correction</DialogTitle>
+                            <DialogDescription>Tell the seller exactly what needs to be fixed in this section.</DialogDescription>
+                        </DialogHeader>
+                        <textarea
+                            autoFocus
+                            className="min-h-28 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500"
+                            value={correctionForm.data.note}
+                            onChange={(event) => correctionForm.setData('note', event.target.value)}
+                            placeholder="Example: Upload a clearer Aadhaar front image."
+                        />
+                        {correctionForm.errors.note && <p className="text-xs text-red-600">{correctionForm.errors.note}</p>}
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="outline" onClick={() => setCorrectionOpen(false)}>
+                                Cancel
+                            </Button>
+                            <Button
+                                type="button"
+                                onClick={requestCorrection}
+                                disabled={correctionForm.processing}
+                                className="bg-rose-600 hover:bg-rose-700"
+                            >
+                                Send correction
+                            </Button>
+                        </div>
+                    </DialogContent>
+                </Dialog>
+                {review.status !== 'pending' && (
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                onClick={reset}
+                                disabled={processing}
+                                className="size-9 text-slate-400 hover:text-slate-700"
+                                aria-label="Reset to pending"
+                            >
+                                <RotateCcw className="size-4" />
+                            </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Reset to pending</TooltipContent>
+                    </Tooltip>
+                )}
+            </div>
+        </TooltipProvider>
+    );
 }
 
-function ReviewSection({ title: heading, description, icon: Icon, fields, document, profileId, section, review }: {
+function ReviewSection({
+    title: heading,
+    description,
+    icon: Icon,
+    fields,
+    document,
+    profileId,
+    section,
+    review,
+}: {
     title: string;
     description: string;
     icon: typeof UserRoundCheck;
@@ -87,68 +189,329 @@ function ReviewSection({ title: heading, description, icon: Icon, fields, docume
     section: KycSection;
     review: SectionReview;
 }) {
-    return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col justify-between gap-4 border-b border-slate-100 px-6 py-5 lg:flex-row lg:items-center"><div className="flex items-start gap-3"><span className="rounded-xl bg-indigo-50 p-2.5 text-indigo-600"><Icon className="size-5" /></span><div><h2 className="text-lg font-bold text-slate-950">{heading}</h2><p className="mt-1 text-sm text-slate-500">{description}</p></div></div><SectionDecision profileId={profileId} section={section} review={review} /></div>
-        <div className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_320px]"><div className="grid content-start gap-5 sm:grid-cols-2 lg:grid-cols-3">{fields}</div>{document}</div>
-    </section>;
+    return (
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-col justify-between gap-4 border-b border-slate-100 px-6 py-5 lg:flex-row lg:items-center">
+                <div className="flex items-start gap-3">
+                    <span className="rounded-xl bg-indigo-50 p-2.5 text-indigo-600">
+                        <Icon className="size-5" />
+                    </span>
+                    <div>
+                        <h2 className="text-lg font-bold text-slate-950">{heading}</h2>
+                        <p className="mt-1 text-sm text-slate-500">{description}</p>
+                    </div>
+                </div>
+                <SectionDecision profileId={profileId} section={section} review={review} />
+            </div>
+            <div className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+                <div className="grid content-start gap-5 sm:grid-cols-2 lg:grid-cols-3">{fields}</div>
+                {document}
+            </div>
+        </section>
+    );
 }
 
-function DocumentReview({ document, label, required = false, emptyMessage }: { document?: KycDocument; label: string; required?: boolean; emptyMessage: string }) {
-    if (!document) return <div className={`rounded-xl border border-dashed p-5 ${required ? 'border-red-200 bg-red-50/70' : 'border-slate-200 bg-slate-50'}`}><div className="flex items-center gap-2"><FileWarning className={`size-5 ${required ? 'text-red-500' : 'text-slate-400'}`} /><p className={`text-sm font-semibold ${required ? 'text-red-800' : 'text-slate-700'}`}>{label}</p></div><p className={`mt-2 text-xs leading-5 ${required ? 'text-red-600' : 'text-slate-500'}`}>{emptyMessage}</p></div>;
+function DocumentReview({
+    document,
+    label,
+    required = false,
+    emptyMessage,
+}: {
+    document?: KycDocument;
+    label: string;
+    required?: boolean;
+    emptyMessage: string;
+}) {
+    if (!document)
+        return (
+            <div className={`rounded-xl border border-dashed p-5 ${required ? 'border-red-200 bg-red-50/70' : 'border-slate-200 bg-slate-50'}`}>
+                <div className="flex items-center gap-2">
+                    <FileWarning className={`size-5 ${required ? 'text-red-500' : 'text-slate-400'}`} />
+                    <p className={`text-sm font-semibold ${required ? 'text-red-800' : 'text-slate-700'}`}>{label}</p>
+                </div>
+                <p className={`mt-2 text-xs leading-5 ${required ? 'text-red-600' : 'text-slate-500'}`}>{emptyMessage}</p>
+            </div>
+        );
 
     const previewUrl = route('admin.seller-kyc.documents.preview', document.id);
     const isPdf = document.mimeType === 'application/pdf';
-    const preview = isPdf
-        ? <iframe src={`${previewUrl}#toolbar=0&navpanes=0`} title={`${label} preview`} className="h-full w-full bg-white" />
-        : <img src={previewUrl} alt={`${label} preview`} className="h-full w-full object-contain" />;
+    const preview = isPdf ? (
+        <iframe src={`${previewUrl}#toolbar=0&navpanes=0`} title={`${label} preview`} className="h-full w-full bg-white" />
+    ) : (
+        <img src={previewUrl} alt={`${label} preview`} className="h-full w-full object-contain" />
+    );
 
-    return <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-        <Dialog>
-            <div className="group relative h-48 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-                {preview}
-                <DialogTrigger asChild>
-                    <button type="button" className="absolute inset-0 flex items-center justify-center bg-slate-950/0 transition focus:bg-slate-950/25 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500 group-hover:bg-slate-950/25" aria-label={`Open ${label} preview`}><span className="flex items-center gap-2 rounded-full bg-white/95 px-3 py-2 text-xs font-semibold text-slate-900 opacity-0 shadow-lg transition group-hover:opacity-100 group-focus-within:opacity-100"><Maximize2 className="size-4" /> View larger</span></button>
-                </DialogTrigger>
-            </div>
-            <DialogContent className="h-[90vh] max-w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden rounded-2xl p-4 sm:max-w-5xl">
-                <DialogHeader className="pr-8">
-                    <DialogTitle>{label}</DialogTitle>
-                    <DialogDescription>{document.name}</DialogDescription>
-                </DialogHeader>
-                <div className="min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                    {isPdf
-                        ? <iframe src={previewUrl} title={`${label} full preview`} className="h-full min-h-[70vh] w-full bg-white" />
-                        : <img src={previewUrl} alt={`${label} full preview`} className="h-full max-h-[76vh] w-full object-contain" />}
+    return (
+        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <Dialog>
+                <div className="group relative h-48 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                    {preview}
+                    <DialogTrigger asChild>
+                        <button
+                            type="button"
+                            className="absolute inset-0 flex items-center justify-center bg-slate-950/0 transition group-hover:bg-slate-950/25 focus:bg-slate-950/25 focus:ring-2 focus:ring-indigo-500 focus:outline-none focus:ring-inset"
+                            aria-label={`Open ${label} preview`}
+                        >
+                            <span className="flex items-center gap-2 rounded-full bg-white/95 px-3 py-2 text-xs font-semibold text-slate-900 opacity-0 shadow-lg transition group-focus-within:opacity-100 group-hover:opacity-100">
+                                <Maximize2 className="size-4" /> View larger
+                            </span>
+                        </button>
+                    </DialogTrigger>
                 </div>
-            </DialogContent>
-        </Dialog>
-        <div className="mt-4 flex items-center gap-3"><span className="rounded-lg bg-emerald-50 p-2 text-emerald-600"><FileCheck2 className="size-5" /></span><p className="min-w-0 flex-1 text-sm font-semibold text-slate-900">{label}</p><div className="flex items-center gap-1.5"><AdminStatusBadge tone={document.status === 'verified' ? 'success' : 'neutral'}>{title(document.status)}</AdminStatusBadge><TooltipProvider delayDuration={150}><Tooltip><TooltipTrigger asChild><Button asChild variant="ghost" size="icon" className="size-8 text-slate-500 hover:text-slate-900"><a href={route('admin.seller-kyc.documents.download', document.id)} aria-label={`Download ${label}`}><Download className="size-4" /></a></Button></TooltipTrigger><TooltipContent>Download document</TooltipContent></Tooltip></TooltipProvider></div></div>
-    </div>;
+                <DialogContent className="h-[90vh] max-w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden rounded-2xl p-4 sm:max-w-5xl">
+                    <DialogHeader className="pr-8">
+                        <DialogTitle>{label}</DialogTitle>
+                        <DialogDescription>{document.name}</DialogDescription>
+                    </DialogHeader>
+                    <div className="min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                        {isPdf ? (
+                            <iframe src={previewUrl} title={`${label} full preview`} className="h-full min-h-[70vh] w-full bg-white" />
+                        ) : (
+                            <img src={previewUrl} alt={`${label} full preview`} className="h-full max-h-[76vh] w-full object-contain" />
+                        )}
+                    </div>
+                </DialogContent>
+            </Dialog>
+            <div className="mt-4 flex items-center gap-3">
+                <span className="rounded-lg bg-emerald-50 p-2 text-emerald-600">
+                    <FileCheck2 className="size-5" />
+                </span>
+                <p className="min-w-0 flex-1 text-sm font-semibold text-slate-900">{label}</p>
+                <div className="flex items-center gap-1.5">
+                    <AdminStatusBadge tone={document.status === 'verified' ? 'success' : 'neutral'}>{title(document.status)}</AdminStatusBadge>
+                    <TooltipProvider delayDuration={150}>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button asChild variant="ghost" size="icon" className="size-8 text-slate-500 hover:text-slate-900">
+                                    <a href={route('admin.seller-kyc.documents.download', document.id)} aria-label={`Download ${label}`}>
+                                        <Download className="size-4" />
+                                    </a>
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Download document</TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
+                </div>
+            </div>
+        </div>
+    );
 }
 
 export default function SellerKycShow({ profile, statusOptions }: Props) {
-    const breadcrumbs: BreadcrumbItem[] = [{ title: 'Overview', href: '/dashboard' }, { title: 'Seller KYC', href: '/admin/seller-kyc' }, { title: profile.seller.name || profile.legalName || 'Review', href: `/admin/seller-kyc/${profile.id}` }];
+    const breadcrumbs: BreadcrumbItem[] = [
+        { title: 'Overview', href: '/dashboard' },
+        { title: 'Seller KYC', href: '/admin/seller-kyc' },
+        { title: profile.seller.name || profile.legalName || 'Review', href: `/admin/seller-kyc/${profile.id}` },
+    ];
     const form = useForm({ status: profile.status === 'verified' ? 'verified' : 'needs_action', note: profile.reviewNote ?? '' });
     const submit = () => form.put(route('admin.seller-kyc.review', profile.id), { preserveScroll: true });
     const document = (type: string) => profile.documents.find((item) => item.type === type);
 
-    return <AppLayout breadcrumbs={breadcrumbs}>
-        <Head title={`Seller KYC · ${profile.seller.name || profile.legalName || 'Review'}`} />
-        <div className="space-y-6 p-4 md:p-6">
-            <AdminPageHeader title="Seller KYC review" description="Compare each seller detail with its supporting document before making a decision." actions={<Button asChild variant="outline" className="rounded-xl"><Link href={route('admin.seller-kyc.index')}><ArrowLeft className="size-4" /> Back</Link></Button>} />
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm"><div><p className="font-semibold text-slate-950">{profile.seller.name || profile.legalName || 'Seller'}</p><p className="mt-1 text-xs text-slate-500">{profile.seller.mobile || 'No mobile'} · {profile.seller.email || 'No email'}</p></div><AdminStatusBadge tone={profile.status === 'verified' ? 'success' : profile.status === 'under_review' ? 'warning' : 'neutral'}>{title(profile.status)}</AdminStatusBadge></div>
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-                <div className="space-y-6">
-                    <ReviewSection profileId={profile.id} section="identity" review={profile.sectionReviews.identity} title="Identity verification" description="Match the seller's identity, PAN and Aadhaar proofs." icon={UserRoundCheck} fields={<><Field label="Account" value={profile.seller.name} /><Field label="Seller type" value={profile.sellerType ? title(profile.sellerType) : null} /><Field label="Legal name" value={profile.legalName} /><Field label="Business name" value={profile.businessName} /><Field label="PAN" value={profile.pan} /><Field label="Date of birth / incorporation" value={profile.birthOrIncorporationDate} /></>} document={<div className="space-y-4"><DocumentReview document={document('pan_card')} label="PAN card" required emptyMessage="Required PAN card has not been uploaded." /><DocumentReview document={document('aadhaar_front')} label="Aadhaar front" required emptyMessage="Required Aadhaar front has not been uploaded." /><DocumentReview document={document('aadhaar_back')} label="Aadhaar back" required emptyMessage="Required Aadhaar back has not been uploaded." /></div>} />
-                    <ReviewSection profileId={profile.id} section="address" review={profile.sectionReviews.address} title="Address verification" description="Review the declared address and compare it with address proof when provided." icon={MapPin} fields={<><Field label="Address" value={[profile.address.addressLine1, profile.address.addressLine2].filter(Boolean).join(', ')} /><Field label="City" value={profile.address.city} /><Field label="State code" value={profile.taxStateCode} /><Field label="PIN code" value={profile.address.postalCode} /></>} document={<DocumentReview document={document('address_proof')} label="Address proof" emptyMessage="Optional address proof was not provided." />} />
-                    <ReviewSection profileId={profile.id} section="bank" review={profile.sectionReviews.bank} title="Payout bank verification" description="Match payout details with the passbook front page or cancelled cheque." icon={Landmark} fields={<><Field label="Account holder" value={profile.bank.accountHolderName} /><Field label="Account number" value={profile.bank.accountNumber} /><Field label="IFSC" value={profile.bank.ifsc} /><Field label="Bank" value={profile.bank.bankName} /><Field label="Bank status" value={profile.bank.status ? title(profile.bank.status) : null} /></>} document={<DocumentReview document={document('bank_proof')} label="Bank proof" required emptyMessage="Required passbook or cancelled-cheque proof has not been uploaded." />} />
-                    <ReviewSection profileId={profile.id} section="gst" review={profile.sectionReviews.gst} title="GST registration" description={profile.gstRegistered ? 'The seller declared GST registration. Review the GSTIN and certificate if provided.' : 'The seller declared that they are not GST registered.'} icon={ReceiptText} fields={<><Field label="GST registration" value={profile.gstRegistered ? 'Registered' : 'Not registered'} />{profile.gstRegistered && <Field label="GSTIN" value={profile.gstin} />}</>} document={profile.gstRegistered ? <DocumentReview document={document('gst_certificate')} label="GST certificate" emptyMessage="Optional GST certificate was not provided." /> : <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600">No GST document is required for this seller.</div>} />
+    return (
+        <AppLayout breadcrumbs={breadcrumbs}>
+            <Head title={`Seller KYC · ${profile.seller.name || profile.legalName || 'Review'}`} />
+            <div className="space-y-6 p-4 md:p-6">
+                <AdminPageHeader
+                    title="Seller KYC review"
+                    description="Compare each seller detail with its supporting document before making a decision."
+                    actions={
+                        <Button asChild variant="outline" className="rounded-xl">
+                            <Link href={route('admin.seller-kyc.index')}>
+                                <ArrowLeft className="size-4" /> Back
+                            </Link>
+                        </Button>
+                    }
+                />
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+                    <div>
+                        <p className="font-semibold text-slate-950">{profile.seller.name || profile.legalName || 'Seller'}</p>
+                        <p className="mt-1 text-xs text-slate-500">
+                            {profile.seller.mobile || 'No mobile'} · {profile.seller.email || 'No email'}
+                        </p>
+                    </div>
+                    <AdminStatusBadge tone={profile.status === 'verified' ? 'success' : profile.status === 'under_review' ? 'warning' : 'neutral'}>
+                        {title(profile.status)}
+                    </AdminStatusBadge>
                 </div>
-                <aside className="space-y-6 xl:sticky xl:top-6 xl:self-start">
-                    <section className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-6"><div className="flex items-center gap-2"><ShieldCheck className="size-5 text-indigo-600" /><h2 className="font-bold text-slate-950">Final KYC decision</h2></div><p className="mt-2 text-xs leading-5 text-slate-500">Every section must be approved before the seller can be verified.</p><div className="mt-5 space-y-4"><div><Label>Status</Label><Select value={form.data.status} onValueChange={(value) => form.setData('status', value)}><SelectTrigger className="mt-2 bg-white"><SelectValue /></SelectTrigger><SelectContent>{statusOptions.map((status) => <SelectItem key={status} value={status}>{title(status)}</SelectItem>)}</SelectContent></Select>{form.errors.status && <p className="mt-1 text-xs text-red-600">{form.errors.status}</p>}</div><div><Label htmlFor="review-note">Review note</Label><textarea id="review-note" className="mt-2 min-h-28 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500" value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} placeholder="Explain any action the seller must take." />{form.errors.note && <p className="mt-1 text-xs text-red-600">{form.errors.note}</p>}</div><Button onClick={submit} disabled={form.processing} className="w-full bg-indigo-600 hover:bg-indigo-700">Save final decision</Button></div></section>
-                    <section className="rounded-2xl border border-slate-200 bg-white p-6"><h2 className="font-bold text-slate-950">Review history</h2><div className="mt-4 space-y-4">{profile.events.map((event) => <div key={event.id} className="border-l-2 border-slate-200 pl-4"><p className="text-sm font-semibold text-slate-800">{title(event.type)} · {title(event.to)}</p><p className="mt-1 text-xs text-slate-400">{event.actor || 'Seller'} · {event.createdAt ? new Date(event.createdAt).toLocaleString() : ''}</p>{event.note && <p className="mt-1 text-xs leading-5 text-slate-600">{event.note}</p>}</div>)}</div></section>
-                </aside>
+                <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+                    <div className="space-y-6">
+                        <ReviewSection
+                            profileId={profile.id}
+                            section="identity"
+                            review={profile.sectionReviews.identity}
+                            title="Identity verification"
+                            description="Match the seller's identity and PAN details with the uploaded PAN card."
+                            icon={UserRoundCheck}
+                            fields={
+                                <>
+                                    <Field label="Account" value={profile.seller.name} />
+                                    <Field label="Seller type" value={profile.sellerType ? title(profile.sellerType) : null} />
+                                    <Field label="Legal name" value={profile.legalName} />
+                                    <Field label="Business name" value={profile.businessName} />
+                                    <Field label="PAN" value={profile.pan} />
+                                    <Field label="Date of birth / incorporation" value={profile.birthOrIncorporationDate} />
+                                </>
+                            }
+                            document={
+                                <DocumentReview
+                                    document={document('pan_card')}
+                                    label="PAN card"
+                                    required
+                                    emptyMessage="Required PAN card has not been uploaded."
+                                />
+                            }
+                        />
+                        <ReviewSection
+                            profileId={profile.id}
+                            section="address"
+                            review={profile.sectionReviews.address}
+                            title="Address verification"
+                            description="Review the declared address and compare it with the Aadhaar front and back images."
+                            icon={MapPin}
+                            fields={
+                                <>
+                                    <Field
+                                        label="Address"
+                                        value={[profile.address.addressLine1, profile.address.addressLine2].filter(Boolean).join(', ')}
+                                    />
+                                    <Field label="City" value={profile.address.city} />
+                                    <Field label="State code" value={profile.taxStateCode} />
+                                    <Field label="PIN code" value={profile.address.postalCode} />
+                                </>
+                            }
+                            document={
+                                <div className="space-y-4">
+                                    <DocumentReview
+                                        document={document('aadhaar_front')}
+                                        label="Aadhaar front"
+                                        required
+                                        emptyMessage="Required Aadhaar front has not been uploaded."
+                                    />
+                                    <DocumentReview
+                                        document={document('aadhaar_back')}
+                                        label="Aadhaar back"
+                                        required
+                                        emptyMessage="Required Aadhaar back has not been uploaded."
+                                    />
+                                </div>
+                            }
+                        />
+                        <ReviewSection
+                            profileId={profile.id}
+                            section="bank"
+                            review={profile.sectionReviews.bank}
+                            title="Payout bank verification"
+                            description="Match payout details with the passbook front page or cancelled cheque."
+                            icon={Landmark}
+                            fields={
+                                <>
+                                    <Field label="Account holder" value={profile.bank.accountHolderName} />
+                                    <Field label="Account number" value={profile.bank.accountNumber} />
+                                    <Field label="IFSC" value={profile.bank.ifsc} />
+                                    <Field label="Bank" value={profile.bank.bankName} />
+                                    <Field label="Bank status" value={profile.bank.status ? title(profile.bank.status) : null} />
+                                </>
+                            }
+                            document={
+                                <DocumentReview
+                                    document={document('bank_proof')}
+                                    label="Bank proof"
+                                    required
+                                    emptyMessage="Required passbook or cancelled-cheque proof has not been uploaded."
+                                />
+                            }
+                        />
+                        <ReviewSection
+                            profileId={profile.id}
+                            section="gst"
+                            review={profile.sectionReviews.gst}
+                            title="GST registration"
+                            description={
+                                profile.gstRegistered
+                                    ? 'The seller declared GST registration. Review the GSTIN and certificate if provided.'
+                                    : 'The seller declared that they are not GST registered.'
+                            }
+                            icon={ReceiptText}
+                            fields={
+                                <>
+                                    <Field label="GST registration" value={profile.gstRegistered ? 'Registered' : 'Not registered'} />
+                                    {profile.gstRegistered && <Field label="GSTIN" value={profile.gstin} />}
+                                </>
+                            }
+                            document={
+                                profile.gstRegistered ? (
+                                    <DocumentReview
+                                        document={document('gst_certificate')}
+                                        label="GST certificate"
+                                        emptyMessage="Optional GST certificate was not provided."
+                                    />
+                                ) : (
+                                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-5 text-sm text-slate-600">
+                                        No GST document is required for this seller.
+                                    </div>
+                                )
+                            }
+                        />
+                    </div>
+                    <aside className="space-y-6 xl:sticky xl:top-6 xl:self-start">
+                        <section className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-6">
+                            <div className="flex items-center gap-2">
+                                <ShieldCheck className="size-5 text-indigo-600" />
+                                <h2 className="font-bold text-slate-950">Final KYC decision</h2>
+                            </div>
+                            <p className="mt-2 text-xs leading-5 text-slate-500">Every section must be approved before the seller can be verified.</p>
+                            <div className="mt-5 space-y-4">
+                                <div>
+                                    <Label>Status</Label>
+                                    <Select value={form.data.status} onValueChange={(value) => form.setData('status', value)}>
+                                        <SelectTrigger className="mt-2 bg-white">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {statusOptions.map((status) => (
+                                                <SelectItem key={status} value={status}>
+                                                    {title(status)}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    {form.errors.status && <p className="mt-1 text-xs text-red-600">{form.errors.status}</p>}
+                                </div>
+                                <div>
+                                    <Label htmlFor="review-note">Review note</Label>
+                                    <textarea
+                                        id="review-note"
+                                        className="mt-2 min-h-28 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                                        value={form.data.note}
+                                        onChange={(event) => form.setData('note', event.target.value)}
+                                        placeholder="Explain any action the seller must take."
+                                    />
+                                    {form.errors.note && <p className="mt-1 text-xs text-red-600">{form.errors.note}</p>}
+                                </div>
+                                <Button onClick={submit} disabled={form.processing} className="w-full bg-indigo-600 hover:bg-indigo-700">
+                                    Save final decision
+                                </Button>
+                            </div>
+                        </section>
+                        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+                            <h2 className="font-bold text-slate-950">Review history</h2>
+                            <div className="mt-4 space-y-4">
+                                {profile.events.map((event) => (
+                                    <div key={event.id} className="border-l-2 border-slate-200 pl-4">
+                                        <p className="text-sm font-semibold text-slate-800">
+                                            {title(event.type)} · {title(event.to)}
+                                        </p>
+                                        <p className="mt-1 text-xs text-slate-400">
+                                            {event.actor || 'Seller'} · {event.createdAt ? new Date(event.createdAt).toLocaleString() : ''}
+                                        </p>
+                                        {event.note && <p className="mt-1 text-xs leading-5 text-slate-600">{event.note}</p>}
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+                    </aside>
+                </div>
             </div>
-        </div>
-    </AppLayout>;
+        </AppLayout>
+    );
 }

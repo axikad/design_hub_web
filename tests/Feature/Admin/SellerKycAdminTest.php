@@ -62,6 +62,38 @@ class SellerKycAdminTest extends TestCase
         $this->assertSame($admin->id, $profile->kyc_section_reviews['identity']['reviewedBy']);
     }
 
+    public function test_address_review_updates_aadhaar_documents_but_not_legacy_address_proof(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $seller = User::factory()->create();
+        $profile = SellerProfile::query()->create(['user_id' => $seller->id, 'kyc_status' => 'under_review']);
+
+        foreach (['aadhaar_front', 'aadhaar_back', 'address_proof'] as $type) {
+            SellerKycDocument::query()->create([
+                'seller_profile_id' => $profile->id,
+                'document_type' => $type,
+                'private_disk' => 'local',
+                'encrypted_path' => "seller-kyc/test/{$type}.enc",
+                'original_name' => "{$type}.png",
+                'mime_type' => 'image/png',
+                'size_bytes' => 10,
+                'sha256' => hash('sha256', $type),
+                'verification_status' => 'pending',
+                'uploaded_at' => now(),
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->put(route('admin.seller-kyc.sections.review', [$profile, 'address']), [
+                'status' => 'approved',
+                'note' => null,
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(2, $profile->documents()->whereIn('document_type', ['aadhaar_front', 'aadhaar_back'])->where('verification_status', 'verified')->count());
+        $this->assertSame('pending', $profile->documents()->where('document_type', 'address_proof')->value('verification_status'));
+    }
+
     public function test_overall_kyc_cannot_be_verified_until_every_section_is_approved(): void
     {
         $admin = User::factory()->superAdmin()->create();

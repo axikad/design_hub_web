@@ -128,8 +128,8 @@ class SellerKycAdminController extends Controller
             $sellerKyc->update($updates);
 
             $documentTypes = match ($section) {
-                'identity' => ['pan_card', 'aadhaar_front', 'aadhaar_back', 'business_registration'],
-                'address' => ['address_proof'],
+                'identity' => ['pan_card', 'business_registration'],
+                'address' => ['aadhaar_front', 'aadhaar_back'],
                 'bank' => ['bank_proof'],
                 'gst' => ['gst_certificate'],
             };
