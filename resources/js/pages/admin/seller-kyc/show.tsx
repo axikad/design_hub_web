@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -60,11 +61,11 @@ function SectionDecision({ profileId, section, review }: { profileId: number; se
     const requestCorrection = () => correctionForm.put(url, { preserveScroll: true, onSuccess: () => setCorrectionOpen(false) });
     const processing = approveForm.processing || correctionForm.processing || pendingForm.processing;
 
-    return <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+    return <TooltipProvider delayDuration={150}><div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
         <AdminStatusBadge tone={review.status === 'approved' ? 'success' : review.status === 'needs_action' ? 'danger' : 'warning'}>{review.status === 'needs_action' ? 'Needs correction' : title(review.status)}</AdminStatusBadge>
-        <Button type="button" size="sm" variant="outline" onClick={approve} disabled={processing || review.status === 'approved'} className="border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800"><Check className="size-4" /> Approve</Button>
+        <Tooltip><TooltipTrigger asChild><Button type="button" size="icon" variant="outline" onClick={approve} disabled={processing || review.status === 'approved'} className="size-9 border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800" aria-label="Approve section"><Check className="size-4" /></Button></TooltipTrigger><TooltipContent>Approve section</TooltipContent></Tooltip>
         <Dialog open={correctionOpen} onOpenChange={setCorrectionOpen}>
-            <DialogTrigger asChild><Button type="button" size="sm" variant="outline" disabled={processing} className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 hover:text-rose-800"><MessageSquareWarning className="size-4" /> Needs correction</Button></DialogTrigger>
+            <Tooltip><TooltipTrigger asChild><Button type="button" size="icon" variant="outline" disabled={processing} onClick={() => setCorrectionOpen(true)} className="size-9 border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 hover:text-rose-800" aria-label="Request correction"><MessageSquareWarning className="size-4" /></Button></TooltipTrigger><TooltipContent>Needs correction</TooltipContent></Tooltip>
             <DialogContent className="rounded-2xl sm:max-w-md">
                 <DialogHeader><DialogTitle>Request a correction</DialogTitle><DialogDescription>Tell the seller exactly what needs to be fixed in this section.</DialogDescription></DialogHeader>
                 <textarea autoFocus className="min-h-28 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500" value={correctionForm.data.note} onChange={(event) => correctionForm.setData('note', event.target.value)} placeholder="Example: Upload a clearer Aadhaar front image." />
@@ -72,8 +73,8 @@ function SectionDecision({ profileId, section, review }: { profileId: number; se
                 <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setCorrectionOpen(false)}>Cancel</Button><Button type="button" onClick={requestCorrection} disabled={correctionForm.processing} className="bg-rose-600 hover:bg-rose-700">Send correction</Button></div>
             </DialogContent>
         </Dialog>
-        {review.status !== 'pending' && <Button type="button" size="icon" variant="ghost" onClick={reset} disabled={processing} className="size-9 text-slate-400 hover:text-slate-700" title="Reset to pending"><RotateCcw className="size-4" /><span className="sr-only">Reset to pending</span></Button>}
-    </div>;
+        {review.status !== 'pending' && <Tooltip><TooltipTrigger asChild><Button type="button" size="icon" variant="ghost" onClick={reset} disabled={processing} className="size-9 text-slate-400 hover:text-slate-700" aria-label="Reset to pending"><RotateCcw className="size-4" /></Button></TooltipTrigger><TooltipContent>Reset to pending</TooltipContent></Tooltip>}
+    </div></TooltipProvider>;
 }
 
 function ReviewSection({ title: heading, description, icon: Icon, fields, document, profileId, section, review }: {
