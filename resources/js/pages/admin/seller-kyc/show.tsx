@@ -7,8 +7,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Download, FileCheck2, FileWarning, Landmark, Maximize2, MapPin, ReceiptText, ShieldCheck, UserRoundCheck } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { ArrowLeft, Check, Download, FileCheck2, FileWarning, Landmark, Maximize2, MessageSquareWarning, MapPin, ReceiptText, RotateCcw, ShieldCheck, UserRoundCheck } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 
 type KycDocument = {
     id: string;
@@ -50,15 +50,29 @@ const title = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (le
 const Field = ({ label, value }: { label: string; value: string | null | undefined }) => <div><p className="text-xs font-semibold tracking-wide text-slate-400 uppercase">{label}</p><p className="mt-1 break-words text-sm font-medium text-slate-900">{value || '—'}</p></div>;
 
 function SectionDecision({ profileId, section, review }: { profileId: number; section: KycSection; review: SectionReview }) {
-    const form = useForm({ status: review.status, note: review.note ?? '' });
-    const save = () => form.put(route('admin.seller-kyc.sections.review', [profileId, section]), { preserveScroll: true });
+    const [correctionOpen, setCorrectionOpen] = useState(false);
+    const approveForm = useForm({ status: 'approved', note: null as string | null });
+    const correctionForm = useForm({ status: 'needs_action', note: review.note ?? '' });
+    const pendingForm = useForm({ status: 'pending', note: null as string | null });
+    const url = route('admin.seller-kyc.sections.review', [profileId, section]);
+    const approve = () => approveForm.put(url, { preserveScroll: true });
+    const reset = () => pendingForm.put(url, { preserveScroll: true });
+    const requestCorrection = () => correctionForm.put(url, { preserveScroll: true, onSuccess: () => setCorrectionOpen(false) });
+    const processing = approveForm.processing || correctionForm.processing || pendingForm.processing;
 
-    return <div className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 sm:w-72">
-        <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-slate-500">Section review</p><AdminStatusBadge tone={form.data.status === 'approved' ? 'success' : form.data.status === 'needs_action' ? 'danger' : 'warning'}>{title(form.data.status)}</AdminStatusBadge></div>
-        <Select value={form.data.status} onValueChange={(value: SectionReview['status']) => form.setData('status', value)}><SelectTrigger className="mt-3 bg-white"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="pending">Pending</SelectItem><SelectItem value="approved">Approved</SelectItem><SelectItem value="needs_action">Needs correction</SelectItem></SelectContent></Select>
-        {form.data.status === 'needs_action' && <textarea className="mt-2 min-h-20 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-500" value={form.data.note} onChange={(event) => form.setData('note', event.target.value)} placeholder="Tell the seller what to correct." />}
-        {form.errors.note && <p className="mt-1 text-xs text-red-600">{form.errors.note}</p>}
-        <Button size="sm" onClick={save} disabled={form.processing} className="mt-2 w-full bg-indigo-600 hover:bg-indigo-700">Save section</Button>
+    return <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+        <AdminStatusBadge tone={review.status === 'approved' ? 'success' : review.status === 'needs_action' ? 'danger' : 'warning'}>{review.status === 'needs_action' ? 'Needs correction' : title(review.status)}</AdminStatusBadge>
+        <Button type="button" size="sm" variant="outline" onClick={approve} disabled={processing || review.status === 'approved'} className="border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-800"><Check className="size-4" /> Approve</Button>
+        <Dialog open={correctionOpen} onOpenChange={setCorrectionOpen}>
+            <DialogTrigger asChild><Button type="button" size="sm" variant="outline" disabled={processing} className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 hover:text-rose-800"><MessageSquareWarning className="size-4" /> Needs correction</Button></DialogTrigger>
+            <DialogContent className="rounded-2xl sm:max-w-md">
+                <DialogHeader><DialogTitle>Request a correction</DialogTitle><DialogDescription>Tell the seller exactly what needs to be fixed in this section.</DialogDescription></DialogHeader>
+                <textarea autoFocus className="min-h-28 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500" value={correctionForm.data.note} onChange={(event) => correctionForm.setData('note', event.target.value)} placeholder="Example: Upload a clearer Aadhaar front image." />
+                {correctionForm.errors.note && <p className="text-xs text-red-600">{correctionForm.errors.note}</p>}
+                <div className="flex justify-end gap-2"><Button type="button" variant="outline" onClick={() => setCorrectionOpen(false)}>Cancel</Button><Button type="button" onClick={requestCorrection} disabled={correctionForm.processing} className="bg-rose-600 hover:bg-rose-700">Send correction</Button></div>
+            </DialogContent>
+        </Dialog>
+        {review.status !== 'pending' && <Button type="button" size="icon" variant="ghost" onClick={reset} disabled={processing} className="size-9 text-slate-400 hover:text-slate-700" title="Reset to pending"><RotateCcw className="size-4" /><span className="sr-only">Reset to pending</span></Button>}
     </div>;
 }
 
@@ -73,7 +87,7 @@ function ReviewSection({ title: heading, description, icon: Icon, fields, docume
     review: SectionReview;
 }) {
     return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col justify-between gap-4 border-b border-slate-100 px-6 py-5 sm:flex-row sm:items-start"><div className="flex items-start gap-3"><span className="rounded-xl bg-indigo-50 p-2.5 text-indigo-600"><Icon className="size-5" /></span><div><h2 className="text-lg font-bold text-slate-950">{heading}</h2><p className="mt-1 text-sm text-slate-500">{description}</p></div></div><SectionDecision profileId={profileId} section={section} review={review} /></div>
+        <div className="flex flex-col justify-between gap-4 border-b border-slate-100 px-6 py-5 lg:flex-row lg:items-center"><div className="flex items-start gap-3"><span className="rounded-xl bg-indigo-50 p-2.5 text-indigo-600"><Icon className="size-5" /></span><div><h2 className="text-lg font-bold text-slate-950">{heading}</h2><p className="mt-1 text-sm text-slate-500">{description}</p></div></div><SectionDecision profileId={profileId} section={section} review={review} /></div>
         <div className="grid gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_320px]"><div className="grid content-start gap-5 sm:grid-cols-2 lg:grid-cols-3">{fields}</div>{document}</div>
     </section>;
 }
