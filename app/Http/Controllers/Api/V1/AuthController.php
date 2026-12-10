@@ -105,7 +105,11 @@ class AuthController extends Controller
 
     public function logout(Request $request)
     {
-        $request->user()->currentAccessToken()?->delete();
+        $accessToken = $request->user()->currentAccessToken();
+        if ($accessToken !== null) {
+            $request->user()->deviceTokens()->where('personal_access_token_id', $accessToken->id)->delete();
+            $accessToken->delete();
+        }
 
         return ApiResponse::success('Logged out successfully.');
     }

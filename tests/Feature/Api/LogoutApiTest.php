@@ -15,6 +15,12 @@ class LogoutApiTest extends TestCase
         $user = User::factory()->create();
         $token = $user->createToken('mobile')->plainTextToken;
 
+        $this->withToken($token)->putJson('/api/v1/users/me/device-token', [
+            'deviceId' => 'logout-device',
+            'platform' => 'android',
+            'fcmToken' => 'logout-fcm-token',
+        ])->assertOk();
+
         $this->withToken($token)
             ->postJson('/api/v1/auth/logout')
             ->assertOk()
@@ -23,6 +29,7 @@ class LogoutApiTest extends TestCase
             ->assertJsonPath('data.message', 'Logged out successfully.');
 
         $this->assertDatabaseCount('personal_access_tokens', 0);
+        $this->assertDatabaseCount('user_device_tokens', 0);
 
         $this->app['auth']->forgetGuards();
 
