@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\CatalogPackageController;
 use App\Http\Controllers\Api\V1\DesignController;
 use App\Http\Controllers\Api\V1\DesignImageSearchController;
+use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\FolderController;
 use App\Http\Controllers\Api\V1\HomeController;
 use App\Http\Controllers\Api\V1\MachineScreenExtractionController;
@@ -71,6 +72,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);
+        Route::put('users/me/device-token', [DeviceTokenController::class, 'store']);
 
         Route::get('users/me', [UserController::class, 'me']);
         Route::get('users/me/machines', [UserController::class, 'machinePreferences']);
