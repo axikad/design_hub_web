@@ -112,6 +112,10 @@
         {
             "key": "withdrawal_id",
             "value": "withdrawal_example"
+        },
+        {
+            "key": "kyc_document_id",
+            "value": "kyc_doc_example"
         }
     ],
     "auth": {
@@ -1500,6 +1504,153 @@
                             "body": "{\n    \"success\": false,\n    \"message\": \"Please sign in to continue.\",\n    \"code\": \"AUTH_REQUIRED\"\n}"
                         }
                     ]
+                }
+            ]
+        },
+        {
+            "name": "Seller KYC",
+            "description": "Section-based seller verification flow. Upload each section's required documents before saving that section. Use the returned nextSection to open the next mobile accordion.",
+            "item": [
+                {
+                    "name": "Get KYC Accordion",
+                    "request": {
+                        "method": "GET",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": "{{base_url}}/seller/kyc",
+                        "description": "Returns ordered sections, activeSection, per-section status, fields, documents, review notes and edit permissions."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Upload KYC Document",
+                    "event": [
+                        {
+                            "listen": "test",
+                            "script": {
+                                "exec": [
+                                    "const json = pm.response.json();",
+                                    "if (json.data?.id) pm.collectionVariables.set('kyc_document_id', json.data.id);"
+                                ],
+                                "type": "text/javascript"
+                            }
+                        }
+                    ],
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                {
+                                    "key": "documentType",
+                                    "value": "pan_card",
+                                    "type": "text",
+                                    "description": "Use pan_card, aadhaar_front, aadhaar_back, bank_proof or gst_certificate."
+                                },
+                                {
+                                    "key": "file",
+                                    "type": "file",
+                                    "src": [],
+                                    "description": "PDF, JPG or PNG, maximum 5 MB."
+                                }
+                            ]
+                        },
+                        "url": "{{base_url}}/seller/kyc/documents",
+                        "description": "Upload the required document before saving its section. The response includes the document section."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Save Identity Verification",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            { "key": "Accept", "value": "application/json" },
+                            { "key": "Content-Type", "value": "application/json" }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"sellerType\": \"individual\",\n  \"legalName\": \"Test Seller\",\n  \"businessName\": null,\n  \"pan\": \"ABCDE1234F\",\n  \"birthOrIncorporationDate\": \"2000-01-01\"\n}",
+                            "options": { "raw": { "language": "json" } }
+                        },
+                        "url": "{{base_url}}/seller/kyc/sections/identity",
+                        "description": "Requires a previously uploaded pan_card. Returns nextSection: address."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Save Address Verification",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            { "key": "Accept", "value": "application/json" },
+                            { "key": "Content-Type", "value": "application/json" }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"taxStateCode\": \"24\",\n  \"addressLine1\": \"123 Test Street\",\n  \"addressLine2\": null,\n  \"city\": \"Surat\",\n  \"postalCode\": \"395010\"\n}",
+                            "options": { "raw": { "language": "json" } }
+                        },
+                        "url": "{{base_url}}/seller/kyc/sections/address",
+                        "description": "Requires previously uploaded aadhaar_front and aadhaar_back documents. Returns nextSection: bank."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Save Payout Bank Verification",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            { "key": "Accept", "value": "application/json" },
+                            { "key": "Content-Type", "value": "application/json" }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"accountHolderName\": \"Test Seller\",\n  \"accountNumber\": \"123456789012\",\n  \"ifsc\": \"SBIN0001234\",\n  \"bankName\": \"State Bank of India\"\n}",
+                            "options": { "raw": { "language": "json" } }
+                        },
+                        "url": "{{base_url}}/seller/kyc/sections/bank",
+                        "description": "Requires a previously uploaded bank_proof. Returns nextSection: gst."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Save GST Registration",
+                    "request": {
+                        "method": "PUT",
+                        "header": [
+                            { "key": "Accept", "value": "application/json" },
+                            { "key": "Content-Type", "value": "application/json" }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n  \"gstRegistered\": true,\n  \"gstin\": \"24ABCDE1234F1Z5\",\n  \"agreementAccepted\": true\n}",
+                            "options": { "raw": { "language": "json" } }
+                        },
+                        "url": "{{base_url}}/seller/kyc/sections/gst",
+                        "description": "A GST-registered seller must upload gst_certificate first. For a non-registered seller, send gstRegistered false, gstin null and agreementAccepted true."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Delete KYC Document",
+                    "request": {
+                        "method": "DELETE",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": "{{base_url}}/seller/kyc/documents/{{kyc_document_id}}",
+                        "description": "Deletes an uploaded document only while its KYC section remains editable."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Submit KYC for Review",
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": "{{base_url}}/seller/kyc/submit",
+                        "description": "Submits all completed sections for admin review. Approved sections become locked."
+                    },
+                    "response": []
                 }
             ]
         },
