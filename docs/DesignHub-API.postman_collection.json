@@ -1606,7 +1606,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\n  \"accountHolderName\": \"Test Seller\",\n  \"accountNumber\": \"123456789012\",\n  \"ifsc\": \"SBIN0001234\",\n  \"bankName\": \"State Bank of India\"\n}",
+                            "raw": "{\n  \"accountHolderName\": \"Test Seller\",\n  \"accountNumber\": \"123456789012\",\n  \"confirmAccountNumber\": \"123456789012\",\n  \"ifsc\": \"SBIN0001234\",\n  \"bankName\": \"State Bank of India\",\n  \"upiId\": \"seller@upi\"\n}",
                             "options": { "raw": { "language": "json" } }
                         },
                         "url": "{{base_url}}/seller/kyc/sections/bank",
@@ -1678,8 +1678,10 @@
                             "formdata": [
                                 { "key": "accountHolderName", "value": "Test Seller", "type": "text" },
                                 { "key": "accountNumber", "value": "123456789012", "type": "text" },
+                                { "key": "confirmAccountNumber", "value": "123456789012", "type": "text" },
                                 { "key": "ifsc", "value": "SBIN0001234", "type": "text" },
                                 { "key": "bankName", "value": "State Bank of India", "type": "text" },
+                                { "key": "upiId", "value": "seller@upi", "type": "text", "description": "Optional UPI ID." },
                                 { "key": "bankProof", "type": "file", "src": [], "description": "PDF, JPG or PNG, maximum 5 MB." }
                             ]
                         },

@@ -51,9 +51,13 @@ class SellerKycController extends Controller
             'gstin' => $gstinRules, 'addressLine1' => ['required', 'string', 'max:255'],
             'addressLine2' => ['nullable', 'string', 'max:255'], 'city' => ['required', 'string', 'max:100'],
             'postalCode' => ['required', 'regex:/^[1-9][0-9]{5}$/'], 'accountHolderName' => ['required', 'string', 'max:160'],
-            'accountNumber' => ['nullable', 'string', 'regex:/^[0-9]{6,20}$/'], 'ifsc' => ['nullable', 'string', 'regex:/^[A-Z]{4}0[A-Z0-9]{6}$/'],
-            'bankName' => ['nullable', 'string', 'max:160'], 'agreementAccepted' => ['required', 'accepted'],
-        ]);
+            'accountNumber' => ['nullable', 'string', 'regex:/^[0-9]{6,20}$/'],
+            'confirmAccountNumber' => ['nullable', 'required_with:accountNumber', 'string', 'same:accountNumber'],
+            'ifsc' => ['nullable', 'string', 'regex:/^[A-Z]{4}0[A-Z0-9]{6}$/'],
+            'bankName' => ['nullable', 'string', 'max:160'],
+            'upiId' => ['nullable', 'string', 'max:160', 'regex:/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,64}$/'],
+            'agreementAccepted' => ['required', 'accepted'],
+        ], $this->payoutValidationMessages());
         $gstRegistered = (bool) $validated['gstRegistered'];
         $gstin = strtoupper((string) ($validated['gstin'] ?? ''));
         if ($gstRegistered && blank($gstin)) {
@@ -96,6 +100,9 @@ class SellerKycController extends Controller
             if (filled($validated['ifsc'] ?? null)) {
                 $bankUpdates['ifsc_encrypted'] = strtoupper($validated['ifsc']);
             }
+            if (array_key_exists('upiId', $validated)) {
+                $bankUpdates['upi_id_encrypted'] = filled($validated['upiId']) ? trim($validated['upiId']) : null;
+            }
             $bank->update($bankUpdates);
             $profile->documents()->update(['verification_status' => 'pending']);
             $this->kyc->event($profile, $request->user(), 'draft_saved', $from, 'draft');
@@ -133,9 +140,11 @@ class SellerKycController extends Controller
             'bank' => $request->validate([
                 'accountHolderName' => ['required', 'string', 'max:160'],
                 'accountNumber' => ['nullable', 'string', 'regex:/^[0-9]{6,20}$/'],
+                'confirmAccountNumber' => ['nullable', 'required_with:accountNumber', 'string', 'same:accountNumber'],
                 'ifsc' => ['nullable', 'string', 'regex:/^[A-Z]{4}0[A-Z0-9]{6}$/'],
                 'bankName' => ['nullable', 'string', 'max:160'],
-            ]),
+                'upiId' => ['nullable', 'string', 'max:160', 'regex:/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,64}$/'],
+            ], $this->payoutValidationMessages()),
             'gst' => $request->validate([
                 'gstRegistered' => ['required', 'boolean'],
                 'gstin' => array_values(array_filter([
@@ -203,6 +212,9 @@ class SellerKycController extends Controller
                 }
                 if (filled($validated['ifsc'] ?? null)) {
                     $bankUpdates['ifsc_encrypted'] = strtoupper($validated['ifsc']);
+                }
+                if (array_key_exists('upiId', $validated)) {
+                    $bankUpdates['upi_id_encrypted'] = filled($validated['upiId']) ? trim($validated['upiId']) : null;
                 }
                 $bank->update($bankUpdates);
             } else {
@@ -328,7 +340,7 @@ class SellerKycController extends Controller
             'taxStateCode' => $profile->tax_state_code, 'gstRegistered' => $profile->gst_registered, 'gstin' => $profile->gstin,
             'addressLine1' => $address['addressLine1'] ?? null, 'addressLine2' => $address['addressLine2'] ?? null,
             'city' => $address['city'] ?? null, 'postalCode' => $address['postalCode'] ?? null,
-            'bank' => ['accountHolderName' => $profile->payoutAccount?->account_holder_name, 'accountNumberMasked' => $profile->payoutAccount?->account_number_last_four ? 'XXXX'.$profile->payoutAccount->account_number_last_four : null, 'ifscMasked' => $profile->payoutAccount?->ifsc_encrypted, 'bankName' => $profile->payoutAccount?->bank_name, 'verificationStatus' => $profile->payoutAccount?->verification_status ?? 'unverified'],
+            'bank' => ['accountHolderName' => $profile->payoutAccount?->account_holder_name, 'accountNumberMasked' => $profile->payoutAccount?->account_number_last_four ? 'XXXX'.$profile->payoutAccount->account_number_last_four : null, 'ifscMasked' => $profile->payoutAccount?->ifsc_encrypted, 'bankName' => $profile->payoutAccount?->bank_name, 'upiId' => $profile->payoutAccount?->upi_id_encrypted, 'verificationStatus' => $profile->payoutAccount?->verification_status ?? 'unverified'],
             'documents' => $profile->documents->map(fn ($document) => $this->documentPayload($document))->values(),
             'agreementAccepted' => filled($profile->agreement_accepted_at),
             'submittedAt' => $profile->kyc_submitted_at?->toIso8601String(), 'verifiedAt' => $profile->kyc_verified_at?->toIso8601String(),
@@ -386,6 +398,7 @@ class SellerKycController extends Controller
                     'accountNumberMasked' => $profile->payoutAccount?->account_number_last_four ? 'XXXX'.$profile->payoutAccount->account_number_last_four : null,
                     'ifscMasked' => $profile->payoutAccount?->ifsc_encrypted,
                     'bankName' => $profile->payoutAccount?->bank_name,
+                    'upiId' => $profile->payoutAccount?->upi_id_encrypted,
                 ],
             ],
             'gst' => [
@@ -545,5 +558,14 @@ class SellerKycController extends Controller
         if ($errors !== []) {
             throw ValidationException::withMessages($errors);
         }
+    }
+
+    private function payoutValidationMessages(): array
+    {
+        return [
+            'confirmAccountNumber.required_with' => 'Confirm the bank account number.',
+            'confirmAccountNumber.same' => 'The account numbers do not match.',
+            'upiId.regex' => 'Enter a valid UPI ID, for example name@bank.',
+        ];
     }
 }

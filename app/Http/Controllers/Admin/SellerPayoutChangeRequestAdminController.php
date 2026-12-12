@@ -47,6 +47,7 @@ class SellerPayoutChangeRequestAdminController extends Controller
                     'account_number_last_four' => $change->account_number_last_four,
                     'ifsc_encrypted' => $change->ifsc_encrypted,
                     'bank_name' => $change->bank_name,
+                    'upi_id_encrypted' => $change->upi_id_encrypted,
                     'verification_status' => 'verified',
                     'provider_reference' => null,
                     'verified_at' => now(),

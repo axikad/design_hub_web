@@ -42,6 +42,7 @@ type PayoutChangeRequest = {
     accountNumber: string;
     ifsc: string;
     bankName: string | null;
+    upiId: string | null;
     proofName: string;
     proofMimeType: string;
     submittedAt: string | null;
@@ -62,7 +63,7 @@ type Profile = {
     gstRegistered: boolean;
     gstin: string | null;
     address: { addressLine1?: string; addressLine2?: string; city?: string; postalCode?: string };
-    bank: { accountHolderName: string | null; accountNumber: string | null; ifsc: string | null; bankName: string | null; status: string | null };
+    bank: { accountHolderName: string | null; accountNumber: string | null; ifsc: string | null; bankName: string | null; upiId: string | null; status: string | null };
     payoutChangeRequest: PayoutChangeRequest | null;
     documents: KycDocument[];
     events: { id: number; type: string; from: string | null; to: string; note: string | null; actor: string | null; createdAt: string | null }[];
@@ -342,6 +343,7 @@ function PayoutChangeReview({ change }: { change: PayoutChangeRequest }) {
                 <Field label="New account number" value={change.accountNumber} />
                 <Field label="New IFSC" value={change.ifsc} />
                 <Field label="New bank" value={change.bankName} />
+                <Field label="New UPI ID" value={change.upiId} />
             </div>
 
             <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,320px)_1fr] lg:items-end">
@@ -521,6 +523,7 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                     <Field label="Account number" value={profile.bank.accountNumber} />
                                     <Field label="IFSC" value={profile.bank.ifsc} />
                                     <Field label="Bank" value={profile.bank.bankName} />
+                                    <Field label="UPI ID" value={profile.bank.upiId} />
                                     <Field label="Bank status" value={profile.bank.status ? title(profile.bank.status) : null} />
                                 </>
                             }

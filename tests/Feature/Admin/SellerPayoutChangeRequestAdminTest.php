@@ -31,6 +31,7 @@ class SellerPayoutChangeRequestAdminTest extends TestCase
         $this->assertSame($admin->id, $change->reviewed_by);
         $this->assertSame('987654321012', $account->refresh()->account_number_encrypted);
         $this->assertSame('HDFC0001234', $account->ifsc_encrypted);
+        $this->assertSame('new@upi', $account->upi_id_encrypted);
         $this->assertSame('verified', $account->verification_status);
         $this->assertDatabaseHas('seller_kyc_documents', [
             'seller_profile_id' => $profile->id,
@@ -88,7 +89,8 @@ class SellerPayoutChangeRequestAdminTest extends TestCase
                 ->component('admin/seller-kyc/show')
                 ->where('profile.payoutChangeRequest.id', $change->public_id)
                 ->where('profile.payoutChangeRequest.status', 'pending')
-                ->where('profile.payoutChangeRequest.accountNumber', '987654321012'));
+                ->where('profile.payoutChangeRequest.accountNumber', '987654321012')
+                ->where('profile.payoutChangeRequest.upiId', 'new@upi'));
     }
 
     private function pendingChange(): array
@@ -107,6 +109,7 @@ class SellerPayoutChangeRequestAdminTest extends TestCase
             'account_number_last_four' => '9012',
             'ifsc_encrypted' => 'SBIN0001234',
             'bank_name' => 'Current Bank',
+            'upi_id_encrypted' => 'current@upi',
             'verification_status' => 'verified',
             'verified_at' => now(),
         ]);
@@ -120,6 +123,7 @@ class SellerPayoutChangeRequestAdminTest extends TestCase
             'account_number_last_four' => '1012',
             'ifsc_encrypted' => 'HDFC0001234',
             'bank_name' => 'New Bank',
+            'upi_id_encrypted' => 'new@upi',
             'private_disk' => 'local',
             'encrypted_path' => $path,
             'original_name' => 'new-proof.jpg',

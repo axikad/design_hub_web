@@ -63,7 +63,7 @@ class SellerKycAdminController extends Controller
             'pan' => $sellerKyc->pan_encrypted, 'birthOrIncorporationDate' => $sellerKyc->birth_or_incorporation_date?->format('Y-m-d'),
             'taxStateCode' => $sellerKyc->tax_state_code, 'gstRegistered' => $sellerKyc->gst_registered, 'gstin' => $sellerKyc->gstin,
             'address' => $address,
-            'bank' => ['accountHolderName' => $sellerKyc->payoutAccount?->account_holder_name, 'accountNumber' => $sellerKyc->payoutAccount?->account_number_encrypted, 'ifsc' => $sellerKyc->payoutAccount?->ifsc_encrypted, 'bankName' => $sellerKyc->payoutAccount?->bank_name, 'status' => $sellerKyc->payoutAccount?->verification_status],
+            'bank' => ['accountHolderName' => $sellerKyc->payoutAccount?->account_holder_name, 'accountNumber' => $sellerKyc->payoutAccount?->account_number_encrypted, 'ifsc' => $sellerKyc->payoutAccount?->ifsc_encrypted, 'bankName' => $sellerKyc->payoutAccount?->bank_name, 'upiId' => $sellerKyc->payoutAccount?->upi_id_encrypted, 'status' => $sellerKyc->payoutAccount?->verification_status],
             'payoutChangeRequest' => $payoutChange ? [
                 'id' => $payoutChange->public_id,
                 'status' => $payoutChange->status,
@@ -71,6 +71,7 @@ class SellerKycAdminController extends Controller
                 'accountNumber' => $payoutChange->account_number_encrypted,
                 'ifsc' => $payoutChange->ifsc_encrypted,
                 'bankName' => $payoutChange->bank_name,
+                'upiId' => $payoutChange->upi_id_encrypted,
                 'proofName' => $payoutChange->original_name,
                 'proofMimeType' => $payoutChange->mime_type,
                 'submittedAt' => $payoutChange->submitted_at?->toIso8601String(),

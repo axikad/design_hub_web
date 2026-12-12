@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Models\SellerKycDocument;
+use App\Models\SellerPayoutAccount;
 use App\Models\SellerProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -127,5 +128,40 @@ class SellerKycApiTest extends TestCase
             'birthOrIncorporationDate' => '2000-01-01',
         ])->assertUnprocessable()
             ->assertJsonValidationErrors('section');
+    }
+
+    public function test_bank_section_confirms_account_number_and_saves_optional_upi_id(): void
+    {
+        Storage::fake('local');
+        $seller = User::factory()->create();
+        Sanctum::actingAs($seller);
+
+        $this->post('/api/v1/seller/kyc/documents', [
+            'documentType' => 'bank_proof',
+            'file' => UploadedFile::fake()->image('bank-proof.jpg'),
+        ])->assertCreated();
+
+        $payload = [
+            'accountHolderName' => 'Test Seller',
+            'accountNumber' => '123456789012',
+            'confirmAccountNumber' => '123456789099',
+            'ifsc' => 'SBIN0001234',
+            'bankName' => 'State Bank',
+            'upiId' => 'seller@upi',
+        ];
+
+        $this->putJson('/api/v1/seller/kyc/sections/bank', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('confirmAccountNumber');
+
+        $payload['confirmAccountNumber'] = $payload['accountNumber'];
+        $this->putJson('/api/v1/seller/kyc/sections/bank', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.sections.2.fields.upiId', 'seller@upi')
+            ->assertJsonPath('data.bank.upiId', 'seller@upi');
+
+        $account = SellerPayoutAccount::query()->firstOrFail();
+        $this->assertSame('seller@upi', $account->upi_id_encrypted);
+        $this->assertDatabaseMissing('seller_payout_accounts', ['upi_id_encrypted' => 'seller@upi']);
     }
 }

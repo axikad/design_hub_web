@@ -25,12 +25,15 @@ class SellerPayoutChangeRequestApiTest extends TestCase
         $this->post('/api/v1/seller/payout-account/change-request', [
             'accountHolderName' => 'New Account Holder',
             'accountNumber' => '987654321012',
+            'confirmAccountNumber' => '987654321012',
             'ifsc' => 'HDFC0001234',
             'bankName' => 'New Bank',
+            'upiId' => 'seller@upi',
             'bankProof' => UploadedFile::fake()->image('new-bank-proof.jpg'),
         ])->assertCreated()
             ->assertJsonPath('data.status', 'pending')
-            ->assertJsonPath('data.accountNumberMasked', 'XXXX1012');
+            ->assertJsonPath('data.accountNumberMasked', 'XXXX1012')
+            ->assertJsonPath('data.upiId', 'seller@upi');
 
         $this->assertSame('123456789012', $account->refresh()->account_number_encrypted);
         $this->assertDatabaseHas('seller_payout_change_requests', [
@@ -79,6 +82,7 @@ class SellerPayoutChangeRequestApiTest extends TestCase
         $this->post('/api/v1/seller/payout-account/change-request', [
             'accountHolderName' => 'Another Holder',
             'accountNumber' => '444455556666',
+            'confirmAccountNumber' => '444455556666',
             'ifsc' => 'HDFC0001234',
             'bankProof' => UploadedFile::fake()->image('another-proof.jpg'),
         ])->assertUnprocessable()
@@ -97,10 +101,27 @@ class SellerPayoutChangeRequestApiTest extends TestCase
         $this->post('/api/v1/seller/payout-account/change-request', [
             'accountHolderName' => 'Holder',
             'accountNumber' => '123456789012',
+            'confirmAccountNumber' => '123456789012',
             'ifsc' => 'SBIN0001234',
             'bankProof' => UploadedFile::fake()->image('proof.jpg'),
         ])->assertUnprocessable()
             ->assertJsonValidationErrors('payoutAccount');
+    }
+
+    public function test_payout_change_rejects_a_mismatched_confirmation(): void
+    {
+        Storage::fake('local');
+        [$seller] = $this->verifiedSeller();
+        Sanctum::actingAs($seller);
+
+        $this->post('/api/v1/seller/payout-account/change-request', [
+            'accountHolderName' => 'New Account Holder',
+            'accountNumber' => '987654321012',
+            'confirmAccountNumber' => '987654321099',
+            'ifsc' => 'HDFC0001234',
+            'bankProof' => UploadedFile::fake()->image('new-bank-proof.jpg'),
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('confirmAccountNumber');
     }
 
     private function verifiedSeller(): array
