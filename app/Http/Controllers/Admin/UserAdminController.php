@@ -10,7 +10,9 @@ use App\Support\IndiaGstState;
 use App\Support\PhoneNormalizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
@@ -38,6 +40,7 @@ class UserAdminController extends Controller
                 'catalogPurchases',
                 'saleEarnings',
                 'withdrawals',
+                'tokens as active_sessions_count',
             ])
             ->when($filters['search'] ?? null, function ($query, string $search) {
                 $query->where(function ($query) use ($search) {
@@ -57,6 +60,7 @@ class UserAdminController extends Controller
                 'catalogsCount' => $user->catalogs_count,
                 'purchasesCount' => $user->purchases_count + $user->folder_purchases_count + $user->catalog_purchases_count,
                 'financialRecordsCount' => $user->sale_earnings_count + $user->withdrawals_count,
+                'activeSessionsCount' => $user->active_sessions_count,
             ]));
 
         return Inertia::render('admin/users/index', [
@@ -174,6 +178,27 @@ class UserAdminController extends Controller
         $model->delete();
 
         return redirect()->route('admin.users.index')->with('success', 'User archived. Their designs, folders, catalogs, purchases, and financial history were retained.');
+    }
+
+    public function forceLogout(Request $request, string $user): RedirectResponse
+    {
+        $model = User::query()->where('public_id', $user)->firstOrFail();
+        $sessionCount = $model->tokens()->count();
+
+        DB::transaction(function () use ($model) {
+            $model->deviceTokens()->delete();
+            $model->tokens()->delete();
+        });
+
+        Log::notice('Admin forced marketplace user logout.', [
+            'actor_id' => $request->user()?->id,
+            'user_id' => $model->id,
+            'revoked_sessions' => $sessionCount,
+        ]);
+
+        return back()->with('success', $sessionCount > 0
+            ? 'User logged out from all mobile devices.'
+            : 'The user had no active mobile sessions.');
     }
 
     /** @return list<array{id: int, name: string, slug: string}> */

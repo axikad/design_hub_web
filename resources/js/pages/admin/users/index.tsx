@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { Pencil, RotateCcw, Search, UserPlus, UsersRound } from 'lucide-react';
+import { LogOut, Pencil, RotateCcw, Search, UserPlus, UsersRound } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
 type UserRow = {
@@ -30,6 +30,7 @@ type UserRow = {
     catalogsCount?: number;
     purchasesCount?: number;
     financialRecordsCount?: number;
+    activeSessionsCount?: number;
 };
 
 type RoleOption = {
@@ -226,12 +227,24 @@ export default function AdminUsersIndex({ users, roles, filters }: Props) {
                                         <td className="px-5 py-4">
                                             <div className="flex items-center gap-2">
                                                 {canUpdate ? (
-                                                    <Button asChild variant="outline" size="sm" className="rounded-lg">
-                                                        <Link href={route('admin.users.edit', user.id)}>
-                                                            <Pencil className="size-3.5" />
-                                                            Edit
-                                                        </Link>
-                                                    </Button>
+                                                    <>
+                                                        <Button asChild variant="outline" size="sm" className="rounded-lg">
+                                                            <Link href={route('admin.users.edit', user.id)}>
+                                                                <Pencil className="size-3.5" />
+                                                                Edit
+                                                            </Link>
+                                                        </Button>
+                                                        {(user.activeSessionsCount ?? 0) > 0 ? (
+                                                            <ConfirmDelete
+                                                                title={`Log out ${user.name || 'this user'}?`}
+                                                                description="This immediately signs the user out from every mobile device and disables their registered notification tokens."
+                                                                triggerLabel="Log out"
+                                                                confirmLabel="Log out everywhere"
+                                                                triggerIcon={LogOut}
+                                                                onConfirm={() => router.post(route('admin.users.force-logout', user.id), {}, { preserveScroll: true })}
+                                                            />
+                                                        ) : null}
+                                                    </>
                                                 ) : null}
                                                 {canDelete && user.roleSlug !== 'super_admin' ? (
                                                     <ConfirmDelete

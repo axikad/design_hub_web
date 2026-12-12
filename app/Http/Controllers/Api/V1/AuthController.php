@@ -8,6 +8,7 @@ use App\Models\Machine;
 use App\Services\OtpService;
 use App\Support\ApiResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -95,7 +96,12 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['code' => $exception->getMessage()]);
         }
 
-        $token = $user->createToken('mobile')->plainTextToken;
+        $token = DB::transaction(function () use ($user): string {
+            $user->deviceTokens()->delete();
+            $user->tokens()->delete();
+
+            return $user->createToken('mobile')->plainTextToken;
+        });
 
         return ApiResponse::data([
             'user' => (new UserResource($user))->resolve($request),

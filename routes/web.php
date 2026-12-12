@@ -234,6 +234,10 @@ Route::middleware(['auth', 'admin'])->group(function () {
         ->middlewareFor(['edit', 'update'], 'permission:catalogs.update')
         ->middlewareFor('destroy', 'permission:catalogs.delete');
 
+    Route::post('admin/users/{user}/force-logout', [UserAdminController::class, 'forceLogout'])
+        ->middleware('permission:users.update')
+        ->name('admin.users.force-logout');
+
     Route::resource('admin/users', UserAdminController::class)
         ->parameters(['users' => 'user'])
         ->names('admin.users')

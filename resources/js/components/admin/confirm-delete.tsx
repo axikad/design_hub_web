@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Trash2, TriangleAlert } from 'lucide-react';
-import { useState } from 'react';
+import { type ComponentType, useState } from 'react';
 
 type Props = {
     title: string;
@@ -9,15 +9,16 @@ type Props = {
     onConfirm: () => void;
     triggerLabel?: string;
     confirmLabel?: string;
+    triggerIcon?: ComponentType<{ className?: string }>;
 };
 
-export function ConfirmDelete({ title, description, onConfirm, triggerLabel = 'Delete', confirmLabel = 'Delete' }: Props) {
+export function ConfirmDelete({ title, description, onConfirm, triggerLabel = 'Delete', confirmLabel = 'Delete', triggerIcon: TriggerIcon = Trash2 }: Props) {
     const [open, setOpen] = useState(false);
 
     return (
         <>
             <Button type="button" variant="destructive" size="sm" className="rounded-lg" onClick={() => setOpen(true)}>
-                <Trash2 className="size-4" />
+                <TriggerIcon className="size-4" />
                 {triggerLabel}
             </Button>
             <Dialog open={open} onOpenChange={setOpen}>
