@@ -19,6 +19,7 @@ use App\Services\SellerKycService;
 use App\Services\UploadService;
 use App\Support\ApiResponse;
 use App\Support\MachineDesignFormConfig;
+use App\Support\MachineScreenSpecifications;
 use App\Support\Pagination;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -556,11 +557,13 @@ class DesignController extends Controller
             'designTypes.*.details.machineScreenData.model' => ['required_with:designTypes.*.details.machineScreenData', 'string', 'max:120'],
             'designTypes.*.details.machineScreenData.sourceFileName' => ['nullable', 'string', 'max:255'],
             'designTypes.*.details.machineScreenData.extractedAt' => ['nullable', 'date'],
-            'designTypes.*.details.machineScreenData.values' => ['required_with:designTypes.*.details.machineScreenData', 'array:designName,fileExtension,currentStitchCount,totalStitchCount,colorCount,currentColorNumber,currentColorName,rpm,xPositionMm,yPositionMm,frameNumber,widthMm,heightMm,rawVisibleText,warnings,confidence'],
+            'designTypes.*.details.machineScreenData.values' => ['required_with:designTypes.*.details.machineScreenData', 'array:designName,fileExtension,currentStitchCount,totalStitchCount,needle,areaMm,colorCount,currentColorNumber,currentColorName,rpm,xPositionMm,yPositionMm,frameNumber,widthMm,heightMm,rawVisibleText,warnings,confidence'],
             'designTypes.*.details.machineScreenData.values.designName' => ['nullable', 'string', 'max:255'],
             'designTypes.*.details.machineScreenData.values.fileExtension' => ['nullable', 'string', 'max:30'],
             'designTypes.*.details.machineScreenData.values.currentStitchCount' => ['nullable', 'integer', 'min:0'],
             'designTypes.*.details.machineScreenData.values.totalStitchCount' => ['nullable', 'integer', 'min:0'],
+            'designTypes.*.details.machineScreenData.values.needle' => ['nullable', 'integer', 'min:0'],
+            'designTypes.*.details.machineScreenData.values.areaMm' => ['nullable', 'numeric', 'min:0'],
             'designTypes.*.details.machineScreenData.values.colorCount' => ['nullable', 'integer', 'min:0'],
             'designTypes.*.details.machineScreenData.values.currentColorNumber' => ['nullable', 'integer', 'min:0'],
             'designTypes.*.details.machineScreenData.values.currentColorName' => ['nullable', 'string', 'max:120'],
@@ -995,6 +998,7 @@ class DesignController extends Controller
             $machineScreenData = $designPropertyMode
                 ? (array_key_exists('machineScreenData', $details) ? $details['machineScreenData'] : $existingVariant?->machine_screen_data)
                 : null;
+            $resolvedSpecifications = MachineScreenSpecifications::resolve($details, $machineScreenData);
 
             if ($imageEnabled && isset($details['image'])) {
                 try {
@@ -1039,11 +1043,11 @@ class DesignController extends Controller
                 'name_or_number' => $hasSpecifications && $specificationFields['nameOrNumber']
                     ? trim((string) ($details['nameOrNumber'] ?? $fallbackName))
                     : $fallbackName,
-                'stitch_count' => $hasSpecifications && ! $designPropertyMode && $specificationFields['stitchCount'] ? ($details['stitchCount'] ?? 0) : 0,
-                'needle' => $hasSpecifications && ! $designPropertyMode && $specificationFields['needle'] ? ($details['needle'] ?? 0) : 0,
-                'area' => $hasSpecifications && ! $designPropertyMode && $specificationFields['area'] ? ($details['area'] ?? 0) : 0,
-                'height' => $hasSpecifications && ! $designPropertyMode && $specificationFields['height'] ? ($details['height'] ?? 0) : 0,
-                'width' => $hasSpecifications && ! $designPropertyMode && $specificationFields['width'] ? ($details['width'] ?? 0) : 0,
+                'stitch_count' => $hasSpecifications && ($designPropertyMode || $specificationFields['stitchCount']) ? $resolvedSpecifications['stitchCount'] : 0,
+                'needle' => $hasSpecifications && ($designPropertyMode || $specificationFields['needle']) ? $resolvedSpecifications['needle'] : 0,
+                'area' => $hasSpecifications && ($designPropertyMode || $specificationFields['area']) ? $resolvedSpecifications['area'] : 0,
+                'height' => $hasSpecifications && ($designPropertyMode || $specificationFields['height']) ? $resolvedSpecifications['height'] : 0,
+                'width' => $hasSpecifications && ($designPropertyMode || $specificationFields['width']) ? $resolvedSpecifications['width'] : 0,
                 'sort_order' => $index,
             ];
         })->values()->all();

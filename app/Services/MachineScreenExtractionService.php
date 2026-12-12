@@ -120,6 +120,7 @@ Read the visible information from this textile or embroidery machine screen.
 Return only the requested structured fields. Do not guess hidden or unreadable values: use null instead.
 Treat a value before a slash as the current count and the value after a slash as the total count.
 Remove thousands separators from numeric values. Keep measurements in millimetres.
+Return needle and areaMm only when those values are visibly identified on the screen; otherwise use null.
 Include all visible screen text in rawVisibleText and add a short warning for every ambiguous value.
 Confidence must be a number from 0 to 1 describing the overall extraction quality.
 PROMPT;
@@ -139,6 +140,8 @@ PROMPT;
                 'fileExtension' => $nullableString,
                 'currentStitchCount' => $nullableInteger,
                 'totalStitchCount' => $nullableInteger,
+                'needle' => $nullableInteger,
+                'areaMm' => $nullableNumber,
                 'colorCount' => $nullableInteger,
                 'currentColorNumber' => $nullableInteger,
                 'currentColorName' => $nullableString,
@@ -153,7 +156,7 @@ PROMPT;
                 'confidence' => ['type' => 'NUMBER'],
             ],
             'required' => [
-                'designName', 'fileExtension', 'currentStitchCount', 'totalStitchCount',
+                'designName', 'fileExtension', 'currentStitchCount', 'totalStitchCount', 'needle', 'areaMm',
                 'colorCount', 'currentColorNumber', 'currentColorName', 'rpm',
                 'xPositionMm', 'yPositionMm', 'frameNumber', 'widthMm', 'heightMm',
                 'rawVisibleText', 'warnings', 'confidence',

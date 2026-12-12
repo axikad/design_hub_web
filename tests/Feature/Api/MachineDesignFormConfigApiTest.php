@@ -408,10 +408,51 @@ class MachineDesignFormConfigApiTest extends TestCase
             'name' => 'pallu.jpg',
             'uri' => app(UploadService::class)->publicUrl($image),
         ];
+        $payload['designTypes'][0]['details']['machineScreenData'] = [
+            'model' => 'gemini-test',
+            'sourceFileName' => 'pallu.jpg',
+            'extractedAt' => now()->toIso8601String(),
+            'values' => [
+                'currentStitchCount' => 1200,
+                'totalStitchCount' => 15482,
+                'needle' => 7,
+                'areaMm' => 36.5,
+                'heightMm' => 230,
+                'widthMm' => 150.5,
+                'rawVisibleText' => 'Stitches 1,200 / 15,482',
+                'warnings' => [],
+                'confidence' => 0.98,
+            ],
+        ];
 
-        $this->postJson('/api/v1/designs', $payload)
+        $response = $this->postJson('/api/v1/designs', $payload)
             ->assertCreated()
             ->assertJsonPath('data.designTypes.0.specificationMode', 'design_property')
-            ->assertJsonPath('data.designTypes.0.details.image.name', 'pallu.jpg');
+            ->assertJsonPath('data.designTypes.0.details.image.name', 'pallu.jpg')
+            ->assertJsonPath('data.designTypes.0.details.machineScreenData.values.totalStitchCount', 15482)
+            ->assertJsonPath('data.designTypes.0.details.stitchCount', 15482)
+            ->assertJsonPath('data.designTypes.0.details.needle', 7)
+            ->assertJsonPath('data.designTypes.0.details.area', '36.50')
+            ->assertJsonPath('data.designTypes.0.details.height', '230.00')
+            ->assertJsonPath('data.designTypes.0.details.width', '150.50');
+
+        $variant = Design::query()->firstOrFail()->variants()->firstOrFail();
+        $this->assertSame(15482, $variant->stitch_count);
+        $this->assertSame(7, $variant->needle);
+        $this->assertEquals(36.5, $variant->area);
+        $this->assertEquals(230, $variant->height);
+        $this->assertEquals(150.5, $variant->width);
+
+        $payload['designTypes'][0]['details']['machineScreenData']['values']['totalStitchCount'] = 16000;
+        $payload['designTypes'][0]['details']['machineScreenData']['values']['heightMm'] = 240;
+
+        $this->patchJson('/api/v1/designs/'.$response->json('data.id'), $payload)
+            ->assertOk()
+            ->assertJsonPath('data.designTypes.0.details.stitchCount', 16000)
+            ->assertJsonPath('data.designTypes.0.details.height', '240.00');
+
+        $variant = Design::query()->firstOrFail()->variants()->firstOrFail();
+        $this->assertSame(16000, $variant->stitch_count);
+        $this->assertEquals(240, $variant->height);
     }
 }

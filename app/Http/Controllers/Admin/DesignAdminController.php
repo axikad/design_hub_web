@@ -17,6 +17,7 @@ use App\Services\DesignPresenter;
 use App\Services\DesignWatermarkService;
 use App\Services\MachineScreenExtractionService;
 use App\Services\SellerKycService;
+use App\Support\MachineScreenSpecifications;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -522,11 +523,13 @@ class DesignAdminController extends Controller
             'variants.*.machineScreenData.model' => ['required_with:variants.*.machineScreenData', 'string', 'max:120'],
             'variants.*.machineScreenData.sourceFileName' => ['nullable', 'string', 'max:255'],
             'variants.*.machineScreenData.extractedAt' => ['nullable', 'date'],
-            'variants.*.machineScreenData.values' => ['required_with:variants.*.machineScreenData', 'array:designName,fileExtension,currentStitchCount,totalStitchCount,colorCount,currentColorNumber,currentColorName,rpm,xPositionMm,yPositionMm,frameNumber,widthMm,heightMm,rawVisibleText,warnings,confidence'],
+            'variants.*.machineScreenData.values' => ['required_with:variants.*.machineScreenData', 'array:designName,fileExtension,currentStitchCount,totalStitchCount,needle,areaMm,colorCount,currentColorNumber,currentColorName,rpm,xPositionMm,yPositionMm,frameNumber,widthMm,heightMm,rawVisibleText,warnings,confidence'],
             'variants.*.machineScreenData.values.designName' => ['nullable', 'string', 'max:255'],
             'variants.*.machineScreenData.values.fileExtension' => ['nullable', 'string', 'max:30'],
             'variants.*.machineScreenData.values.currentStitchCount' => ['nullable', 'integer', 'min:0'],
             'variants.*.machineScreenData.values.totalStitchCount' => ['nullable', 'integer', 'min:0'],
+            'variants.*.machineScreenData.values.needle' => ['nullable', 'integer', 'min:0'],
+            'variants.*.machineScreenData.values.areaMm' => ['nullable', 'numeric', 'min:0'],
             'variants.*.machineScreenData.values.colorCount' => ['nullable', 'integer', 'min:0'],
             'variants.*.machineScreenData.values.currentColorNumber' => ['nullable', 'integer', 'min:0'],
             'variants.*.machineScreenData.values.currentColorName' => ['nullable', 'string', 'max:120'],
@@ -689,6 +692,7 @@ class DesignAdminController extends Controller
             $machineScreenData = $designPropertyMode
                 ? (array_key_exists('machineScreenData', $variant) ? $variant['machineScreenData'] : $existingVariant?->machine_screen_data)
                 : null;
+            $resolvedSpecifications = MachineScreenSpecifications::resolve($variant, $machineScreenData);
 
             if ($designPropertyMode && $imageEnabled && ! $hasNewImage && blank($imagePath)) {
                 throw ValidationException::withMessages([
@@ -706,11 +710,11 @@ class DesignAdminController extends Controller
                 '_store_image' => $hasNewImage,
                 'name_or_number' => $config['designSpecifications'] && $specificationFields['nameOrNumber']
                     ? trim((string) ($variant['nameOrNumber'] ?? $fallbackName)) : $fallbackName,
-                'stitch_count' => $config['designSpecifications'] && ! $designPropertyMode && $specificationFields['stitchCount'] ? (int) ($variant['stitchCount'] ?? 0) : 0,
-                'needle' => $config['designSpecifications'] && ! $designPropertyMode && $specificationFields['needle'] ? (int) ($variant['needle'] ?? 0) : 0,
-                'area' => $config['designSpecifications'] && ! $designPropertyMode && $specificationFields['area'] ? ($variant['area'] ?? 0) : 0,
-                'height' => $config['designSpecifications'] && ! $designPropertyMode && $specificationFields['height'] ? ($variant['height'] ?? 0) : 0,
-                'width' => $config['designSpecifications'] && ! $designPropertyMode && $specificationFields['width'] ? ($variant['width'] ?? 0) : 0,
+                'stitch_count' => $config['designSpecifications'] && ($designPropertyMode || $specificationFields['stitchCount']) ? $resolvedSpecifications['stitchCount'] : 0,
+                'needle' => $config['designSpecifications'] && ($designPropertyMode || $specificationFields['needle']) ? $resolvedSpecifications['needle'] : 0,
+                'area' => $config['designSpecifications'] && ($designPropertyMode || $specificationFields['area']) ? $resolvedSpecifications['area'] : 0,
+                'height' => $config['designSpecifications'] && ($designPropertyMode || $specificationFields['height']) ? $resolvedSpecifications['height'] : 0,
+                'width' => $config['designSpecifications'] && ($designPropertyMode || $specificationFields['width']) ? $resolvedSpecifications['width'] : 0,
                 'sort_order' => $index,
             ];
         })->values();
