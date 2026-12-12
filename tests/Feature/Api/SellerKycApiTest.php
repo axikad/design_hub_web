@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Models\SellerKycDocument;
+use App\Models\SellerProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -28,5 +29,95 @@ class SellerKycApiTest extends TestCase
         }
 
         $this->assertSame(2, SellerKycDocument::query()->whereIn('document_type', ['aadhaar_front', 'aadhaar_back'])->count());
+    }
+
+    public function test_kyc_response_contains_ordered_accordion_sections_and_statuses(): void
+    {
+        $seller = User::factory()->create();
+        Sanctum::actingAs($seller);
+
+        $this->getJson('/api/v1/seller/kyc')
+            ->assertOk()
+            ->assertJsonPath('data.activeSection', 'identity')
+            ->assertJsonPath('data.sections.0.key', 'identity')
+            ->assertJsonPath('data.sections.0.title', 'Identity verification')
+            ->assertJsonPath('data.sections.0.status', 'incomplete')
+            ->assertJsonPath('data.sections.0.documents.0.type', 'pan_card')
+            ->assertJsonPath('data.sections.1.key', 'address')
+            ->assertJsonPath('data.sections.1.documents.0.type', 'aadhaar_front')
+            ->assertJsonPath('data.sections.1.documents.1.type', 'aadhaar_back')
+            ->assertJsonPath('data.sections.2.key', 'bank')
+            ->assertJsonPath('data.sections.2.documents.0.type', 'bank_proof')
+            ->assertJsonPath('data.sections.3.key', 'gst')
+            ->assertJsonPath('data.sections.3.documents.0.type', 'gst_certificate');
+    }
+
+    public function test_seller_can_complete_identity_section_and_receive_the_next_section(): void
+    {
+        Storage::fake('local');
+        $seller = User::factory()->create();
+        Sanctum::actingAs($seller);
+
+        $this->post('/api/v1/seller/kyc/documents', [
+            'documentType' => 'pan_card',
+            'file' => UploadedFile::fake()->image('pan-card.jpg'),
+        ])->assertCreated()->assertJsonPath('data.section', 'identity');
+
+        $this->putJson('/api/v1/seller/kyc/sections/identity', [
+            'sellerType' => 'individual',
+            'legalName' => 'Test Seller',
+            'businessName' => null,
+            'pan' => 'ABCDE1234F',
+            'birthOrIncorporationDate' => '2000-01-01',
+        ])->assertOk()
+            ->assertJsonPath('data.savedSection', 'identity')
+            ->assertJsonPath('data.nextSection', 'address')
+            ->assertJsonPath('data.activeSection', 'address')
+            ->assertJsonPath('data.sections.0.status', 'completed')
+            ->assertJsonPath('data.sections.0.isComplete', true);
+    }
+
+    public function test_gst_certificate_is_required_only_for_a_gst_registered_seller(): void
+    {
+        $seller = User::factory()->create(['tax_state_code' => '24']);
+        Sanctum::actingAs($seller);
+
+        $this->putJson('/api/v1/seller/kyc/sections/gst', [
+            'gstRegistered' => true,
+            'gstin' => '24ABCDE1234F1Z5',
+            'agreementAccepted' => true,
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('gst_certificate');
+
+        $this->putJson('/api/v1/seller/kyc/sections/gst', [
+            'gstRegistered' => false,
+            'gstin' => null,
+            'agreementAccepted' => true,
+        ])->assertOk()
+            ->assertJsonPath('data.savedSection', 'gst')
+            ->assertJsonPath('data.nextSection', null)
+            ->assertJsonPath('data.sections.3.status', 'completed')
+            ->assertJsonPath('data.sections.3.documents.0.required', false);
+    }
+
+    public function test_approved_section_cannot_be_edited(): void
+    {
+        $seller = User::factory()->create();
+        SellerProfile::query()->create([
+            'user_id' => $seller->id,
+            'kyc_status' => 'needs_action',
+            'kyc_section_reviews' => [
+                'identity' => ['status' => 'approved', 'note' => null],
+            ],
+        ]);
+        Sanctum::actingAs($seller);
+
+        $this->putJson('/api/v1/seller/kyc/sections/identity', [
+            'sellerType' => 'individual',
+            'legalName' => 'Updated Seller',
+            'pan' => 'ABCDE1234F',
+            'birthOrIncorporationDate' => '2000-01-01',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('section');
     }
 }

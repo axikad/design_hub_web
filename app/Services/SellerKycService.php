@@ -84,6 +84,9 @@ class SellerKycService
             if ($profile->gst_registered && blank($profile->gstin)) {
                 $missing[] = 'GSTIN';
             }
+            if ($profile->gst_registered && ! $documentTypes->contains('gst_certificate')) {
+                $missing[] = 'GST certificate';
+            }
             if ($missing !== []) {
                 throw ValidationException::withMessages(['kyc' => 'Complete: '.implode(', ', $missing).'.']);
             }
