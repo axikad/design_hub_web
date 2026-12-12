@@ -45,6 +45,11 @@ class SellerProfile extends Model
         return $this->hasOne(SellerPayoutAccount::class);
     }
 
+    public function payoutChangeRequests(): HasMany
+    {
+        return $this->hasMany(SellerPayoutChangeRequest::class);
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(SellerKycDocument::class);

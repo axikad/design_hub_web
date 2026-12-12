@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\PurchaseAdminController;
 use App\Http\Controllers\Admin\RoleAdminController;
 use App\Http\Controllers\Admin\SellerKycAdminController;
 use App\Http\Controllers\Admin\SellerPaymentSettingController;
+use App\Http\Controllers\Admin\SellerPayoutChangeRequestAdminController;
 use App\Http\Controllers\Admin\SellerWalletController;
 use App\Http\Controllers\Admin\SettlementEarningController;
 use App\Http\Controllers\Admin\SiteSettingController;
@@ -80,6 +81,9 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::get('admin/seller-kyc/{sellerKyc}', [SellerKycAdminController::class, 'show'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.show');
     Route::put('admin/seller-kyc/{sellerKyc}/review', [SellerKycAdminController::class, 'review'])->middleware('permission:seller_kyc.update')->name('admin.seller-kyc.review');
     Route::put('admin/seller-kyc/{sellerKyc}/sections/{section}', [SellerKycAdminController::class, 'reviewSection'])->middleware('permission:seller_kyc.update')->name('admin.seller-kyc.sections.review');
+    Route::get('admin/payout-change-requests/{payoutChangeRequest}/proof', [SellerPayoutChangeRequestAdminController::class, 'preview'])->middleware('permission:seller_kyc.read')->name('admin.payout-change-requests.proof');
+    Route::put('admin/payout-change-requests/{payoutChangeRequest}/approve', [SellerPayoutChangeRequestAdminController::class, 'approve'])->middleware('permission:seller_kyc.update')->name('admin.payout-change-requests.approve');
+    Route::put('admin/payout-change-requests/{payoutChangeRequest}/reject', [SellerPayoutChangeRequestAdminController::class, 'reject'])->middleware('permission:seller_kyc.update')->name('admin.payout-change-requests.reject');
     Route::post('admin/settings/seller-payments/earnings/{earning:public_id}/process-now', [SellerPaymentSettingController::class, 'processNow'])
         ->middleware('permission:seller_payments.update')
         ->name('admin.settings.seller-payments.earnings.process-now');

@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\MachineScreenExtractionController;
 use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\ProfileContactController;
 use App\Http\Controllers\Api\V1\SellerKycController;
+use App\Http\Controllers\Api\V1\SellerPayoutChangeRequestController;
 use App\Http\Controllers\Api\V1\SellerPricingController;
 use App\Http\Controllers\Api\V1\SellerWalletController;
 use App\Http\Controllers\Api\V1\SellerWithdrawalController;
@@ -141,5 +142,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('seller/kyc/submit', [SellerKycController::class, 'submit']);
         Route::post('seller/kyc/documents', [SellerKycController::class, 'uploadDocument']);
         Route::delete('seller/kyc/documents/{documentId}', [SellerKycController::class, 'deleteDocument']);
+        Route::get('seller/payout-account', [SellerPayoutChangeRequestController::class, 'show']);
+        Route::post('seller/payout-account/change-request', [SellerPayoutChangeRequestController::class, 'store']);
+        Route::delete('seller/payout-account/change-request', [SellerPayoutChangeRequestController::class, 'destroy']);
     });
 });

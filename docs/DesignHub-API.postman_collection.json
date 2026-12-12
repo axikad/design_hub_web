@@ -1655,6 +1655,52 @@
             ]
         },
         {
+            "name": "Payout Account Changes",
+            "description": "Allows a verified seller to request replacement payout details without changing the currently approved account until an admin approves the request.",
+            "item": [
+                {
+                    "name": "Get Payout Account",
+                    "request": {
+                        "method": "GET",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": "{{base_url}}/seller/payout-account",
+                        "description": "Returns the current verified account, pending change request and canRequestChange flag."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Request Payout Account Change",
+                    "request": {
+                        "method": "POST",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "body": {
+                            "mode": "formdata",
+                            "formdata": [
+                                { "key": "accountHolderName", "value": "Test Seller", "type": "text" },
+                                { "key": "accountNumber", "value": "123456789012", "type": "text" },
+                                { "key": "ifsc", "value": "SBIN0001234", "type": "text" },
+                                { "key": "bankName", "value": "State Bank of India", "type": "text" },
+                                { "key": "bankProof", "type": "file", "src": [], "description": "PDF, JPG or PNG, maximum 5 MB." }
+                            ]
+                        },
+                        "url": "{{base_url}}/seller/payout-account/change-request",
+                        "description": "Creates one pending request. The currently verified account stays active until admin approval."
+                    },
+                    "response": []
+                },
+                {
+                    "name": "Cancel Payout Account Change",
+                    "request": {
+                        "method": "DELETE",
+                        "header": [{ "key": "Accept", "value": "application/json" }],
+                        "url": "{{base_url}}/seller/payout-account/change-request",
+                        "description": "Cancels the authenticated seller's pending payout change request."
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
             "name": "Seller Wallet",
             "item": [
                 {
