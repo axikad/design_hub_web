@@ -75,6 +75,7 @@ class AuthController extends Controller
             'mobileNumber' => ['required', 'string', 'max:20'],
             'referralCode' => ['nullable', 'string', 'max:32'],
             'code' => ['required', 'string', 'size:4'],
+            'clientType' => ['sometimes', 'string', Rule::in(['mobile', 'web'])],
             'machineIds' => ['required_if:flow,register', 'array', 'min:1', 'max:50'],
             'machineIds.*' => [
                 'string',
@@ -96,11 +97,15 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['code' => $exception->getMessage()]);
         }
 
-        $token = DB::transaction(function () use ($user): string {
-            $user->deviceTokens()->whereIn('platform', ['android', 'ios'])->delete();
-            $user->tokens()->where('name', 'mobile')->delete();
+        $clientType = $validated['clientType'] ?? 'mobile';
 
-            return $user->createToken('mobile')->plainTextToken;
+        $token = DB::transaction(function () use ($user, $clientType): string {
+            if ($clientType === 'mobile') {
+                $user->deviceTokens()->whereIn('platform', ['android', 'ios'])->delete();
+                $user->tokens()->where('name', 'mobile')->delete();
+            }
+
+            return $user->createToken($clientType)->plainTextToken;
         });
 
         return ApiResponse::data([

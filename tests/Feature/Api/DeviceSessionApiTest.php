@@ -127,4 +127,68 @@ class DeviceSessionApiTest extends TestCase
         $this->assertDatabaseCount('personal_access_tokens', 0);
         $this->assertDatabaseCount('user_device_tokens', 0);
     }
+
+    public function test_web_login_does_not_revoke_the_mobile_session(): void
+    {
+        $this->seed(RoleAndPermissionSeeder::class);
+        $machine = Machine::query()->create([
+            'public_id' => 'embroidery',
+            'name' => 'Embroidery',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+        $user = User::factory()->create([
+            'country_code' => '+91',
+            'mobile_number' => '9000000002',
+            'phone_key' => '+919000000002',
+            'allow_otp_login' => true,
+        ]);
+        $user->machines()->attach($machine);
+        $mobileToken = $user->createToken('mobile')->plainTextToken;
+        $mobileAccessToken = $user->tokens()->where('name', 'mobile')->firstOrFail();
+        $user->deviceTokens()->create([
+            'personal_access_token_id' => $mobileAccessToken->id,
+            'device_id' => 'active-phone',
+            'platform' => 'android',
+            'fcm_token' => 'active-phone-fcm-token',
+            'fcm_token_hash' => hash('sha256', 'active-phone-fcm-token'),
+            'last_seen_at' => now(),
+        ]);
+
+        config([
+            'designhub.otp_static_enabled' => true,
+            'designhub.otp_static_code' => '1234',
+            'designhub.otp_log_code' => false,
+        ]);
+        $payload = [
+            'flow' => 'login',
+            'countryCode' => '+91',
+            'mobileNumber' => '9000000002',
+        ];
+
+        $this->postJson('/api/v1/auth/request-otp', $payload)->assertOk();
+        $response = $this->postJson('/api/v1/auth/verify-otp', $payload + [
+            'code' => '1234',
+            'clientType' => 'web',
+        ])->assertOk();
+
+        $this->assertDatabaseCount('personal_access_tokens', 2);
+        $this->assertDatabaseHas('personal_access_tokens', [
+            'tokenable_id' => $user->id,
+            'name' => 'mobile',
+        ]);
+        $this->assertDatabaseHas('personal_access_tokens', [
+            'tokenable_id' => $user->id,
+            'name' => 'web',
+        ]);
+        $this->assertDatabaseHas('user_device_tokens', [
+            'user_id' => $user->id,
+            'device_id' => 'active-phone',
+            'platform' => 'android',
+        ]);
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($mobileToken)->getJson('/api/v1/users/me')->assertOk();
+        $this->withToken($response->json('data.accessToken'))->getJson('/api/v1/users/me')->assertOk();
+    }
 }
