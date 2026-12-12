@@ -25,7 +25,10 @@ class SellerKycAdminController extends Controller
     public function index(Request $request): Response
     {
         $filters = $request->validate(['search' => ['nullable', 'string', 'max:120'], 'status' => ['nullable', 'string', 'max:24']]);
-        $profiles = SellerProfile::query()->with('user')->withCount('documents')
+        $profiles = SellerProfile::query()->with('user')->withCount([
+            'documents',
+            'payoutChangeRequests as pending_payout_changes_count' => fn ($query) => $query->where('status', 'pending'),
+        ])
             ->when($filters['search'] ?? null, fn ($query, $search) => $query->where(function ($nested) use ($search) {
                 $nested->where('legal_name', 'like', "%{$search}%")->orWhere('business_name', 'like', "%{$search}%")
                     ->orWhereHas('user', fn ($user) => $user->where('name', 'like', "%{$search}%")->orWhere('mobile_number', 'like', "%{$search}%"));
@@ -36,6 +39,7 @@ class SellerKycAdminController extends Controller
                 'id' => $profile->id, 'seller' => ['id' => $profile->user?->public_id, 'name' => $profile->user?->name, 'mobile' => $profile->user?->phone_key],
                 'legalName' => $profile->legal_name, 'businessName' => $profile->business_name, 'sellerType' => $profile->seller_type,
                 'status' => $profile->kyc_status, 'documentsCount' => $profile->documents_count,
+                'hasPendingPayoutChange' => $profile->pending_payout_changes_count > 0,
                 'submittedAt' => $profile->kyc_submitted_at?->toIso8601String(), 'updatedAt' => $profile->updated_at?->toIso8601String(),
             ]);
 
@@ -44,8 +48,12 @@ class SellerKycAdminController extends Controller
 
     public function show(SellerProfile $sellerKyc): Response
     {
-        $sellerKyc->load(['user', 'payoutAccount', 'documents', 'events.actor', 'reviewer']);
+        $sellerKyc->load([
+            'user', 'payoutAccount', 'documents', 'events.actor', 'reviewer',
+            'payoutChangeRequests' => fn ($query) => $query->where('status', 'pending')->latest('id'),
+        ]);
         $address = $sellerKyc->address_encrypted ?? [];
+        $payoutChange = $sellerKyc->payoutChangeRequests->first();
 
         return Inertia::render('admin/seller-kyc/show', ['profile' => [
             'id' => $sellerKyc->id, 'status' => $sellerKyc->kyc_status, 'reviewNote' => $sellerKyc->review_note,
@@ -56,6 +64,17 @@ class SellerKycAdminController extends Controller
             'taxStateCode' => $sellerKyc->tax_state_code, 'gstRegistered' => $sellerKyc->gst_registered, 'gstin' => $sellerKyc->gstin,
             'address' => $address,
             'bank' => ['accountHolderName' => $sellerKyc->payoutAccount?->account_holder_name, 'accountNumber' => $sellerKyc->payoutAccount?->account_number_encrypted, 'ifsc' => $sellerKyc->payoutAccount?->ifsc_encrypted, 'bankName' => $sellerKyc->payoutAccount?->bank_name, 'status' => $sellerKyc->payoutAccount?->verification_status],
+            'payoutChangeRequest' => $payoutChange ? [
+                'id' => $payoutChange->public_id,
+                'status' => $payoutChange->status,
+                'accountHolderName' => $payoutChange->account_holder_name,
+                'accountNumber' => $payoutChange->account_number_encrypted,
+                'ifsc' => $payoutChange->ifsc_encrypted,
+                'bankName' => $payoutChange->bank_name,
+                'proofName' => $payoutChange->original_name,
+                'proofMimeType' => $payoutChange->mime_type,
+                'submittedAt' => $payoutChange->submitted_at?->toIso8601String(),
+            ] : null,
             'documents' => $sellerKyc->documents->map(fn ($document) => [
                 'id' => $document->public_id,
                 'type' => $document->document_type,

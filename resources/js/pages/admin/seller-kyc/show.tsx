@@ -35,6 +35,18 @@ type KycDocument = {
     uploadedAt: string | null;
 };
 
+type PayoutChangeRequest = {
+    id: string;
+    status: string;
+    accountHolderName: string;
+    accountNumber: string;
+    ifsc: string;
+    bankName: string | null;
+    proofName: string;
+    proofMimeType: string;
+    submittedAt: string | null;
+};
+
 type Profile = {
     id: number;
     status: string;
@@ -51,6 +63,7 @@ type Profile = {
     gstin: string | null;
     address: { addressLine1?: string; addressLine2?: string; city?: string; postalCode?: string };
     bank: { accountHolderName: string | null; accountNumber: string | null; ifsc: string | null; bankName: string | null; status: string | null };
+    payoutChangeRequest: PayoutChangeRequest | null;
     documents: KycDocument[];
     events: { id: number; type: string; from: string | null; to: string; note: string | null; actor: string | null; createdAt: string | null }[];
     submittedAt: string | null;
@@ -297,6 +310,103 @@ function DocumentReview({
     );
 }
 
+function PayoutChangeReview({ change }: { change: PayoutChangeRequest }) {
+    const [rejectOpen, setRejectOpen] = useState(false);
+    const approveForm = useForm({ note: null as string | null });
+    const rejectForm = useForm({ note: '' });
+    const previewUrl = route('admin.payout-change-requests.proof', change.id);
+    const isPdf = change.proofMimeType === 'application/pdf';
+    const approve = () => approveForm.put(route('admin.payout-change-requests.approve', change.id), { preserveScroll: true });
+    const reject = () => rejectForm.put(route('admin.payout-change-requests.reject', change.id), {
+        preserveScroll: true,
+        onSuccess: () => setRejectOpen(false),
+    });
+
+    return (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <div className="flex items-center gap-2">
+                        <Landmark className="size-5 text-amber-700" />
+                        <h3 className="font-bold text-slate-950">Requested payout replacement</h3>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">
+                        Submitted {change.submittedAt ? new Date(change.submittedAt).toLocaleString() : 'recently'}
+                    </p>
+                </div>
+                <AdminStatusBadge tone="warning">Pending review</AdminStatusBadge>
+            </div>
+
+            <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <Field label="New account holder" value={change.accountHolderName} />
+                <Field label="New account number" value={change.accountNumber} />
+                <Field label="New IFSC" value={change.ifsc} />
+                <Field label="New bank" value={change.bankName} />
+            </div>
+
+            <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,320px)_1fr] lg:items-end">
+                <Dialog>
+                    <div className="group relative h-40 overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm">
+                        {isPdf ? (
+                            <iframe src={`${previewUrl}#toolbar=0&navpanes=0`} title="Requested bank proof preview" className="h-full w-full bg-white" />
+                        ) : (
+                            <img src={previewUrl} alt="Requested bank proof" className="h-full w-full object-contain" />
+                        )}
+                        <DialogTrigger asChild>
+                            <button type="button" className="absolute inset-0 flex items-center justify-center bg-slate-950/0 transition hover:bg-slate-950/25" aria-label="Open requested bank proof">
+                                <span className="flex items-center gap-2 rounded-full bg-white/95 px-3 py-2 text-xs font-semibold text-slate-900 opacity-0 shadow-lg transition group-hover:opacity-100">
+                                    <Maximize2 className="size-4" /> View proof
+                                </span>
+                            </button>
+                        </DialogTrigger>
+                    </div>
+                    <DialogContent className="h-[90vh] max-w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden rounded-2xl p-4 sm:max-w-5xl">
+                        <DialogHeader className="pr-8">
+                            <DialogTitle>Requested bank proof</DialogTitle>
+                            <DialogDescription>{change.proofName}</DialogDescription>
+                        </DialogHeader>
+                        <div className="min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                            {isPdf ? <iframe src={previewUrl} title="Requested bank proof" className="h-full min-h-[70vh] w-full bg-white" /> : <img src={previewUrl} alt="Requested bank proof" className="h-full max-h-[76vh] w-full object-contain" />}
+                        </div>
+                    </DialogContent>
+                </Dialog>
+
+                <div className="flex flex-wrap justify-end gap-2">
+                    <Button type="button" onClick={approve} disabled={approveForm.processing || rejectForm.processing} className="bg-emerald-600 hover:bg-emerald-700">
+                        <Check className="size-4" /> Approve change
+                    </Button>
+                    <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+                        <DialogTrigger asChild>
+                            <Button type="button" variant="outline" disabled={approveForm.processing || rejectForm.processing} className="border-rose-200 text-rose-700 hover:bg-rose-50">
+                                <MessageSquareWarning className="size-4" /> Reject
+                            </Button>
+                        </DialogTrigger>
+                        <DialogContent className="rounded-2xl sm:max-w-md">
+                            <DialogHeader>
+                                <DialogTitle>Reject payout change</DialogTitle>
+                                <DialogDescription>The current verified bank remains active. Explain what the seller needs to correct.</DialogDescription>
+                            </DialogHeader>
+                            <textarea
+                                autoFocus
+                                className="min-h-28 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-rose-500"
+                                value={rejectForm.data.note}
+                                onChange={(event) => rejectForm.setData('note', event.target.value)}
+                                placeholder="Example: Upload a clearer bank proof."
+                            />
+                            {rejectForm.errors.note && <p className="text-xs text-red-600">{rejectForm.errors.note}</p>}
+                            <div className="flex justify-end gap-2">
+                                <Button type="button" variant="outline" onClick={() => setRejectOpen(false)}>Cancel</Button>
+                                <Button type="button" onClick={reject} disabled={rejectForm.processing} className="bg-rose-600 hover:bg-rose-700">Reject request</Button>
+                            </div>
+                        </DialogContent>
+                    </Dialog>
+                </div>
+            </div>
+            {approveForm.errors.payoutAccount && <p className="mt-3 text-xs text-red-600">{approveForm.errors.payoutAccount}</p>}
+        </div>
+    );
+}
+
 export default function SellerKycShow({ profile, statusOptions }: Props) {
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Overview', href: '/dashboard' },
@@ -415,13 +525,16 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                 </>
                             }
                             document={
-                                <div className="max-w-sm">
-                                    <DocumentReview
-                                        document={document('bank_proof')}
-                                        label="Bank proof"
-                                        required
-                                        emptyMessage="Required passbook or cancelled-cheque proof has not been uploaded."
-                                    />
+                                <div className="space-y-5">
+                                    <div className="max-w-sm">
+                                        <DocumentReview
+                                            document={document('bank_proof')}
+                                            label="Current approved bank proof"
+                                            required
+                                            emptyMessage="Required passbook or cancelled-cheque proof has not been uploaded."
+                                        />
+                                    </div>
+                                    {profile.payoutChangeRequest && <PayoutChangeReview change={profile.payoutChangeRequest} />}
                                 </div>
                             }
                         />

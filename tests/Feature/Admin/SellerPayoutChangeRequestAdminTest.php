@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class SellerPayoutChangeRequestAdminTest extends TestCase
@@ -65,6 +66,29 @@ class SellerPayoutChangeRequestAdminTest extends TestCase
             ->assertOk()
             ->assertHeader('Content-Type', 'image/jpeg')
             ->assertContent('new-bank-proof');
+    }
+
+    public function test_pending_payout_change_is_visible_in_admin_kyc_pages(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->superAdmin()->create();
+        [$profile, , $change] = $this->pendingChange();
+
+        $this->actingAs($admin)
+            ->get(route('admin.seller-kyc.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/seller-kyc/index')
+                ->where('profiles.data.0.hasPendingPayoutChange', true));
+
+        $this->actingAs($admin)
+            ->get(route('admin.seller-kyc.show', $profile))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/seller-kyc/show')
+                ->where('profile.payoutChangeRequest.id', $change->public_id)
+                ->where('profile.payoutChangeRequest.status', 'pending')
+                ->where('profile.payoutChangeRequest.accountNumber', '987654321012'));
     }
 
     private function pendingChange(): array
