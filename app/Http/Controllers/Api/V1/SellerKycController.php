@@ -284,6 +284,24 @@ class SellerKycController extends Controller
         return ApiResponse::success('KYC document removed successfully.');
     }
 
+    public function previewDocument(Request $request, string $documentId)
+    {
+        $profile = $this->kyc->profile($request->user());
+        $document = $profile->documents()->where('public_id', $documentId)->firstOrFail();
+        abort_unless(in_array($document->mime_type, ['application/pdf', 'image/jpeg', 'image/png'], true), 415);
+        abort_unless(Storage::disk($document->private_disk)->exists($document->encrypted_path), 404);
+
+        $encrypted = Storage::disk($document->private_disk)->get($document->encrypted_path);
+        $binary = base64_decode(Crypt::decryptString($encrypted), true);
+        abort_if($binary === false || ! hash_equals($document->sha256, hash('sha256', $binary)), 409, 'Document integrity check failed.');
+
+        return response($binary, 200, [
+            'Content-Type' => $document->mime_type,
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     public function submit(Request $request)
     {
         $profile = $this->kyc->submit($request->user());
@@ -319,7 +337,7 @@ class SellerKycController extends Controller
 
     private function documentPayload(SellerKycDocument $document): array
     {
-        return ['id' => $document->public_id, 'type' => $document->document_type, 'section' => $this->sectionForDocumentType($document->document_type), 'name' => $document->original_name, 'mimeType' => $document->mime_type, 'sizeBytes' => $document->size_bytes, 'status' => $document->verification_status, 'uploadedAt' => $document->uploaded_at?->toIso8601String()];
+        return ['id' => $document->public_id, 'type' => $document->document_type, 'section' => $this->sectionForDocumentType($document->document_type), 'name' => $document->original_name, 'mimeType' => $document->mime_type, 'sizeBytes' => $document->size_bytes, 'status' => $document->verification_status, 'uploadedAt' => $document->uploaded_at?->toIso8601String(), 'previewUrl' => url('/api/v1/seller/kyc/documents/'.$document->public_id.'/preview')];
     }
 
     private function sectionReviews($profile): array

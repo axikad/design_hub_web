@@ -141,6 +141,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::put('seller/kyc/sections/{section}', [SellerKycController::class, 'updateSection']);
         Route::post('seller/kyc/submit', [SellerKycController::class, 'submit']);
         Route::post('seller/kyc/documents', [SellerKycController::class, 'uploadDocument']);
+        Route::get('seller/kyc/documents/{documentId}/preview', [SellerKycController::class, 'previewDocument']);
         Route::delete('seller/kyc/documents/{documentId}', [SellerKycController::class, 'deleteDocument']);
         Route::get('seller/payout-account', [SellerPayoutChangeRequestController::class, 'show']);
         Route::post('seller/payout-account/change-request', [SellerPayoutChangeRequestController::class, 'store']);

@@ -22,10 +22,18 @@ class SellerKycApiTest extends TestCase
         Sanctum::actingAs($seller);
 
         foreach (['aadhaar_front', 'aadhaar_back'] as $type) {
-            $this->post('/api/v1/seller/kyc/documents', [
+            $response = $this->post('/api/v1/seller/kyc/documents', [
                 'documentType' => $type,
                 'file' => UploadedFile::fake()->image("{$type}.jpg"),
-            ])->assertCreated()->assertJsonPath('data.type', $type);
+            ])->assertCreated()
+                ->assertJsonPath('data.type', $type);
+
+            $document = SellerKycDocument::query()->where('document_type', $type)->firstOrFail();
+            $response->assertJsonPath('data.previewUrl', url('/api/v1/seller/kyc/documents/'.$document->public_id.'/preview'));
+
+            $this->get($response->json('data.previewUrl'))
+                ->assertOk()
+                ->assertHeader('Content-Type', 'image/jpeg');
         }
 
         $this->assertSame(2, SellerKycDocument::query()->whereIn('document_type', ['aadhaar_front', 'aadhaar_back'])->count());
