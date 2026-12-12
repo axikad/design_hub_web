@@ -16,10 +16,12 @@ class BuyerBillingService
      * @param  array<string, mixed>|null  $input
      * @return array{snapshot: array<string, mixed>, hash: string, saveToProfile: bool}
      */
-    public function prepare(User $buyer, ?array $input, ?string $legacyStateCode = null): array
+    public function prepare(User $buyer, ?array $input, ?string $legacyStateCode = null, ?string $fallbackStateCode = null): array
     {
         $provided = $input !== null;
-        $input ??= $this->savedProfileInput($buyer);
+        $input ??= [];
+
+        $hasGstin = $provided && filter_var($input['hasGstin'] ?? false, FILTER_VALIDATE_BOOL);
 
         $inputState = $this->clean($input['stateCode'] ?? null);
         if ($inputState !== null && $legacyStateCode !== null && $inputState !== $legacyStateCode) {
@@ -28,14 +30,19 @@ class BuyerBillingService
             ]);
         }
 
-        $stateCode = $inputState ?? $legacyStateCode;
+        $stateCode = $hasGstin
+            ? $inputState
+            : ($inputState
+                ?? $legacyStateCode
+                ?? $this->validStateCode($buyer->buyerBillingProfile?->state_code)
+                ?? $this->validStateCode($buyer->tax_state_code)
+                ?? $this->validStateCode($fallbackStateCode));
         if ($stateCode !== null && ! in_array($stateCode, IndiaGstState::codes(), true)) {
             throw ValidationException::withMessages([
                 'billingDetails.stateCode' => 'Select a valid Indian billing state.',
             ]);
         }
 
-        $hasGstin = filter_var($input['hasGstin'] ?? false, FILTER_VALIDATE_BOOL);
         $gstin = strtoupper((string) preg_replace('/\s+/', '', (string) ($input['gstin'] ?? '')));
         $legalName = $this->clean($input['legalName'] ?? null);
         $addressLine1 = $this->clean($input['addressLine1'] ?? null);
@@ -90,7 +97,9 @@ class BuyerBillingService
         return [
             'snapshot' => $snapshot,
             'hash' => $this->snapshotHash($snapshot),
-            'saveToProfile' => $provided && filter_var($input['saveToProfile'] ?? false, FILTER_VALIDATE_BOOL),
+            'saveToProfile' => $provided
+                && $inputState !== null
+                && filter_var($input['saveToProfile'] ?? false, FILTER_VALIDATE_BOOL),
         ];
     }
 
@@ -168,25 +177,10 @@ class BuyerBillingService
         return $value === '' ? null : $value;
     }
 
-    /** @return array<string, mixed> */
-    private function savedProfileInput(User $buyer): array
+    private function validStateCode(mixed $value): ?string
     {
-        $profile = $buyer->buyerBillingProfile;
+        $stateCode = $this->clean($value);
 
-        if ($profile === null) {
-            return [];
-        }
-
-        return [
-            'stateCode' => $profile->state_code,
-            'hasGstin' => $profile->has_gstin,
-            'gstin' => $profile->gstin,
-            'legalName' => $profile->legal_name,
-            'tradeName' => $profile->trade_name,
-            'addressLine1' => $profile->address_line_1,
-            'addressLine2' => $profile->address_line_2,
-            'city' => $profile->city,
-            'postalCode' => $profile->postal_code,
-        ];
+        return in_array($stateCode, IndiaGstState::codes(), true) ? $stateCode : null;
     }
 }

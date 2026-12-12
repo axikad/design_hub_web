@@ -46,6 +46,7 @@ class PaymentController extends Controller
             $request->user(),
             $validated['billingDetails'] ?? null,
             $validated['buyerStateCode'] ?? null,
+            $this->sellerStateCode($validated),
         );
         $buyerStateCode = $billing['snapshot']['stateCode'];
 
@@ -182,6 +183,7 @@ class PaymentController extends Controller
             $request->user(),
             $validated['billingDetails'] ?? null,
             $validated['buyerStateCode'] ?? null,
+            $this->sellerStateCode($validated),
         );
         $buyerStateCode = $billing['snapshot']['stateCode'];
 
@@ -464,6 +466,19 @@ class PaymentController extends Controller
             'billingDetails.postalCode' => ['nullable', 'string', 'max:6'],
             'billingDetails.saveToProfile' => ['sometimes', 'boolean'],
         ];
+    }
+
+    /** @param array<string, mixed> $validated */
+    private function sellerStateCode(array $validated): ?string
+    {
+        $item = match (true) {
+            isset($validated['catalogId']) => Catalog::query()->with('owner')->where('public_id', $validated['catalogId'])->first(),
+            isset($validated['folderId']) => Folder::query()->with('owner')->where('public_id', $validated['folderId'])->first(),
+            isset($validated['designId']) => Design::query()->with('owner')->where('public_id', $validated['designId'])->first(),
+            default => null,
+        };
+
+        return $item?->owner?->tax_state_code;
     }
 
     /** @param array<string, string> $validated */

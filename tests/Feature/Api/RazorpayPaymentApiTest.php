@@ -3,6 +3,7 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Design;
+use App\Models\SiteSetting;
 use App\Models\User;
 use App\Services\RazorpayPaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -125,6 +126,115 @@ class RazorpayPaymentApiTest extends TestCase
             ->assertJsonPath('data.status', 'pending');
     }
 
+    public function test_order_succeeds_without_gstin_billing_fields_and_keeps_gst(): void
+    {
+        $this->enableBuyerGst();
+        $buyer = User::factory()->create();
+        $seller = User::factory()->create([
+            'tax_state_code' => '24',
+            'gst_registered' => true,
+            'gstin' => '24AAAAA0000A1Z5',
+        ]);
+        $design = $this->designOwnedBy($seller, 10000);
+        Sanctum::actingAs($buyer);
+
+        $service = Mockery::mock(RazorpayPaymentService::class);
+        $service->shouldReceive('isConfigured')->twice()->andReturnTrue();
+        $service->shouldReceive('createOrder')->twice()->with(
+            $buyer,
+            Mockery::on(fn (Design $argument) => $argument->is($design)),
+            '24',
+            Mockery::on(fn (array $billing) => $billing['snapshot']['hasGstin'] === false
+                && $billing['snapshot']['stateCode'] === '24'),
+        )->andReturn([
+            'designId' => $design->public_id,
+            'orderId' => 'order_gstin_off',
+            'keyId' => 'rzp_test_public_key',
+            'amount' => 11800,
+            'currency' => 'INR',
+            'buyerStateCode' => '24',
+        ]);
+        $this->app->instance(RazorpayPaymentService::class, $service);
+
+        $this->postJson('/api/v1/payments/orders', ['designId' => $design->public_id])
+            ->assertOk()
+            ->assertJsonPath('data.checkoutBreakdown.totalPayablePaise', 11800);
+
+        $this->postJson('/api/v1/payments/orders', [
+            'designId' => $design->public_id,
+            'billingDetails' => ['hasGstin' => false],
+        ])->assertOk()
+            ->assertJsonPath('data.checkoutBreakdown.billingDetails.hasGstin', false)
+            ->assertJsonPath('data.checkoutBreakdown.totalPayablePaise', 11800);
+    }
+
+    public function test_order_accepts_complete_gstin_billing_details(): void
+    {
+        $this->enableBuyerGst();
+        $buyer = User::factory()->create();
+        $seller = User::factory()->create([
+            'tax_state_code' => '24',
+            'gst_registered' => true,
+            'gstin' => '24AAAAA0000A1Z5',
+        ]);
+        $design = $this->designOwnedBy($seller, 10000);
+        Sanctum::actingAs($buyer);
+
+        $service = Mockery::mock(RazorpayPaymentService::class);
+        $service->shouldReceive('isConfigured')->once()->andReturnTrue();
+        $service->shouldReceive('createOrder')->once()->with(
+            $buyer,
+            Mockery::on(fn (Design $argument) => $argument->is($design)),
+            '27',
+            Mockery::on(fn (array $billing) => $billing['snapshot']['hasGstin'] === true
+                && $billing['snapshot']['gstin'] === '27AAPFU0939F1ZV'),
+        )->andReturn([
+            'designId' => $design->public_id,
+            'orderId' => 'order_gstin_on',
+            'keyId' => 'rzp_test_public_key',
+            'amount' => 11800,
+            'currency' => 'INR',
+            'buyerStateCode' => '27',
+        ]);
+        $this->app->instance(RazorpayPaymentService::class, $service);
+
+        $this->postJson('/api/v1/payments/orders', [
+            'designId' => $design->public_id,
+            'billingDetails' => [
+                'stateCode' => '27',
+                'hasGstin' => true,
+                'gstin' => '27AAPFU0939F1ZV',
+                'legalName' => 'Example Textiles Private Limited',
+                'addressLine1' => 'Ring Road',
+                'city' => 'Surat',
+                'postalCode' => '395002',
+            ],
+        ])->assertOk()
+            ->assertJsonPath('data.checkoutBreakdown.billingDetails.hasGstin', true)
+            ->assertJsonPath('data.checkoutBreakdown.taxes.supplyType', 'inter_state')
+            ->assertJsonPath('data.checkoutBreakdown.totalPayablePaise', 11800);
+    }
+
+    public function test_order_returns_field_errors_when_gstin_billing_fields_are_missing(): void
+    {
+        $buyer = User::factory()->create();
+        $design = $this->designOwnedBy(User::factory()->create(), 10000);
+        Sanctum::actingAs($buyer);
+
+        $this->postJson('/api/v1/payments/orders', [
+            'designId' => $design->public_id,
+            'billingDetails' => ['hasGstin' => true],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'billingDetails.stateCode',
+                'billingDetails.gstin',
+                'billingDetails.legalName',
+                'billingDetails.addressLine1',
+                'billingDetails.city',
+                'billingDetails.postalCode',
+            ]);
+    }
+
     public function test_order_endpoint_maps_provider_network_failures_to_a_safe_503_response(): void
     {
         $buyer = User::factory()->create();
@@ -155,5 +265,14 @@ class RazorpayPaymentApiTest extends TestCase
             'size' => '6 x 6',
             'color' => 'Gold',
         ]);
+    }
+
+    private function enableBuyerGst(): void
+    {
+        SiteSetting::current()->update([
+            'buyer_gst_enabled' => true,
+            'buyer_gst_basis_points' => 1800,
+        ]);
+        SiteSetting::forgetCache();
     }
 }

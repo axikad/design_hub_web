@@ -106,7 +106,7 @@ class BuyerCheckoutPricingApiTest extends TestCase
             ->assertJsonPath('data.totalPayablePaise', 11800);
     }
 
-    public function test_taxable_checkout_requires_buyer_state(): void
+    public function test_taxable_checkout_without_billing_details_uses_seller_state_fallback(): void
     {
         $this->enableBuyerGst();
         $seller = User::factory()->create([
@@ -118,8 +118,34 @@ class BuyerCheckoutPricingApiTest extends TestCase
         Sanctum::actingAs(User::factory()->create());
 
         $this->getJson('/api/v1/payments/checkout-preview?designId='.$design->public_id)
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('buyerStateCode');
+            ->assertOk()
+            ->assertJsonPath('data.billingDetails.hasGstin', false)
+            ->assertJsonPath('data.billingDetails.stateCode', '24')
+            ->assertJsonPath('data.taxes.enabled', true)
+            ->assertJsonPath('data.taxes.supplyType', 'intra_state')
+            ->assertJsonPath('data.taxes.totalPaise', 1800)
+            ->assertJsonPath('data.totalPayablePaise', 11800);
+    }
+
+    public function test_checkout_preview_accepts_explicit_gstin_off_without_billing_fields(): void
+    {
+        $this->enableBuyerGst();
+        $seller = User::factory()->create([
+            'tax_state_code' => '24',
+            'gst_registered' => true,
+            'gstin' => '24AAAAA0000A1Z5',
+        ]);
+        $design = $this->designOwnedBy($seller, 10000);
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->getJson('/api/v1/payments/checkout-preview?'.http_build_query([
+            'designId' => $design->public_id,
+            'billingDetails' => ['hasGstin' => false],
+        ]))->assertOk()
+            ->assertJsonPath('data.billingDetails.hasGstin', false)
+            ->assertJsonPath('data.billingDetails.stateCode', '24')
+            ->assertJsonPath('data.taxes.totalPaise', 1800)
+            ->assertJsonPath('data.totalPayablePaise', 11800);
     }
 
     public function test_checkout_preview_requires_exactly_one_item_identifier(): void
@@ -211,6 +237,29 @@ class BuyerCheckoutPricingApiTest extends TestCase
         $this->getJson('/api/v1/payments/checkout-preview?'.$query)
             ->assertUnprocessable()
             ->assertJsonValidationErrors('billingDetails.gstin');
+    }
+
+    public function test_checkout_preview_returns_field_errors_when_gstin_billing_fields_are_missing(): void
+    {
+        $seller = User::factory()->create();
+        $design = $this->designOwnedBy($seller, 10000);
+        Sanctum::actingAs(User::factory()->create());
+
+        $query = http_build_query([
+            'designId' => $design->public_id,
+            'billingDetails' => ['hasGstin' => true],
+        ]);
+
+        $this->getJson('/api/v1/payments/checkout-preview?'.$query)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'billingDetails.stateCode',
+                'billingDetails.gstin',
+                'billingDetails.legalName',
+                'billingDetails.addressLine1',
+                'billingDetails.city',
+                'billingDetails.postalCode',
+            ]);
     }
 
     private function designOwnedBy(User $owner, int $pricePaise): Design
