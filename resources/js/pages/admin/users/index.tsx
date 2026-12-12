@@ -1,5 +1,6 @@
 import { AdminEmptyState } from '@/components/admin/admin-empty-state';
 import { AdminFilterBar } from '@/components/admin/admin-filter-bar';
+import { AdminIconLink } from '@/components/admin/admin-icon-action';
 import { AdminSearchInput } from '@/components/admin/admin-search-input';
 import { AdminStatusBadge } from '@/components/admin/admin-status-badge';
 import { AdminTablePanel } from '@/components/admin/admin-table-panel';
@@ -228,12 +229,7 @@ export default function AdminUsersIndex({ users, roles, filters }: Props) {
                                             <div className="flex items-center gap-2">
                                                 {canUpdate ? (
                                                     <>
-                                                        <Button asChild variant="outline" size="sm" className="rounded-lg">
-                                                            <Link href={route('admin.users.edit', user.id)}>
-                                                                <Pencil className="size-3.5" />
-                                                                Edit
-                                                            </Link>
-                                                        </Button>
+                                                        <AdminIconLink icon={Pencil} label="Edit" href={route('admin.users.edit', user.id)} />
                                                         {(user.activeSessionsCount ?? 0) > 0 ? (
                                                             <ConfirmDelete
                                                                 title={`Log out ${user.name || 'this user'}?`}
@@ -241,6 +237,7 @@ export default function AdminUsersIndex({ users, roles, filters }: Props) {
                                                                 triggerLabel="Log out"
                                                                 confirmLabel="Log out everywhere"
                                                                 triggerIcon={LogOut}
+                                                                iconOnly
                                                                 onConfirm={() => router.post(route('admin.users.force-logout', user.id), {}, { preserveScroll: true })}
                                                             />
                                                         ) : null}
@@ -252,6 +249,7 @@ export default function AdminUsersIndex({ users, roles, filters }: Props) {
                                                         description={`The account will lose access, but its ${user.designsCount ?? 0} design(s), ${user.foldersCount ?? 0} folder(s), ${user.catalogsCount ?? 0} catalog(s), ${user.purchasesCount ?? 0} purchase(s), and ${user.financialRecordsCount ?? 0} financial record(s) will be retained.`}
                                                         triggerLabel="Archive"
                                                         confirmLabel="Archive account"
+                                                        iconOnly
                                                         onConfirm={() => router.delete(route('admin.users.destroy', user.id), { preserveScroll: true })}
                                                     />
                                                 ) : null}

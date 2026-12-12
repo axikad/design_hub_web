@@ -1,5 +1,6 @@
 import { AdminEmptyState } from '@/components/admin/admin-empty-state';
 import { AdminFilterBar } from '@/components/admin/admin-filter-bar';
+import { AdminIconLink } from '@/components/admin/admin-icon-action';
 import { AdminSearchInput } from '@/components/admin/admin-search-input';
 import { AdminStatusBadge } from '@/components/admin/admin-status-badge';
 import { AdminTablePanel } from '@/components/admin/admin-table-panel';
@@ -11,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useReorderableRows } from '@/hooks/use-reorderable-rows';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { FolderTree, GripVertical, Pencil, RotateCcw, Search } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
@@ -167,16 +168,13 @@ export default function AdminCategoriesIndex({ categories, filters }: Props) {
                                         <td className="px-5 py-4">
                                             <div className="flex gap-2">
                                                 {canUpdate ? (
-                                                    <Button asChild variant="outline" size="sm" className="rounded-lg">
-                                                        <Link href={route('admin.categories.edit', category.id)}>
-                                                            <Pencil className="size-3.5" /> Edit
-                                                        </Link>
-                                                    </Button>
+                                                    <AdminIconLink icon={Pencil} label="Edit" href={route('admin.categories.edit', category.id)} />
                                                 ) : null}
                                                 {canDelete ? (
                                                     <ConfirmDelete
                                                         title={`Delete ${category.name}?`}
                                                         description={`This will keep all records but disconnect ${category.typesCount} design type(s), ${category.machineTypesCount} machine type(s), and ${category.designsCount} design(s).`}
+                                                        iconOnly
                                                         onConfirm={() =>
                                                             router.delete(route('admin.categories.destroy', category.id), { preserveScroll: true })
                                                         }

@@ -1,5 +1,6 @@
 import { AdminEmptyState } from '@/components/admin/admin-empty-state';
 import { AdminFilterBar } from '@/components/admin/admin-filter-bar';
+import { AdminIconLink } from '@/components/admin/admin-icon-action';
 import { AdminSearchInput } from '@/components/admin/admin-search-input';
 import { AdminTablePanel } from '@/components/admin/admin-table-panel';
 import { ConfirmDelete } from '@/components/admin/confirm-delete';
@@ -8,7 +9,7 @@ import { PaginationLinks } from '@/components/admin/pagination-links';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { Archive, Eye, Pencil, RotateCcw, Search } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
@@ -174,22 +175,15 @@ export default function AdminFoldersIndex({ folders, filters, ownContentOnly }: 
                                         <td className="px-5 py-4 text-sm text-slate-600 dark:text-slate-300">{formatBytes(folder.totalSize)}</td>
                                         <td className="px-5 py-4">
                                             <div className="flex gap-2">
-                                                <Button variant="outline" size="sm" asChild className="rounded-lg">
-                                                    <Link href={route('admin.folders.show', folder.id)}>
-                                                        <Eye className="size-4" /> View
-                                                    </Link>
-                                                </Button>
+                                                <AdminIconLink icon={Eye} label="View" href={route('admin.folders.show', folder.id)} />
                                                 {canUpdate ? (
-                                                    <Button variant="outline" size="sm" asChild className="rounded-lg">
-                                                        <Link href={route('admin.folders.edit', folder.id)}>
-                                                            <Pencil className="size-4" /> Edit
-                                                        </Link>
-                                                    </Button>
+                                                    <AdminIconLink icon={Pencil} label="Edit" href={route('admin.folders.edit', folder.id)} />
                                                 ) : null}
                                                 {canDelete ? (
                                                     <ConfirmDelete
                                                         title={`Delete ${folder.name}?`}
                                                         description="The original archive and every extracted file will be permanently deleted."
+                                                        iconOnly
                                                         onConfirm={() => router.delete(route('admin.folders.destroy', folder.id))}
                                                     />
                                                 ) : null}

@@ -1,5 +1,6 @@
 import { AdminEmptyState } from '@/components/admin/admin-empty-state';
 import { AdminFilterBar } from '@/components/admin/admin-filter-bar';
+import { AdminIconLink } from '@/components/admin/admin-icon-action';
 import { AdminSearchInput } from '@/components/admin/admin-search-input';
 import { AdminStatusBadge } from '@/components/admin/admin-status-badge';
 import { AdminTablePanel } from '@/components/admin/admin-table-panel';
@@ -11,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useReorderableRows } from '@/hooks/use-reorderable-rows';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { Cpu, GripVertical, Pencil, RotateCcw, Search } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
@@ -169,16 +170,13 @@ export default function AdminMachinesIndex({ machines, filters }: Props) {
                                         <td className="px-5 py-4">
                                             <div className="flex items-center gap-2">
                                                 {canUpdate ? (
-                                                    <Button asChild variant="outline" size="sm" className="rounded-lg">
-                                                        <Link href={route('admin.machines.edit', machine.id)}>
-                                                            <Pencil className="size-3.5" /> Edit
-                                                        </Link>
-                                                    </Button>
+                                                    <AdminIconLink icon={Pencil} label="Edit" href={route('admin.machines.edit', machine.id)} />
                                                 ) : null}
                                                 {canDelete ? (
                                                     <ConfirmDelete
                                                         title={`Delete ${machine.name}?`}
                                                         description={`This will keep all records but disconnect ${machine.machineTypesCount} machine type(s), ${machine.designsCount} design(s), and ${machine.usersCount} user assignment(s). The machine image will be deleted.`}
+                                                        iconOnly
                                                         onConfirm={() =>
                                                             router.delete(route('admin.machines.destroy', machine.id), { preserveScroll: true })
                                                         }

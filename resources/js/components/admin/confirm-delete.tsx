@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Trash2, TriangleAlert } from 'lucide-react';
 import { type ComponentType, useState } from 'react';
 
@@ -10,17 +11,43 @@ type Props = {
     triggerLabel?: string;
     confirmLabel?: string;
     triggerIcon?: ComponentType<{ className?: string }>;
+    iconOnly?: boolean;
 };
 
-export function ConfirmDelete({ title, description, onConfirm, triggerLabel = 'Delete', confirmLabel = 'Delete', triggerIcon: TriggerIcon = Trash2 }: Props) {
+export function ConfirmDelete({
+    title,
+    description,
+    onConfirm,
+    triggerLabel = 'Delete',
+    confirmLabel = 'Delete',
+    triggerIcon: TriggerIcon = Trash2,
+    iconOnly = false,
+}: Props) {
     const [open, setOpen] = useState(false);
+    const trigger = (
+        <Button
+            type="button"
+            variant="destructive"
+            size={iconOnly ? 'icon' : 'sm'}
+            className={iconOnly ? 'size-9 rounded-lg' : 'rounded-lg'}
+            aria-label={iconOnly ? triggerLabel : undefined}
+            onClick={() => setOpen(true)}
+        >
+            <TriggerIcon className="size-4" />
+            {iconOnly ? null : triggerLabel}
+        </Button>
+    );
 
     return (
         <>
-            <Button type="button" variant="destructive" size="sm" className="rounded-lg" onClick={() => setOpen(true)}>
-                <TriggerIcon className="size-4" />
-                {triggerLabel}
-            </Button>
+            {iconOnly ? (
+                <TooltipProvider delayDuration={150}>
+                    <Tooltip>
+                        <TooltipTrigger asChild>{trigger}</TooltipTrigger>
+                        <TooltipContent>{triggerLabel}</TooltipContent>
+                    </Tooltip>
+                </TooltipProvider>
+            ) : trigger}
             <Dialog open={open} onOpenChange={setOpen}>
                 <DialogContent className="rounded-2xl sm:max-w-md">
                     <DialogHeader>

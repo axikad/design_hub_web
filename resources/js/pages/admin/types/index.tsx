@@ -1,5 +1,6 @@
 import { AdminEmptyState } from '@/components/admin/admin-empty-state';
 import { AdminFilterBar } from '@/components/admin/admin-filter-bar';
+import { AdminIconLink } from '@/components/admin/admin-icon-action';
 import { AdminSearchInput } from '@/components/admin/admin-search-input';
 import { AdminStatusBadge } from '@/components/admin/admin-status-badge';
 import { AdminTablePanel } from '@/components/admin/admin-table-panel';
@@ -11,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useReorderableRows } from '@/hooks/use-reorderable-rows';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { GripVertical, Pencil, RotateCcw, Search, Shapes } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
@@ -203,11 +204,7 @@ export default function AdminTypesIndex({ types, categories, filters }: Props) {
                                         <td className="px-5 py-4">
                                             <div className="flex gap-2">
                                                 {canUpdate ? (
-                                                    <Button asChild variant="outline" size="sm" className="rounded-lg">
-                                                        <Link href={route('admin.types.edit', designType.id)}>
-                                                            <Pencil className="size-3.5" /> Edit
-                                                        </Link>
-                                                    </Button>
+                                                    <AdminIconLink icon={Pencil} label="Edit" href={route('admin.types.edit', designType.id)} />
                                                 ) : null}
                                                 {canDelete ? (
                                                     <ConfirmDelete
@@ -217,6 +214,7 @@ export default function AdminTypesIndex({ types, categories, filters }: Props) {
                                                                 ? `This type has ${designType.designsCount} direct design connection(s) and ${designType.variantUsageCount} variant connection(s). The designs will be kept, these connections will be removed, and “${designType.name}” will be preserved as their display label.`
                                                                 : 'This type is not connected to any design records and can be safely deleted.'
                                                         }
+                                                        iconOnly
                                                         onConfirm={() =>
                                                             router.delete(route('admin.types.destroy', designType.id), { preserveScroll: true })
                                                         }

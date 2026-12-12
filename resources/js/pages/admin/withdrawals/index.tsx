@@ -1,5 +1,6 @@
 import { AdminEmptyState } from '@/components/admin/admin-empty-state';
 import { AdminFilterBar } from '@/components/admin/admin-filter-bar';
+import { AdminIconLink } from '@/components/admin/admin-icon-action';
 import { AdminSearchInput } from '@/components/admin/admin-search-input';
 import { AdminStatusBadge } from '@/components/admin/admin-status-badge';
 import { AdminTablePanel } from '@/components/admin/admin-table-panel';
@@ -9,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import { Eye, Landmark, RotateCcw, Search } from 'lucide-react';
 import { type FormEventHandler, useState } from 'react';
 
@@ -173,11 +174,7 @@ export default function WithdrawalIndex({ withdrawals, filters, statusOptions }:
                                             {withdrawal.requestedAt ? new Date(withdrawal.requestedAt).toLocaleString() : '—'}
                                         </td>
                                         <td className="px-5 py-4">
-                                            <Button asChild variant="outline" size="sm" className="rounded-lg">
-                                                <Link href={route('admin.withdrawals.show', withdrawal.id)}>
-                                                    <Eye className="size-3.5" /> Review
-                                                </Link>
-                                            </Button>
+                                            <AdminIconLink icon={Eye} label="Review" href={route('admin.withdrawals.show', withdrawal.id)} />
                                         </td>
                                     </tr>
                                 ))}

@@ -1,5 +1,6 @@
 import { AdminEmptyState } from '@/components/admin/admin-empty-state';
 import { AdminFilterBar } from '@/components/admin/admin-filter-bar';
+import { AdminIconButton, AdminIconLink } from '@/components/admin/admin-icon-action';
 import { AdminSearchInput } from '@/components/admin/admin-search-input';
 import { AdminStatusBadge } from '@/components/admin/admin-status-badge';
 import { AdminTablePanel } from '@/components/admin/admin-table-panel';
@@ -10,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { AlertCircle, ImageIcon, LoaderCircle, Pencil, RotateCcw, ScanSearch, Search, Send, X } from 'lucide-react';
 import { type ChangeEvent, type FormEventHandler, useEffect, useRef, useState } from 'react';
 
@@ -369,21 +370,16 @@ export default function AdminDesignsIndex({ designs, owners, machines, fileTypes
                                         <td className="px-5 py-4">
                                             <div className="flex gap-2">
                                                 {canUpdate && design.publicationStatus === 'draft' ? (
-                                                    <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={() => publishDesign(design)}>
-                                                        <Send className="size-3.5" /> Publish
-                                                    </Button>
+                                                    <AdminIconButton icon={Send} label="Publish" onClick={() => publishDesign(design)} />
                                                 ) : null}
                                                 {canUpdate ? (
-                                                    <Button asChild variant="outline" size="sm" className="rounded-lg">
-                                                        <Link href={route('admin.designs.edit', design.id)}>
-                                                            <Pencil className="size-3.5" /> Edit
-                                                        </Link>
-                                                    </Button>
+                                                    <AdminIconLink icon={Pencil} label="Edit" href={route('admin.designs.edit', design.id)} />
                                                 ) : null}
                                                 {canDelete ? (
                                                     <ConfirmDelete
                                                         title="Remove design?"
                                                         description="This hides the design from the marketplace while retaining purchase history."
+                                                        iconOnly
                                                         onConfirm={() => router.delete(route('admin.designs.destroy', design.id))}
                                                     />
                                                 ) : null}
