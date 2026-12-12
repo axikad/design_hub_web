@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\DesignController;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -47,7 +48,13 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $exceptions->render(function (ValidationException $exception, Request $request) {
             if ($request->is('api/*')) {
-                $message = collect($exception->errors())->flatten()->first() ?? 'Validation failed.';
+                $isDesignWrite = in_array($request->route()?->getActionName(), [
+                    DesignController::class.'@store',
+                    DesignController::class.'@update',
+                ], true);
+                $message = $isDesignWrite
+                    ? 'Some details need your attention.'
+                    : (collect($exception->errors())->flatten()->first() ?? 'Validation failed.');
 
                 return ApiResponse::error(
                     $message,

@@ -25,6 +25,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -529,10 +530,10 @@ class DesignController extends Controller
             ->values()
             ->all();
 
-        $validated = $request->validate([
+        $validator = Validator::make($request->all(), [
             'machineId' => ['sometimes', 'nullable', 'string', Rule::exists('machines', 'public_id')->where('is_active', true)],
-            'machineTypeId' => [$config['machineType'] && $required['machineType'] ? 'required' : 'nullable', 'string', 'max:120'],
-            'categoryId' => [$config['category'] && $required['category'] ? 'required' : 'nullable', 'string', 'max:120'],
+            'machineTypeId' => [$config['machineType'] && $required['machineType'] ? 'required' : 'nullable', 'string', 'max:120', Rule::exists('machine_types', 'public_id')->where('is_active', true)],
+            'categoryId' => [$config['category'] && $required['category'] ? 'required' : 'nullable', 'string', 'max:120', Rule::exists('design_categories', 'public_id')->where('is_active', true)],
             'showPrice' => ['sometimes', 'boolean'],
             'publishDate' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'title' => [! $config['title'] ? 'exclude' : ($required['title'] ? 'required' : 'nullable'), 'string', 'min:1', 'max:120'],
@@ -540,12 +541,12 @@ class DesignController extends Controller
             'sequenceType' => [$config['sequenceType'] && $required['sequenceType'] ? 'required' : 'sometimes', 'nullable', 'numeric', 'min:0', 'max:9999999999.99'],
             'size' => ['sometimes', 'nullable', 'string', 'max:120'],
             'color' => ['sometimes', 'nullable', 'string', 'max:120'],
-            'imageUri' => [$config['previewImages'] && $required['previewImages'] ? 'required_without:images' : 'sometimes', 'nullable', 'string'],
-            'fileName' => [$config['stitchFiles'] && $required['stitchFiles'] ? 'required_without:files' : 'sometimes', 'nullable', 'string', 'max:255'],
-            'fileUri' => [$config['stitchFiles'] && $required['stitchFiles'] ? 'required_without:files' : 'sometimes', 'nullable', 'string'],
+            'imageUri' => ['sometimes', 'nullable', 'string'],
+            'fileName' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'fileUri' => ['sometimes', 'nullable', 'string'],
             'typeId' => [$config['designTypes'] && $required['designTypes'] ? 'required_without:designTypes' : 'sometimes', 'nullable', 'string', 'max:120'],
             'designTypes' => [$config['designTypes'] && $required['designTypes'] ? 'required_without:typeId' : 'sometimes', 'nullable', 'array', 'min:1', 'max:20'],
-            'designTypes.*.typeId' => ['nullable', 'string', 'max:120'],
+            'designTypes.*.typeId' => ['nullable', 'string', 'max:120', Rule::exists('design_types', 'public_id')->where('is_active', true)],
             'designTypes.*.customTypeName' => ['nullable', 'string', 'min:1', 'max:120'],
             'designTypes.*.specificationMode' => ['sometimes', Rule::in($allowedSpecificationModes)],
             'designTypes.*.details' => [$config['designSpecifications'] && $required['designSpecifications'] ? 'required' : 'sometimes', 'array'],
@@ -598,13 +599,106 @@ class DesignController extends Controller
             'details.*.area' => ['required_with:details', 'string', 'max:120'],
             'details.*.height' => ['required_with:details', 'string', 'max:30'],
             'details.*.width' => ['required_with:details', 'string', 'max:30'],
-            'images' => ['sometimes', 'array', 'min:1', 'max:20'],
+            'images' => [$config['previewImages'] && $required['previewImages'] ? 'required_without:imageUri' : 'sometimes', 'array', 'min:1', 'max:20'],
             'images.*.name' => ['required_with:images', 'string', 'max:255'],
             'images.*.uri' => ['required_with:images', 'string', 'max:2048'],
-            'files' => ['sometimes', 'array', 'min:1', 'max:20'],
+            'files' => [$config['stitchFiles'] && $required['stitchFiles'] ? 'required_without:fileUri' : 'sometimes', 'array', 'min:1', 'max:20'],
             'files.*.name' => ['required_with:files', 'string', 'max:255'],
             'files.*.uri' => ['required_with:files', 'string', 'max:2048'],
-        ]);
+        ], $this->designValidationMessages());
+
+        $validator->after(function ($validator) use ($request, $machine, $config, $specificationFields, $specificationRequired, $allowedSpecificationModes, $existingDesign): void {
+            $collapsedAttachmentErrors = [];
+            foreach (array_keys($validator->errors()->messages()) as $field) {
+                $target = match (true) {
+                    str_starts_with($field, 'images.') => 'images',
+                    str_starts_with($field, 'files.') => 'files',
+                    preg_match('/^(designTypes\.\d+\.details\.image)\./', $field, $matches) === 1 => $matches[1],
+                    default => null,
+                };
+
+                if ($target !== null) {
+                    $validator->errors()->forget($field);
+                    $collapsedAttachmentErrors[$target] = $target === 'files'
+                        ? 'Choose a valid design file.'
+                        : ($target === 'images' ? 'Choose a valid preview image.' : 'Upload one image for this design type.');
+                }
+            }
+            foreach ($collapsedAttachmentErrors as $field => $message) {
+                $validator->errors()->add($field, $message);
+            }
+
+            if ($machine === null && ! $validator->errors()->has('machineId')) {
+                $validator->errors()->add('machineId', 'Select a machine.');
+            }
+
+            if (! $config['designSpecifications'] || ! is_array($request->input('designTypes'))) {
+                return;
+            }
+
+            $existingVariants = $existingDesign?->loadMissing('variants.type')->variants
+                ->keyBy(fn ($variant) => $this->variantIdentity($variant->type?->public_id, $variant->custom_type_name))
+                ?? collect();
+            $defaultMode = ($specificationRequired['image'] ?? false) || ! in_array('technical', $allowedSpecificationModes, true)
+                ? 'design_property'
+                : 'technical';
+            $technicalLabels = [
+                'stitchCount' => 'Enter the stitch count.',
+                'needle' => 'Enter the needle value.',
+                'area' => 'Enter the area.',
+                'height' => 'Enter the height.',
+                'width' => 'Enter the width.',
+            ];
+
+            foreach ($request->input('designTypes', []) as $index => $designType) {
+                if (! is_array($designType)) {
+                    continue;
+                }
+
+                $details = is_array($designType['details'] ?? null) ? $designType['details'] : [];
+                $existingVariant = $existingVariants->get($this->variantIdentity(
+                    $designType['typeId'] ?? null,
+                    $designType['customTypeName'] ?? null,
+                ));
+                $mode = $designType['specificationMode'] ?? $existingVariant?->specification_mode ?? $defaultMode;
+
+                if (($specificationFields['nameOrNumber'] ?? false)
+                    && ($specificationRequired['nameOrNumber'] ?? false)
+                    && blank($details['nameOrNumber'] ?? null)) {
+                    $validator->errors()->add(
+                        'designTypes.'.$index.'.details.nameOrNumber',
+                        'Enter a name or number for this design type.',
+                    );
+                }
+
+                if ($mode === 'design_property') {
+                    $hasNewImage = is_array($details['image'] ?? null)
+                        && filled($details['image']['name'] ?? null)
+                        && filled($details['image']['uri'] ?? null);
+                    $keepsExistingImage = filled($existingVariant?->image_path)
+                        && ! filter_var($details['removeImage'] ?? false, FILTER_VALIDATE_BOOL);
+
+                    if (($specificationFields['image'] ?? false) && ! $hasNewImage && ! $keepsExistingImage) {
+                        $validator->errors()->add(
+                            'designTypes.'.$index.'.details.image',
+                            'Upload one image for this design type.',
+                        );
+                    }
+
+                    continue;
+                }
+
+                foreach ($technicalLabels as $field => $message) {
+                    if (($specificationFields[$field] ?? false)
+                        && ($specificationRequired[$field] ?? false)
+                        && blank($details[$field] ?? null)) {
+                        $validator->errors()->add('designTypes.'.$index.'.details.'.$field, $message);
+                    }
+                }
+            }
+        });
+
+        $validated = $validator->validate();
 
         if ($machine === null) {
             throw ValidationException::withMessages([
@@ -630,15 +724,18 @@ class DesignController extends Controller
             ->map(fn (string $name) => mb_strtolower(trim($name)))
             ->values();
 
+        $designTypeIdentityErrors = [];
         foreach ($validated['designTypes'] ?? [] as $index => $designType) {
             $hasCatalogType = filled($designType['typeId'] ?? null);
             $hasCustomType = filled($designType['customTypeName'] ?? null);
 
             if ($hasCatalogType === $hasCustomType) {
-                throw ValidationException::withMessages([
-                    'designTypes.'.$index.'.customTypeName' => 'Send either typeId or customTypeName for each design type.',
-                ]);
+                $designTypeIdentityErrors['designTypes.'.$index.'.customTypeName'] = 'Choose a design type or enter one custom type name.';
             }
+        }
+
+        if ($designTypeIdentityErrors !== []) {
+            throw ValidationException::withMessages($designTypeIdentityErrors);
         }
 
         if ($catalogTypeIds->duplicates()->isNotEmpty() || $customTypeNames->duplicates()->isNotEmpty()) {
@@ -665,42 +762,46 @@ class DesignController extends Controller
         $images = [];
         $files = [];
 
-        try {
-            $imageAttachments = $validated['images'] ?? (filled($validated['imageUri'] ?? null) ? [[
-                'name' => basename(parse_url($validated['imageUri'], PHP_URL_PATH) ?: 'preview.jpg'),
-                'uri' => $validated['imageUri'],
-            ]] : []);
-            if ($config['previewImages'] && $imageAttachments !== []) {
+        $imageAttachments = $validated['images'] ?? (filled($validated['imageUri'] ?? null) ? [[
+            'name' => basename(parse_url($validated['imageUri'], PHP_URL_PATH) ?: 'preview.jpg'),
+            'uri' => $validated['imageUri'],
+        ]] : []);
+        if ($config['previewImages'] && $imageAttachments !== []) {
+            try {
                 $images = $this->resolveAttachments(
                     $request,
                     $imageAttachments,
                     'photo',
                     'images',
                 );
+            } catch (\InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['images' => $exception->getMessage()]);
             }
+        }
 
-            $fileAttachments = $validated['files'] ?? (filled($validated['fileUri'] ?? null) ? [[
-                'name' => $validated['fileName'] ?? basename(parse_url($validated['fileUri'], PHP_URL_PATH) ?: 'design.dst'),
-                'uri' => $validated['fileUri'],
-            ]] : []);
-            if ($config['stitchFiles'] && $fileAttachments !== []) {
+        $fileAttachments = $validated['files'] ?? (filled($validated['fileUri'] ?? null) ? [[
+            'name' => $validated['fileName'] ?? basename(parse_url($validated['fileUri'], PHP_URL_PATH) ?: 'design.dst'),
+            'uri' => $validated['fileUri'],
+        ]] : []);
+        if ($config['stitchFiles'] && $fileAttachments !== []) {
+            try {
                 $files = $this->resolveAttachments(
                     $request,
                     $fileAttachments,
                     'stitch',
                     'files',
                 );
+            } catch (\InvalidArgumentException $exception) {
+                throw ValidationException::withMessages(['files' => $exception->getMessage()]);
             }
-        } catch (\InvalidArgumentException $exception) {
-            throw ValidationException::withMessages(['imageUri' => $exception->getMessage()]);
         }
 
         if ($config['previewImages'] && $required['previewImages'] && $images === []) {
-            throw ValidationException::withMessages(['imageUri' => 'At least one preview image is required.']);
+            throw ValidationException::withMessages(['images' => 'Attach at least one preview image.']);
         }
 
         if ($config['stitchFiles'] && $required['stitchFiles'] && $files === []) {
-            throw ValidationException::withMessages(['fileUri' => 'At least one stitch file is required.']);
+            throw ValidationException::withMessages(['files' => 'Attach at least one design file.']);
         }
 
         if ($config['designTypes'] && isset($validated['designTypes'])) {
@@ -777,16 +878,14 @@ class DesignController extends Controller
 
     private function resolvePayloadMachine(Request $request, ?Design $existingDesign): ?Machine
     {
-        $input = $request->validate([
-            'machineId' => ['sometimes', 'nullable', 'string', Rule::exists('machines', 'public_id')->where('is_active', true)],
-            'machineTypeId' => ['sometimes', 'nullable', 'string', Rule::exists('machine_types', 'public_id')->where('is_active', true)],
-        ]);
+        $machineId = is_string($request->input('machineId')) ? $request->input('machineId') : null;
+        $machineTypeId = is_string($request->input('machineTypeId')) ? $request->input('machineTypeId') : null;
 
-        $machineType = isset($input['machineTypeId'])
-            ? MachineType::query()->with('machine')->where('public_id', $input['machineTypeId'])->first()
+        $machineType = filled($machineTypeId)
+            ? MachineType::query()->with('machine')->where('public_id', $machineTypeId)->where('is_active', true)->first()
             : null;
-        $machine = isset($input['machineId'])
-            ? Machine::query()->where('public_id', $input['machineId'])->where('is_active', true)->first()
+        $machine = filled($machineId)
+            ? Machine::query()->where('public_id', $machineId)->where('is_active', true)->first()
             : $machineType?->machine;
 
         if ($machine === null) {
@@ -828,13 +927,68 @@ class DesignController extends Controller
             $machine = null;
         }
 
-        if ($machineType !== null && $machine !== null && $machineType->machine_id !== $machine->id) {
-            throw ValidationException::withMessages([
-                'machineTypeId' => 'The selected machine type does not belong to this machine.',
-            ]);
-        }
-
         return $machine;
+    }
+
+    /** @return array<string, string> */
+    private function designValidationMessages(): array
+    {
+        return [
+            'machineId.exists' => 'Select a valid machine.',
+            'machineId.string' => 'Select a valid machine.',
+            'machineTypeId.required' => 'Select a machine type.',
+            'machineTypeId.exists' => 'Select a valid machine type.',
+            'machineTypeId.string' => 'Select a valid machine type.',
+            'categoryId.required' => 'Choose a category.',
+            'categoryId.exists' => 'Choose a valid category.',
+            'categoryId.string' => 'Choose a valid category.',
+            'title.required' => 'Enter a design title.',
+            'title.min' => 'Enter a design title.',
+            'title.string' => 'Enter a valid design title.',
+            'title.max' => 'Keep the design title under 120 characters.',
+            'designTypes.required_without' => 'Choose at least one design type.',
+            'designTypes.array' => 'Choose at least one design type.',
+            'designTypes.min' => 'Choose at least one design type.',
+            'designTypes.max' => 'Choose no more than 20 design types.',
+            'designTypes.*.typeId.exists' => 'Choose a valid design type.',
+            'designTypes.*.specificationMode.in' => 'Choose an available specification mode.',
+            'designFileTypeId.required' => 'Select a design file type.',
+            'designFileTypeId.exists' => 'Select a valid design file type.',
+            'sequenceType.required' => 'Enter the sequence value.',
+            'sequenceType.numeric' => 'Enter a valid sequence value.',
+            'sequenceType.min' => 'Enter a valid sequence value.',
+            'sequenceType.max' => 'Enter a valid sequence value.',
+            'pricePaise.required' => 'Enter a valid price.',
+            'pricePaise.integer' => 'Enter a valid price.',
+            'pricePaise.min' => 'Enter a valid price.',
+            'pricePaise.max' => 'Enter a valid price.',
+            'images.required_without' => 'Attach at least one preview image.',
+            'images.array' => 'Attach at least one preview image.',
+            'images.min' => 'Attach at least one preview image.',
+            'images.*.name.required_with' => 'Choose a valid preview image.',
+            'images.*.uri.required_with' => 'Choose a valid preview image.',
+            'files.required_without' => 'Attach at least one design file.',
+            'files.array' => 'Attach at least one design file.',
+            'files.min' => 'Attach at least one design file.',
+            'files.*.name.required_with' => 'Choose a valid design file.',
+            'files.*.uri.required_with' => 'Choose a valid design file.',
+            'designTypes.*.details.required' => 'Enter the required details for this design type.',
+            'designTypes.*.details.nameOrNumber.string' => 'Enter a name or number for this design type.',
+            'designTypes.*.details.nameOrNumber.max' => 'Keep the name or number under 120 characters.',
+            'designTypes.*.details.stitchCount.integer' => 'Enter a valid stitch count.',
+            'designTypes.*.details.stitchCount.min' => 'Enter a valid stitch count.',
+            'designTypes.*.details.needle.integer' => 'Enter a valid needle value.',
+            'designTypes.*.details.needle.min' => 'Enter a valid needle value.',
+            'designTypes.*.details.area.numeric' => 'Enter a valid area.',
+            'designTypes.*.details.area.min' => 'Enter a valid area.',
+            'designTypes.*.details.height.numeric' => 'Enter a valid height.',
+            'designTypes.*.details.height.min' => 'Enter a valid height.',
+            'designTypes.*.details.width.numeric' => 'Enter a valid width.',
+            'designTypes.*.details.width.min' => 'Enter a valid width.',
+            'designTypes.*.details.image.array' => 'Upload one image for this design type.',
+            'designTypes.*.details.image.name.required_with' => 'Upload one image for this design type.',
+            'designTypes.*.details.image.uri.required_with' => 'Upload one image for this design type.',
+        ];
     }
 
     /** @return array{design_type_id: int|null, category_id: string|null, machine_type_id: string|null} */
@@ -1006,7 +1160,7 @@ class DesignController extends Controller
                     $imageName = trim($details['image']['name']);
                 } catch (\InvalidArgumentException $exception) {
                     throw ValidationException::withMessages([
-                        'designTypes.'.$index.'.details.image.uri' => $exception->getMessage(),
+                        'designTypes.'.$index.'.details.image' => $exception->getMessage(),
                     ]);
                 }
             }

@@ -227,7 +227,8 @@ class MachineDesignFormConfigApiTest extends TestCase
 
         $this->postJson('/api/v1/designs', ['machineId' => $machine->public_id])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors('title');
+            ->assertJsonPath('message', 'Some details need your attention.')
+            ->assertJsonPath('errors.title.0', 'Enter a design title.');
 
         $this->postJson('/api/v1/designs', [
             'machineId' => $machine->public_id,
@@ -240,6 +241,132 @@ class MachineDesignFormConfigApiTest extends TestCase
             'machine_id' => $machine->id,
             'title' => 'Floral Sketch 101',
         ]);
+    }
+
+    public function test_design_validation_returns_all_actionable_top_level_errors(): void
+    {
+        Sanctum::actingAs(User::factory()->create());
+
+        $this->postJson('/api/v1/designs', [])
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Some details need your attention.')
+            ->assertJsonPath('errors.machineId.0', 'Select a machine.')
+            ->assertJsonPath('errors.machineTypeId.0', 'Select a machine type.')
+            ->assertJsonPath('errors.categoryId.0', 'Choose a category.')
+            ->assertJsonPath('errors.designTypes.0', 'Choose at least one design type.')
+            ->assertJsonPath('errors.designFileTypeId.0', 'Select a design file type.')
+            ->assertJsonPath('errors.pricePaise.0', 'Enter a valid price.')
+            ->assertJsonPath('errors.images.0', 'Attach at least one preview image.')
+            ->assertJsonPath('errors.files.0', 'Attach at least one design file.');
+    }
+
+    public function test_technical_specification_errors_are_indexed_for_create_and_update(): void
+    {
+        $machine = Machine::query()->create([
+            'public_id' => 'validation-machine',
+            'name' => 'Validation Machine',
+            'is_active' => true,
+            'sort_order' => 1,
+            'design_form_config' => [
+                'machineType' => false,
+                'category' => true,
+                'designTypes' => true,
+                'designSpecifications' => true,
+                'sequenceType' => false,
+                'designFileType' => false,
+                'previewImages' => false,
+                'stitchFiles' => false,
+                'pricing' => false,
+                'specificationModes' => [
+                    'designProperty' => true,
+                    'technicalSpecifications' => true,
+                ],
+                'specificationFields' => [
+                    'image' => true,
+                    'nameOrNumber' => true,
+                    'stitchCount' => true,
+                    'needle' => true,
+                    'area' => true,
+                    'height' => true,
+                    'width' => true,
+                    'required' => [
+                        'image' => false,
+                        'nameOrNumber' => true,
+                        'stitchCount' => true,
+                        'needle' => true,
+                        'area' => true,
+                        'height' => true,
+                        'width' => true,
+                    ],
+                ],
+            ],
+        ]);
+        $machineType = MachineType::query()->create([
+            'machine_id' => $machine->id,
+            'name' => 'Validation Type',
+            'is_active' => true,
+        ]);
+        $category = DesignCategory::query()->create(['name' => 'Validation Category']);
+        $category->machineTypes()->attach($machineType);
+        $type = DesignType::query()->create([
+            'design_category_id' => $category->id,
+            'name' => 'Validation Design Type',
+        ]);
+        $seller = User::factory()->create();
+        Sanctum::actingAs($seller);
+
+        $payload = [
+            'machineId' => $machine->public_id,
+            'categoryId' => $category->public_id,
+            'designTypes' => [[
+                'typeId' => $type->public_id,
+                'specificationMode' => 'technical',
+                'details' => [],
+            ]],
+        ];
+        $expectedErrors = [
+            'designTypes.0.details.nameOrNumber',
+            'designTypes.0.details.stitchCount',
+            'designTypes.0.details.needle',
+            'designTypes.0.details.area',
+            'designTypes.0.details.height',
+            'designTypes.0.details.width',
+        ];
+
+        $this->postJson('/api/v1/designs', $payload)
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Some details need your attention.')
+            ->assertJsonValidationErrors($expectedErrors)
+            ->assertJsonMissingValidationErrors('designTypes.0.details.image');
+
+        $design = Design::query()->create([
+            'user_id' => $seller->id,
+            'machine_id' => $machine->id,
+            'category_id' => $category->public_id,
+            'title' => 'Existing design',
+            'price_paise' => 0,
+            'size' => '',
+            'color' => '',
+        ]);
+
+        $this->patchJson('/api/v1/designs/'.$design->public_id, $payload)
+            ->assertUnprocessable()
+            ->assertJsonPath('message', 'Some details need your attention.')
+            ->assertJsonValidationErrors($expectedErrors);
+
+        $payload['designTypes'][0]['specificationMode'] = 'design_property';
+        $payload['designTypes'][0]['details'] = ['nameOrNumber' => 'Property 1'];
+
+        $this->postJson('/api/v1/designs', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('designTypes.0.details.image')
+            ->assertJsonMissingValidationErrors([
+                'designTypes.0.details.stitchCount',
+                'designTypes.0.details.needle',
+                'designTypes.0.details.area',
+                'designTypes.0.details.height',
+                'designTypes.0.details.width',
+            ]);
     }
 
     public function test_category_types_and_file_type_work_without_machine_type_or_stitch_file(): void
