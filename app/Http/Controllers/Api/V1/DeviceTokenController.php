@@ -25,8 +25,13 @@ class DeviceTokenController extends Controller
         $tokenHash = hash('sha256', $validated['fcmToken']);
 
         $device = DB::transaction(function () use ($user, $accessTokenId, $validated, $tokenHash) {
-            if ($accessTokenId !== null) {
-                $user->tokens()->where('id', '!=', $accessTokenId)->delete();
+            $isMobileDevice = in_array($validated['platform'], ['android', 'ios'], true);
+
+            if ($accessTokenId !== null && $isMobileDevice) {
+                $user->tokens()
+                    ->where('name', 'mobile')
+                    ->where('id', '!=', $accessTokenId)
+                    ->delete();
             }
 
             UserDeviceToken::query()
@@ -34,7 +39,12 @@ class DeviceTokenController extends Controller
                 ->where('user_id', '!=', $user->id)
                 ->delete();
 
-            $user->deviceTokens()->where('device_id', '!=', $validated['deviceId'])->delete();
+            if ($isMobileDevice) {
+                $user->deviceTokens()
+                    ->whereIn('platform', ['android', 'ios'])
+                    ->where('device_id', '!=', $validated['deviceId'])
+                    ->delete();
+            }
 
             return $user->deviceTokens()->updateOrCreate(
                 ['device_id' => $validated['deviceId']],

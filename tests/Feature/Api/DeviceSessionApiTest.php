@@ -15,7 +15,7 @@ class DeviceSessionApiTest extends TestCase
     public function test_user_can_register_only_their_current_notification_device(): void
     {
         $user = User::factory()->create();
-        $staleToken = $user->createToken('old-mobile')->plainTextToken;
+        $staleToken = $user->createToken('mobile')->plainTextToken;
         $plainTextToken = $user->createToken('mobile')->plainTextToken;
 
         $this->withToken($plainTextToken)->putJson('/api/v1/users/me/device-token', [
@@ -63,7 +63,17 @@ class DeviceSessionApiTest extends TestCase
             'allow_otp_login' => true,
         ]);
         $user->machines()->attach($machine);
-        $oldToken = $user->createToken('old-phone')->plainTextToken;
+        $browserToken = $user->createToken('browser')->plainTextToken;
+        $oldToken = $user->createToken('mobile')->plainTextToken;
+        $browserAccessToken = $user->tokens()->where('name', 'browser')->firstOrFail();
+        $user->deviceTokens()->create([
+            'personal_access_token_id' => $browserAccessToken->id,
+            'device_id' => 'web-browser',
+            'platform' => 'web',
+            'fcm_token' => 'web-fcm-token',
+            'fcm_token_hash' => hash('sha256', 'web-fcm-token'),
+            'last_seen_at' => now(),
+        ]);
 
         $this->withToken($oldToken)->putJson('/api/v1/users/me/device-token', [
             'deviceId' => 'old-install',
@@ -87,11 +97,17 @@ class DeviceSessionApiTest extends TestCase
             ->assertOk()
             ->assertJsonStructure(['data' => ['accessToken']]);
 
-        $this->assertDatabaseCount('personal_access_tokens', 1);
-        $this->assertDatabaseCount('user_device_tokens', 0);
+        $this->assertDatabaseCount('personal_access_tokens', 2);
+        $this->assertDatabaseCount('user_device_tokens', 1);
+        $this->assertDatabaseHas('user_device_tokens', [
+            'user_id' => $user->id,
+            'device_id' => 'web-browser',
+            'platform' => 'web',
+        ]);
 
         $this->app['auth']->forgetGuards();
         $this->withToken($oldToken)->getJson('/api/v1/users/me')->assertUnauthorized();
+        $this->withToken($browserToken)->getJson('/api/v1/users/me')->assertOk();
         $this->withToken($response->json('data.accessToken'))->getJson('/api/v1/users/me')->assertOk();
     }
 

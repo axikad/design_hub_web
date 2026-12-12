@@ -97,8 +97,8 @@ class AuthController extends Controller
         }
 
         $token = DB::transaction(function () use ($user): string {
-            $user->deviceTokens()->delete();
-            $user->tokens()->delete();
+            $user->deviceTokens()->whereIn('platform', ['android', 'ios'])->delete();
+            $user->tokens()->where('name', 'mobile')->delete();
 
             return $user->createToken('mobile')->plainTextToken;
         });

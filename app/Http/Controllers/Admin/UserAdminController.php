@@ -40,7 +40,7 @@ class UserAdminController extends Controller
                 'catalogPurchases',
                 'saleEarnings',
                 'withdrawals',
-                'tokens as active_sessions_count',
+                'tokens as active_sessions_count' => fn ($query) => $query->where('name', 'mobile'),
             ])
             ->when($filters['search'] ?? null, function ($query, string $search) {
                 $query->where(function ($query) use ($search) {
@@ -183,11 +183,11 @@ class UserAdminController extends Controller
     public function forceLogout(Request $request, string $user): RedirectResponse
     {
         $model = User::query()->where('public_id', $user)->firstOrFail();
-        $sessionCount = $model->tokens()->count();
+        $sessionCount = $model->tokens()->where('name', 'mobile')->count();
 
         DB::transaction(function () use ($model) {
-            $model->deviceTokens()->delete();
-            $model->tokens()->delete();
+            $model->deviceTokens()->whereIn('platform', ['android', 'ios'])->delete();
+            $model->tokens()->where('name', 'mobile')->delete();
         });
 
         Log::notice('Admin forced marketplace user logout.', [
