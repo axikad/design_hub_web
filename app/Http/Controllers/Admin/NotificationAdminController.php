@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\NotificationTemplate;
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Models\UserDeviceToken;
+use App\Models\UserNotification;
 use App\Services\FirebaseNotificationService;
+use App\Services\NotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -44,7 +47,63 @@ class NotificationAdminController extends Controller
                         'lastSeenAt' => $token->last_seen_at?->toIso8601String(),
                     ])->values(),
                 ])->values(),
+            'templates' => NotificationTemplate::query()
+                ->orderBy('name')
+                ->get()
+                ->map(fn (NotificationTemplate $template) => [
+                    'id' => $template->id,
+                    'eventKey' => $template->event_key,
+                    'name' => $template->name,
+                    'titleTemplate' => $template->title_template,
+                    'bodyTemplate' => $template->body_template,
+                    'routeTemplate' => $template->route_template ?? '',
+                    'allowedVariables' => $template->allowed_variables ?? [],
+                    'pushEnabled' => (bool) $template->push_enabled,
+                    'inAppEnabled' => (bool) $template->in_app_enabled,
+                    'isEnabled' => (bool) $template->is_enabled,
+                ])->values(),
         ]);
+    }
+
+    public function updateTemplate(Request $request, NotificationTemplate $notificationTemplate): RedirectResponse
+    {
+        $validated = $request->validate([
+            'titleTemplate' => ['required', 'string', 'max:120'],
+            'bodyTemplate' => ['required', 'string', 'max:500'],
+            'routeTemplate' => ['nullable', 'string', 'max:255'],
+            'pushEnabled' => ['required', 'boolean'],
+            'inAppEnabled' => ['required', 'boolean'],
+            'isEnabled' => ['required', 'boolean'],
+        ]);
+
+        $used = NotificationService::variablesUsed(
+            $validated['titleTemplate'],
+            $validated['bodyTemplate'],
+            $validated['routeTemplate'] ?? '',
+        );
+        $unsupported = array_values(array_diff($used, $notificationTemplate->allowed_variables ?? []));
+        if ($unsupported !== []) {
+            throw ValidationException::withMessages([
+                'bodyTemplate' => 'Unsupported variables: '.collect($unsupported)->map(fn ($variable) => '{{'.$variable.'}}')->join(', '),
+            ]);
+        }
+
+        if (! $validated['pushEnabled'] && ! $validated['inAppEnabled'] && $validated['isEnabled']) {
+            throw ValidationException::withMessages([
+                'inAppEnabled' => 'Enable push or in-app delivery, or disable this event.',
+            ]);
+        }
+
+        $notificationTemplate->update([
+            'title_template' => trim($validated['titleTemplate']),
+            'body_template' => trim($validated['bodyTemplate']),
+            'route_template' => trim((string) ($validated['routeTemplate'] ?? '')) ?: null,
+            'push_enabled' => $validated['pushEnabled'],
+            'in_app_enabled' => $validated['inAppEnabled'],
+            'is_enabled' => $validated['isEnabled'],
+        ]);
+
+        return back()->with('success', $notificationTemplate->name.' template saved.');
     }
 
     public function updateSettings(Request $request): RedirectResponse
@@ -143,6 +202,16 @@ class NotificationAdminController extends Controller
                     : ($errors[0] ?? 'The test notification could not be sent.'),
             ]);
         }
+
+        UserNotification::query()->create([
+            'user_id' => $user->id,
+            'event_key' => 'admin_test',
+            'title' => $validated['title'],
+            'body' => $validated['body'],
+            'route' => trim((string) ($validated['route'] ?? '')) ?: null,
+            'data' => ['type' => 'admin_test'],
+            'pushed_at' => now(),
+        ]);
 
         $message = "Test notification sent to {$sent} device".($sent === 1 ? '' : 's').'.';
         if ($removed > 0) {

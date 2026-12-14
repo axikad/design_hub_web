@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
-import { BellRing, CheckCircle2, KeyRound, LoaderCircle, Send, Smartphone } from 'lucide-react';
+import { BellRing, Braces, CheckCircle2, KeyRound, LoaderCircle, Save, Send, Smartphone } from 'lucide-react';
 import { type FormEventHandler, useMemo } from 'react';
 
 type Device = {
@@ -25,6 +25,19 @@ type User = {
     devices: Device[];
 };
 
+type NotificationTemplate = {
+    id: number;
+    eventKey: string;
+    name: string;
+    titleTemplate: string;
+    bodyTemplate: string;
+    routeTemplate: string;
+    allowedVariables: string[];
+    pushEnabled: boolean;
+    inAppEnabled: boolean;
+    isEnabled: boolean;
+};
+
 type Props = {
     configuration: {
         enabled: boolean;
@@ -32,6 +45,7 @@ type Props = {
         projectId: string | null;
     };
     users: User[];
+    templates: NotificationTemplate[];
 };
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -41,7 +55,107 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 const inputClass = 'h-11 rounded-xl border-slate-200 focus-visible:border-indigo-500 dark:border-slate-700';
 
-export default function NotificationsPage({ configuration, users }: Props) {
+function TemplateCard({ template }: { template: NotificationTemplate }) {
+    const form = useForm({
+        titleTemplate: template.titleTemplate,
+        bodyTemplate: template.bodyTemplate,
+        routeTemplate: template.routeTemplate,
+        pushEnabled: template.pushEnabled,
+        inAppEnabled: template.inAppEnabled,
+        isEnabled: template.isEnabled,
+    });
+
+    const submit: FormEventHandler = (event) => {
+        event.preventDefault();
+        form.put(route('admin.notifications.templates.update', template.id), { preserveScroll: true });
+    };
+
+    return (
+        <form onSubmit={submit} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-950/30">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                    <h3 className="font-semibold text-slate-900 dark:text-white">{template.name}</h3>
+                    <p className="mt-1 font-mono text-xs text-slate-500">{template.eventKey}</p>
+                </div>
+                <button
+                    type="button"
+                    role="switch"
+                    aria-label={`Enable ${template.name}`}
+                    aria-checked={form.data.isEnabled}
+                    onClick={() => form.setData('isEnabled', !form.data.isEnabled)}
+                    className={`relative h-7 w-12 shrink-0 rounded-full transition ${form.data.isEnabled ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'}`}
+                >
+                    <span className={`absolute top-1 size-5 rounded-full bg-white shadow-sm transition ${form.data.isEnabled ? 'left-6' : 'left-1'}`} />
+                </button>
+            </div>
+
+            <div className="grid gap-4">
+                <div className="grid gap-2">
+                    <Label>Allowed variables</Label>
+                    <div className="flex flex-wrap gap-2">
+                        {template.allowedVariables.map((variable) => (
+                            <button
+                                key={variable}
+                                type="button"
+                                title="Add to message"
+                                onClick={() => form.setData('bodyTemplate', `${form.data.bodyTemplate}${form.data.bodyTemplate.endsWith(' ') ? '' : ' '}{{${variable}}}`)}
+                                className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-mono text-xs text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300"
+                            >
+                                {`{{${variable}}}`}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2">
+                    <div className="grid gap-2">
+                        <Label htmlFor={`title-${template.id}`}>Title</Label>
+                        <Input id={`title-${template.id}`} value={form.data.titleTemplate} onChange={(event) => form.setData('titleTemplate', event.target.value)} maxLength={120} className={inputClass} />
+                        <InputError message={form.errors.titleTemplate} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label htmlFor={`route-${template.id}`}>App route</Label>
+                        <Input id={`route-${template.id}`} value={form.data.routeTemplate} onChange={(event) => form.setData('routeTemplate', event.target.value)} maxLength={255} className={inputClass} />
+                        <InputError message={form.errors.routeTemplate} />
+                    </div>
+                </div>
+
+                <div className="grid gap-2">
+                    <Label htmlFor={`body-${template.id}`}>Message</Label>
+                    <textarea
+                        id={`body-${template.id}`}
+                        value={form.data.bodyTemplate}
+                        onChange={(event) => form.setData('bodyTemplate', event.target.value)}
+                        maxLength={500}
+                        rows={3}
+                        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950"
+                    />
+                    <InputError message={form.errors.bodyTemplate} />
+                </div>
+
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-wrap gap-4 text-sm">
+                        <label className="flex items-center gap-2">
+                            <input type="checkbox" checked={form.data.pushEnabled} onChange={(event) => form.setData('pushEnabled', event.target.checked)} className="size-4 rounded border-slate-300" />
+                            Push notification
+                        </label>
+                        <label className="flex items-center gap-2">
+                            <input type="checkbox" checked={form.data.inAppEnabled} onChange={(event) => form.setData('inAppEnabled', event.target.checked)} className="size-4 rounded border-slate-300" />
+                            In-app notification
+                        </label>
+                    </div>
+                    <Button type="submit" size="sm" disabled={form.processing} className="rounded-lg bg-indigo-600 hover:bg-indigo-700">
+                        {form.processing ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}
+                        Save template
+                    </Button>
+                </div>
+                <InputError message={form.errors.inAppEnabled} />
+            </div>
+        </form>
+    );
+}
+
+export default function NotificationsPage({ configuration, users, templates }: Props) {
     const settings = useForm({
         enabled: configuration.enabled,
         serviceAccount: null as File | null,
@@ -137,6 +251,16 @@ export default function NotificationsPage({ configuration, users }: Props) {
                         </div>
                     </AdminFormPanel>
                 </form>
+
+                <AdminFormPanel
+                    title="Event templates"
+                    description="Change notification wording without changing code. Event keys and available variables stay protected."
+                    icon={Braces}
+                >
+                    <div className="space-y-4">
+                        {templates.map((template) => <TemplateCard key={template.id} template={template} />)}
+                    </div>
+                </AdminFormPanel>
 
                 <form onSubmit={sendTest}>
                     <AdminFormPanel

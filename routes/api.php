@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\FolderController;
 use App\Http\Controllers\Api\V1\HomeController;
 use App\Http\Controllers\Api\V1\MachineScreenExtractionController;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\PaymentController;
 use App\Http\Controllers\Api\V1\ProfileContactController;
 use App\Http\Controllers\Api\V1\SellerKycController;
@@ -74,6 +75,10 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('auth/logout', [AuthController::class, 'logout']);
         Route::put('users/me/device-token', [DeviceTokenController::class, 'store']);
+        Route::get('notifications', [NotificationController::class, 'index']);
+        Route::patch('notifications/read-all', [NotificationController::class, 'markAllRead']);
+        Route::patch('notifications/{notificationId}/read', [NotificationController::class, 'markRead']);
+        Route::delete('notifications/{notificationId}', [NotificationController::class, 'destroy']);
 
         Route::get('users/me', [UserController::class, 'me']);
         Route::get('users/me/machines', [UserController::class, 'machinePreferences']);

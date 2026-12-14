@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
     {
         $this->call(RoleAndPermissionSeeder::class);
         $this->call(SiteSettingSeeder::class);
+        $this->call(NotificationTemplateSeeder::class);
         $this->call(DesignCatalogSeeder::class);
         $this->call(DesignFormOptionSeeder::class);
         $this->call(DesignFileTypeSeeder::class);

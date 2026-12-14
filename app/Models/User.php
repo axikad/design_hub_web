@@ -91,6 +91,11 @@ class User extends Authenticatable
         return $this->hasMany(UserDeviceToken::class);
     }
 
+    public function appNotifications(): HasMany
+    {
+        return $this->hasMany(UserNotification::class);
+    }
+
     public function referralRewards(): HasMany
     {
         return $this->hasMany(ReferralReward::class, 'referrer_id');

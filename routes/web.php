@@ -73,6 +73,9 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('admin/notifications/test', [NotificationAdminController::class, 'sendTest'])
         ->middleware('permission:branding.update')
         ->name('admin.notifications.test');
+    Route::put('admin/notifications/templates/{notificationTemplate}', [NotificationAdminController::class, 'updateTemplate'])
+        ->middleware('permission:branding.update')
+        ->name('admin.notifications.templates.update');
 
     Route::get('admin/settings/seller-payments', [SellerPaymentSettingController::class, 'edit'])
         ->middleware('permission:seller_payments.read')
