@@ -25,7 +25,7 @@ class NotificationAdminController extends Controller
     {
         $settings = SiteSetting::current();
 
-        return Inertia::render('admin/notifications/index', [
+        return Inertia::render('admin/notifications/table', [
             'configuration' => [
                 'enabled' => (bool) $settings->firebase_notifications_enabled,
                 'configured' => is_array($settings->firebase_service_account),
