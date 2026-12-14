@@ -41,6 +41,8 @@ type MachineScreenValues = {
     fileExtension: string | null;
     currentStitchCount: number | null;
     totalStitchCount: number | null;
+    needle: number | null;
+    areaMm: number | null;
     colorCount: number | null;
     currentColorNumber: number | null;
     currentColorName: string | null;
@@ -109,19 +111,12 @@ const uniqueCategories = (categories: CategoryOption[]) => Array.from(new Map(ca
 const selectClass = 'h-11 rounded-xl border-slate-200 dark:border-slate-700';
 const inputClass = 'h-11 rounded-xl border-slate-200 focus-visible:border-indigo-500 dark:border-slate-700';
 const machineScreenFields: Array<{ key: keyof MachineScreenValues; label: string; type: 'text' | 'number'; step?: string }> = [
-    { key: 'designName', label: 'Design name', type: 'text' },
-    { key: 'fileExtension', label: 'File extension', type: 'text' },
-    { key: 'currentStitchCount', label: 'Current stitch count', type: 'number' },
-    { key: 'totalStitchCount', label: 'Total stitch count', type: 'number' },
-    { key: 'colorCount', label: 'Total colors', type: 'number' },
-    { key: 'currentColorNumber', label: 'Current color number', type: 'number' },
-    { key: 'currentColorName', label: 'Current color name', type: 'text' },
-    { key: 'rpm', label: 'RPM', type: 'number' },
-    { key: 'xPositionMm', label: 'X position (mm)', type: 'number', step: '0.01' },
-    { key: 'yPositionMm', label: 'Y position (mm)', type: 'number', step: '0.01' },
-    { key: 'frameNumber', label: 'Frame number', type: 'number' },
-    { key: 'widthMm', label: 'Width (mm)', type: 'number', step: '0.01' },
+    { key: 'designName', label: 'Name or number', type: 'text' },
+    { key: 'totalStitchCount', label: 'Stitch count', type: 'number' },
+    { key: 'needle', label: 'Needle', type: 'number' },
+    { key: 'areaMm', label: 'Area (mm)', type: 'number', step: '0.01' },
     { key: 'heightMm', label: 'Height (mm)', type: 'number', step: '0.01' },
+    { key: 'widthMm', label: 'Width (mm)', type: 'number', step: '0.01' },
 ];
 
 const defaultSpecificationMode = (config?: DesignFormConfig): VariantInput['specificationMode'] =>
@@ -498,7 +493,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                         </div>
                         <DialogTitle className="text-left">Review machine-screen details</DialogTitle>
                         <DialogDescription className="text-left leading-6">
-                            AI suggestions are not saved automatically. Check every value, edit anything incorrect, then use the reviewed details.
+                            Review only the values used in this design type's specifications. Other extracted machine data stays saved in the background.
                         </DialogDescription>
                     </DialogHeader>
                     {machineScreenReview ? (
@@ -528,16 +523,6 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                         />
                                     </div>
                                 ))}
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="machine-screen-visible-text">All visible text</Label>
-                                <textarea
-                                    id="machine-screen-visible-text"
-                                    value={machineScreenReview.data.values.rawVisibleText ?? ''}
-                                    onChange={(event) => updateMachineScreenReview('rawVisibleText', event.target.value, 'text')}
-                                    rows={4}
-                                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950"
-                                />
                             </div>
                             {machineScreenReview.data.values.warnings?.length ? (
                                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
