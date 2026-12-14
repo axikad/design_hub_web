@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\GstinVerifierController;
 use App\Http\Controllers\Admin\MachineAdminController;
 use App\Http\Controllers\Admin\MachineScreenExtractorController;
 use App\Http\Controllers\Admin\MachineTypeAdminController;
+use App\Http\Controllers\Admin\NotificationAdminController;
 use App\Http\Controllers\Admin\PurchaseAdminController;
 use App\Http\Controllers\Admin\RoleAdminController;
 use App\Http\Controllers\Admin\SellerKycAdminController;
@@ -62,6 +63,16 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('admin/settings/site', [SiteSettingController::class, 'update'])
         ->middleware('permission:branding.update')
         ->name('admin.settings.site.update');
+
+    Route::get('admin/notifications', [NotificationAdminController::class, 'index'])
+        ->middleware('permission:branding.read')
+        ->name('admin.notifications.index');
+    Route::post('admin/notifications/settings', [NotificationAdminController::class, 'updateSettings'])
+        ->middleware('permission:branding.update')
+        ->name('admin.notifications.settings.update');
+    Route::post('admin/notifications/test', [NotificationAdminController::class, 'sendTest'])
+        ->middleware('permission:branding.update')
+        ->name('admin.notifications.test');
 
     Route::get('admin/settings/seller-payments', [SellerPaymentSettingController::class, 'edit'])
         ->middleware('permission:seller_payments.read')

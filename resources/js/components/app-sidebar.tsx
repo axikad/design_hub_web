@@ -5,6 +5,7 @@ import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
 import {
     Archive,
+    BellRing,
     BadgeCheck,
     Cog,
     Cpu,
@@ -112,6 +113,12 @@ const catalogNavItems: NavItem[] = [
 ];
 
 const administrationNavItems: NavItem[] = [
+    {
+        title: 'Notifications',
+        url: '/admin/notifications',
+        icon: BellRing,
+        permission: 'branding.read',
+    },
     {
         title: 'GSTIN Verifier',
         url: '/admin/gstin-verifier',
