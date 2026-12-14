@@ -186,6 +186,51 @@ class MachineManagementTest extends TestCase
             ->assertJsonPath('data.1.id', $saree->public_id);
     }
 
+    public function test_admin_can_upload_remove_and_expose_a_machine_type_image(): void
+    {
+        Storage::fake('public');
+        $admin = User::factory()->superAdmin()->create();
+        $machine = Machine::query()->create(['name' => 'Embroidery']);
+
+        $this->actingAs($admin)->post('/admin/machine-types', [
+            'machineId' => $machine->public_id,
+            'name' => 'Multi-head',
+            'image' => UploadedFile::fake()->image('multi-head.png', 400, 400),
+            'categoryIds' => [],
+            'isActive' => true,
+            'sortOrder' => 1,
+        ])->assertRedirect(route('admin.machine-types.index'));
+
+        $machineType = MachineType::query()->where('name', 'Multi-head')->firstOrFail();
+        $this->assertNotNull($machineType->image_path);
+        Storage::disk('public')->assertExists($machineType->image_path);
+
+        $this->actingAs($admin)
+            ->get('/admin/machine-types/'.$machineType->public_id.'/edit')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('machineType.imageUri', Storage::disk('public')->url($machineType->image_path)));
+
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/v1/catalog/machines/'.$machine->public_id.'/machine-types')
+            ->assertOk()
+            ->assertJsonPath('data.0.imageUri', Storage::disk('public')->url($machineType->image_path));
+
+        $oldPath = $machineType->image_path;
+        $this->actingAs($admin)->post('/admin/machine-types/'.$machineType->public_id, [
+            '_method' => 'put',
+            'machineId' => $machine->public_id,
+            'name' => $machineType->name,
+            'removeImage' => true,
+            'categoryIds' => [],
+            'isActive' => true,
+            'sortOrder' => 1,
+        ])->assertRedirect(route('admin.machine-types.index'));
+
+        $this->assertNull($machineType->fresh()->image_path);
+        Storage::disk('public')->assertMissing($oldPath);
+    }
+
     public function test_deleting_a_machine_preserves_and_disconnects_related_records(): void
     {
         $admin = User::factory()->superAdmin()->create();

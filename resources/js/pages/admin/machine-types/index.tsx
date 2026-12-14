@@ -19,6 +19,7 @@ import { type FormEventHandler, useState } from 'react';
 type Row = {
     id: string;
     name: string;
+    imageUri: string | null;
     machineName: string | null;
     categoryNames: string[];
     designsCount: number;
@@ -170,8 +171,12 @@ export default function AdminMachineTypesIndex({ machineTypes, machines, filters
                                         </td>
                                         <td className="px-5 py-4">
                                             <div className="flex items-center gap-3">
-                                                <span className="flex size-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300">
-                                                    <Cog className="size-4.5" />
+                                                <span className="flex size-10 items-center justify-center overflow-hidden rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/50 dark:text-indigo-300">
+                                                    {machineType.imageUri ? (
+                                                        <img src={machineType.imageUri} alt="" className="size-full object-cover" />
+                                                    ) : (
+                                                        <Cog className="size-4.5" />
+                                                    )}
                                                 </span>
                                                 <div>
                                                     <p className="text-sm font-semibold text-slate-900 dark:text-white">{machineType.name}</p>

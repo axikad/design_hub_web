@@ -11,6 +11,7 @@ use App\Services\SortOrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -45,6 +46,7 @@ class MachineTypeAdminController extends Controller
             ->through(fn (MachineType $machineType) => [
                 'id' => $machineType->public_id,
                 'name' => $machineType->name,
+                'imageUri' => $machineType->imageUrl(),
                 'machineName' => $machineType->machine?->name,
                 'categoryNames' => $machineType->categories->pluck('name')->values(),
                 'isActive' => $machineType->is_active,
@@ -80,6 +82,7 @@ class MachineTypeAdminController extends Controller
         $scope = ['machine_id' => $validated['attributes']['machine_id']];
         $validated['attributes']['sort_order'] = $position ?? $this->sortOrder->nextPosition(MachineType::class, $scope);
         $machineType = MachineType::query()->create($validated['attributes']);
+        $this->syncImage($request, $machineType);
         $this->sortOrder->place($machineType, $position, $scope, $scope);
         $machineType->categories()->sync($this->categorySyncData($validated['categoryIds']));
 
@@ -102,6 +105,7 @@ class MachineTypeAdminController extends Controller
                 'id' => $model->public_id,
                 'machineId' => $model->machine?->public_id,
                 'name' => $model->name,
+                'imageUri' => $model->imageUrl(),
                 'categoryIds' => $model->categories->pluck('public_id')->values(),
                 'isActive' => $model->is_active,
                 'sortOrder' => $model->sort_order,
@@ -120,6 +124,7 @@ class MachineTypeAdminController extends Controller
         $position = $validated['attributes']['sort_order'];
         unset($validated['attributes']['sort_order']);
         $model->update($validated['attributes']);
+        $this->syncImage($request, $model);
         $this->sortOrder->place($model, $position, $oldScope, $newScope);
         $model->categories()->sync($this->categorySyncData($validated['categoryIds']));
 
@@ -133,6 +138,7 @@ class MachineTypeAdminController extends Controller
         $scope = ['machine_id' => $model->machine_id];
         $designsCount = Design::query()->where('machine_type_id', $model->public_id)->count();
         $categoriesCount = $model->categories()->count();
+        $imagePath = $model->image_path;
 
         DB::transaction(function () use ($model, $scope): void {
             Design::query()->where('machine_type_id', $model->public_id)->update(['machine_type_id' => null]);
@@ -140,6 +146,10 @@ class MachineTypeAdminController extends Controller
             $model->delete();
             $this->sortOrder->remove(MachineType::class, $scope);
         });
+
+        if ($imagePath !== null) {
+            Storage::disk('public')->delete($imagePath);
+        }
 
         return redirect()->route('admin.machine-types.index')->with(
             'success',
@@ -192,6 +202,8 @@ class MachineTypeAdminController extends Controller
             ],
             'isActive' => ['boolean'],
             'sortOrder' => ['nullable', 'integer', 'min:1', 'max:9999'],
+            'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'removeImage' => ['nullable', 'boolean'],
         ]);
 
         $machine = Machine::query()->where('public_id', $validated['machineId'])->firstOrFail();
@@ -231,5 +243,27 @@ class MachineTypeAdminController extends Controller
         return Machine::query()->get(['id', 'public_id'])->mapWithKeys(fn (Machine $machine) => [
             $machine->public_id => $this->sortOrder->nextPosition(MachineType::class, ['machine_id' => $machine->id]),
         ])->all();
+    }
+
+    private function syncImage(Request $request, MachineType $machineType): void
+    {
+        if ($request->hasFile('image')) {
+            $oldPath = $machineType->image_path;
+            $path = $request->file('image')->store('machine-types/'.$machineType->public_id, 'public');
+
+            $machineType->update(['image_path' => $path]);
+
+            if ($oldPath !== null && $oldPath !== $path) {
+                Storage::disk('public')->delete($oldPath);
+            }
+
+            return;
+        }
+
+        if ($request->boolean('removeImage') && $machineType->image_path !== null) {
+            $oldPath = $machineType->image_path;
+            $machineType->update(['image_path' => null]);
+            Storage::disk('public')->delete($oldPath);
+        }
     }
 }

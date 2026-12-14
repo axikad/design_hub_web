@@ -5,11 +5,12 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class MachineType extends Model
 {
-    protected $fillable = ['machine_id', 'public_id', 'name', 'is_active', 'sort_order'];
+    protected $fillable = ['machine_id', 'public_id', 'name', 'image_path', 'is_active', 'sort_order'];
 
     protected function casts(): array
     {
@@ -36,5 +37,10 @@ class MachineType extends Model
             ->withPivot('sort_order')
             ->orderByRaw('CASE WHEN category_machine_type.sort_order = 0 THEN design_categories.sort_order ELSE category_machine_type.sort_order END')
             ->orderBy('design_categories.name');
+    }
+
+    public function imageUrl(): ?string
+    {
+        return $this->image_path === null ? null : Storage::disk('public')->url($this->image_path);
     }
 }

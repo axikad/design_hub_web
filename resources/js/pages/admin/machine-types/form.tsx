@@ -9,27 +9,50 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowDown, ArrowLeft, ArrowUp, Cog, GripVertical, Layers3, LoaderCircle, Save } from 'lucide-react';
-import { type FormEventHandler, useState } from 'react';
+import { ArrowDown, ArrowLeft, ArrowUp, Cog, GripVertical, ImageIcon, Layers3, LoaderCircle, Save, Trash2, Upload } from 'lucide-react';
+import { type ChangeEvent, type FormEventHandler, useRef, useState } from 'react';
 
 type Option = { id: string; name: string };
-type MachineTypeForm = { id: string; machineId: string | null; name: string; categoryIds: string[]; isActive: boolean; sortOrder: number };
+type MachineTypeForm = {
+    id: string;
+    machineId: string | null;
+    name: string;
+    imageUri: string | null;
+    categoryIds: string[];
+    isActive: boolean;
+    sortOrder: number;
+};
+type MachineTypeFormData = {
+    machineId: string;
+    name: string;
+    image: File | null;
+    removeImage: boolean;
+    categoryIds: string[];
+    isActive: boolean;
+    sortOrder: number;
+    _method: 'post' | 'put';
+};
 type Props = { machineType: MachineTypeForm | null; machines: Option[]; categories: Option[]; nextSortOrders: Record<string, number> };
 
 export default function AdminMachineTypeForm({ machineType, machines, categories, nextSortOrders }: Props) {
     const editing = Boolean(machineType?.id);
     const [draggedCategoryId, setDraggedCategoryId] = useState<string | null>(null);
+    const [imagePreview, setImagePreview] = useState<string | null>(machineType?.imageUri ?? null);
+    const imageInput = useRef<HTMLInputElement>(null);
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Overview', href: '/dashboard' },
         { title: 'Machine Types', href: '/admin/machine-types' },
         { title: editing ? 'Edit machine type' : 'Add machine type', href: '#' },
     ];
-    const { data, setData, post, put, processing, errors } = useForm({
+    const { data, setData, post, processing, errors } = useForm<MachineTypeFormData>({
         machineId: machineType?.machineId ?? machines[0]?.id ?? '',
         name: machineType?.name ?? '',
+        image: null,
+        removeImage: false,
         categoryIds: machineType?.categoryIds ?? [],
         isActive: machineType?.isActive ?? true,
         sortOrder: machineType?.sortOrder ?? nextSortOrders[machineType?.machineId ?? machines[0]?.id ?? ''] ?? 1,
+        _method: editing ? 'put' : 'post',
     });
     const allCategoryIds = categories.map((category) => category.id);
     const allCategoriesSelected = categories.length > 0 && allCategoryIds.every((id) => data.categoryIds.includes(id));
@@ -59,7 +82,30 @@ export default function AdminMachineTypeForm({ machineType, machines, categories
     };
     const submit: FormEventHandler = (event) => {
         event.preventDefault();
-        editing && machineType?.id ? put(route('admin.machine-types.update', machineType.id)) : post(route('admin.machine-types.store'));
+        post(editing && machineType?.id ? route('admin.machine-types.update', machineType.id) : route('admin.machine-types.store'), {
+            forceFormData: true,
+        });
+    };
+
+    const selectImage = (event: ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0] ?? null;
+
+        if (!file) return;
+
+        setData('image', file);
+        setData('removeImage', false);
+
+        const reader = new FileReader();
+        reader.onload = () => setImagePreview(typeof reader.result === 'string' ? reader.result : null);
+        reader.readAsDataURL(file);
+    };
+
+    const removeImage = () => {
+        setData('image', null);
+        setData('removeImage', true);
+        setImagePreview(null);
+
+        if (imageInput.current) imageInput.current.value = '';
     };
 
     return (
@@ -141,6 +187,43 @@ export default function AdminMachineTypeForm({ machineType, machines, categories
                                     <span className="mt-1 block text-xs text-slate-500">Show this type in admin and mobile selections.</span>
                                 </span>
                             </label>
+                        </div>
+                    </AdminFormPanel>
+
+                    <AdminFormPanel
+                        title="Machine type image"
+                        description="Upload the image shown for this machine type in the admin, website and mobile catalog."
+                        icon={ImageIcon}
+                    >
+                        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                            <div className="flex size-32 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900">
+                                {imagePreview ? (
+                                    <img src={imagePreview} alt="Machine type preview" className="size-full object-cover" />
+                                ) : (
+                                    <ImageIcon className="size-8 text-slate-300" />
+                                )}
+                            </div>
+                            <div className="space-y-3">
+                                <input
+                                    ref={imageInput}
+                                    type="file"
+                                    accept="image/jpeg,image/png,image/webp"
+                                    className="hidden"
+                                    onChange={selectImage}
+                                />
+                                <div className="flex flex-wrap gap-2">
+                                    <Button type="button" variant="outline" className="rounded-xl" onClick={() => imageInput.current?.click()}>
+                                        <Upload className="size-4" /> {imagePreview ? 'Change image' : 'Choose image'}
+                                    </Button>
+                                    {imagePreview ? (
+                                        <Button type="button" variant="outline" className="rounded-xl text-red-600" onClick={removeImage}>
+                                            <Trash2 className="size-4" /> Remove
+                                        </Button>
+                                    ) : null}
+                                </div>
+                                <p className="text-xs text-slate-500">JPG, PNG or WebP. Maximum size 5 MB.</p>
+                                <InputError message={errors.image} />
+                            </div>
                         </div>
                     </AdminFormPanel>
 

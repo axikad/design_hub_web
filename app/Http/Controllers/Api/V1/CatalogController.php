@@ -82,6 +82,7 @@ class CatalogController extends Controller
             'machineTypes' => $machineTypes->map(fn (MachineType $machineType) => [
                 'id' => $machineType->public_id,
                 'name' => $machineType->name,
+                'imageUri' => $machineType->imageUrl(),
                 'machineId' => $machineType->machine?->public_id,
                 'categoryIds' => $machineType->categories->pluck('public_id')->values(),
             ])->values(),
@@ -188,6 +189,7 @@ class CatalogController extends Controller
             ->map(fn (MachineType $machineType) => [
                 'id' => $machineType->public_id,
                 'name' => $machineType->name,
+                'imageUri' => $machineType->imageUrl(),
                 'machineId' => $machine->public_id,
             ]);
 
@@ -325,6 +327,7 @@ class CatalogController extends Controller
             'machineTypes' => $machineTypes->map(fn (MachineType $machine) => [
                 'id' => $machine->public_id,
                 'name' => $machine->name,
+                'imageUri' => $machine->imageUrl(),
                 'machineId' => $machine->machine?->public_id,
             ])->values(),
             'categories' => $categories->map(fn (DesignCategory $category) => [
