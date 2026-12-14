@@ -49,7 +49,7 @@ class MachineScreenExtractionService
                     ]],
                     'generationConfig' => [
                         'temperature' => 0.1,
-                        'maxOutputTokens' => 2048,
+                        'maxOutputTokens' => 4096,
                         'responseMimeType' => 'application/json',
                         'responseSchema' => $this->responseSchema(),
                     ],
@@ -72,15 +72,27 @@ class MachineScreenExtractionService
             throw new RuntimeException('Google could not read this machine screen right now. Please try again.');
         }
 
-        $text = $response->json('candidates.0.content.parts.0.text');
+        $parts = $response->json('candidates.0.content.parts', []);
+        $texts = collect(is_array($parts) ? $parts : [])
+            ->pluck('text')
+            ->filter(fn (mixed $text): bool => is_string($text) && trim($text) !== '')
+            ->values()
+            ->all();
 
-        if (! is_string($text) || trim($text) === '') {
+        if ($texts === []) {
             throw new RuntimeException('Gemini did not return machine-screen details.');
         }
 
-        $extraction = json_decode($text, true);
+        $extraction = $this->decodeExtraction($texts);
 
         if (! is_array($extraction)) {
+            Log::warning('Vertex AI machine-screen response could not be decoded.', [
+                'model' => config('designhub.machine_screen_extraction.model'),
+                'finish_reason' => $response->json('candidates.0.finishReason'),
+                'text_part_count' => count($texts),
+                'text_length' => array_sum(array_map('strlen', $texts)),
+            ]);
+
             throw new RuntimeException('Gemini returned an unreadable machine-screen response.');
         }
 
@@ -111,6 +123,42 @@ class MachineScreenExtractionService
     private function projectId(): string
     {
         return (string) config('designhub.machine_screen_extraction.project_id');
+    }
+
+    /**
+     * Gemini can return structured JSON in a later content part or wrap it in a
+     * Markdown code fence despite the requested response MIME type.
+     *
+     * @param  list<string>  $texts
+     * @return array<string, mixed>|null
+     */
+    private function decodeExtraction(array $texts): ?array
+    {
+        foreach ([...$texts, implode("\n", $texts)] as $text) {
+            $text = trim($text, "\xEF\xBB\xBF \n\r\t\v\0");
+            $candidates = [$text];
+
+            if (preg_match('/^```(?:json)?\s*(.*?)\s*```$/is', $text, $matches) === 1) {
+                $candidates[] = trim($matches[1]);
+            }
+
+            $firstBrace = strpos($text, '{');
+            $lastBrace = strrpos($text, '}');
+
+            if ($firstBrace !== false && $lastBrace !== false && $lastBrace > $firstBrace) {
+                $candidates[] = substr($text, $firstBrace, $lastBrace - $firstBrace + 1);
+            }
+
+            foreach (array_unique($candidates) as $candidate) {
+                $decoded = json_decode($candidate, true);
+
+                if (is_array($decoded)) {
+                    return $decoded;
+                }
+            }
+        }
+
+        return null;
     }
 
     private function prompt(): string
