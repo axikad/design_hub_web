@@ -5,12 +5,13 @@ import { type NavItem, type SharedData } from '@/types';
 import { Link, usePage } from '@inertiajs/react';
 import {
     Archive,
-    BellRing,
     BadgeCheck,
+    BellRing,
     Cog,
+    ContactRound,
     Cpu,
-    FileText,
     FileSearch,
+    FileText,
     FileType2,
     FolderTree,
     Landmark,
@@ -159,6 +160,12 @@ const administrationNavItems: NavItem[] = [
         title: 'Content pages',
         url: '/admin/content-pages',
         icon: FileText,
+        permission: 'branding.read',
+    },
+    {
+        title: 'Contact Us',
+        url: '/admin/settings/contact-us',
+        icon: ContactRound,
         permission: 'branding.read',
     },
     {

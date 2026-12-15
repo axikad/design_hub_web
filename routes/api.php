@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\CatalogPackageController;
+use App\Http\Controllers\Api\V1\ContactUsController;
 use App\Http\Controllers\Api\V1\DesignController;
 use App\Http\Controllers\Api\V1\DesignImageSearchController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
@@ -52,6 +53,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         ->middleware('signed');
 
     Route::middleware('optional.sanctum')->group(function () {
+        Route::get('contact-us', [ContactUsController::class, 'show']);
         Route::get('home', [HomeController::class, 'index'])->name('home');
         Route::get('catalog/categories', [CatalogController::class, 'categories']);
         Route::get('catalog/browse-filters', [CatalogController::class, 'browseFilters']);

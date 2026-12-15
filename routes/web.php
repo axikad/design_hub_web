@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\CatalogAdminController;
 use App\Http\Controllers\Admin\CategoryAdminController;
+use App\Http\Controllers\Admin\ContactUsSettingController;
 use App\Http\Controllers\Admin\ContentPageAdminController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DesignAdminController;
@@ -108,6 +109,13 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::put('admin/content-pages/{contentPage}', [ContentPageAdminController::class, 'update'])
         ->middleware('permission:branding.update')
         ->name('admin.content-pages.update');
+
+    Route::get('admin/settings/contact-us', [ContactUsSettingController::class, 'edit'])
+        ->middleware('permission:branding.read')
+        ->name('admin.settings.contact-us.edit');
+    Route::put('admin/settings/contact-us', [ContactUsSettingController::class, 'update'])
+        ->middleware('permission:branding.update')
+        ->name('admin.settings.contact-us.update');
 
     Route::get('admin/roles', [RoleAdminController::class, 'index'])
         ->middleware('permission:roles.read')

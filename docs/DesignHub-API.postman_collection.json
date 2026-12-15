@@ -206,6 +206,29 @@
             ]
         },
         {
+            "name": "Contact Us",
+            "item": [
+                {
+                    "name": "Get Contact Us Settings",
+                    "request": {
+                        "auth": {
+                            "type": "noauth"
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": "{{base_url}}/contact-us",
+                        "description": "Returns the Admin-managed Contact Us heading, description, business hours, and enabled Email, Phone, WhatsApp, Address, and Map actions. No Bearer token is required."
+                    },
+                    "response": []
+                }
+            ]
+        },
+        {
             "name": "Authentication",
             "item": [
                 {
