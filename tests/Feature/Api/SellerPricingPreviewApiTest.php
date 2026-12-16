@@ -108,9 +108,10 @@ class SellerPricingPreviewApiTest extends TestCase
 
         $this->postJson('/api/v1/seller/pricing-preview', ['pricePaise' => 10000])
             ->assertOk()
-            ->assertJsonPath('data.buyerPayablePaise', 10000)
+            ->assertJsonPath('data.buyerPayablePaise', 11800)
             ->assertJsonPath('data.platformCommission.basisPoints', 2000)
             ->assertJsonPath('data.platformCommission.amountPaise', 2000)
+            ->assertJsonPath('data.taxes.buyerGst.amountPaise', 1800)
             ->assertJsonPath('data.taxes.commissionGst.amountPaise', 0)
             ->assertJsonPath('data.estimatedSellerEarningPaise', 8000);
 

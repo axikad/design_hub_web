@@ -10,7 +10,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, CheckCircle2, FileArchive, ImageIcon, Layers3, LoaderCircle, Plus, Save, Sparkles, Tag, Trash2, TriangleAlert, UserRound, X } from 'lucide-react';
+import {
+    ArrowLeft,
+    CheckCircle2,
+    FileArchive,
+    ImageIcon,
+    Layers3,
+    LoaderCircle,
+    Plus,
+    Save,
+    Sparkles,
+    Tag,
+    Trash2,
+    TriangleAlert,
+    UserRound,
+    X,
+} from 'lucide-react';
 import { type FormEventHandler, useEffect, useRef, useState } from 'react';
 
 type OwnerOption = { id: string; label: string };
@@ -493,14 +508,17 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                         </div>
                         <DialogTitle className="text-left">Review machine-screen details</DialogTitle>
                         <DialogDescription className="text-left leading-6">
-                            Review only the values used in this design type's specifications. Other extracted machine data stays saved in the background.
+                            Review only the values used in this design type's specifications. Other extracted machine data stays saved in the
+                            background.
                         </DialogDescription>
                     </DialogHeader>
                     {machineScreenReview ? (
                         <div className="space-y-5 py-2">
                             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm dark:border-slate-700 dark:bg-slate-900">
                                 <div>
-                                    <p className="font-semibold text-slate-900 dark:text-white">{machineScreenReview.data.sourceFileName ?? 'Machine-screen image'}</p>
+                                    <p className="font-semibold text-slate-900 dark:text-white">
+                                        {machineScreenReview.data.sourceFileName ?? 'Machine-screen image'}
+                                    </p>
                                     <p className="text-xs text-slate-500">Detected with {machineScreenReview.data.model}</p>
                                 </div>
                                 <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
@@ -528,7 +546,9 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
                                     <p className="mb-2 font-semibold">Please verify</p>
                                     <ul className="list-disc space-y-1 pl-5">
-                                        {machineScreenReview.data.values.warnings.map((warning, index) => <li key={`${warning}-${index}`}>{warning}</li>)}
+                                        {machineScreenReview.data.values.warnings.map((warning, index) => (
+                                            <li key={`${warning}-${index}`}>{warning}</li>
+                                        ))}
                                     </ul>
                                 </div>
                             ) : null}
@@ -538,7 +558,11 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                         <Button type="button" variant="outline" className="rounded-xl" onClick={() => setMachineScreenReview(null)}>
                             Cancel
                         </Button>
-                        <Button type="button" className="rounded-xl bg-indigo-600 font-semibold text-white hover:bg-indigo-700" onClick={applyMachineScreenReview}>
+                        <Button
+                            type="button"
+                            className="rounded-xl bg-indigo-600 font-semibold text-white hover:bg-indigo-700"
+                            onClick={applyMachineScreenReview}
+                        >
                             <CheckCircle2 className="size-4" /> Use reviewed details
                         </Button>
                     </DialogFooter>
@@ -896,7 +920,11 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                     ) : null}
 
                     {config?.pricing || config?.designFileType ? (
-                        <AdminFormPanel title="Pricing and format" description="Set the enabled marketplace pricing and format fields." icon={Tag}>
+                        <AdminFormPanel
+                            title="Pricing and format"
+                            description="Set the marketplace price before GST. Creator earning, TDH margin and buyer GST are calculated automatically."
+                            icon={Tag}
+                        >
                             <div className="grid gap-5 sm:grid-cols-2">
                                 {config?.designFileType ? (
                                     <div className="self-start">
@@ -913,7 +941,9 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                 ) : null}
                                 {config?.pricing ? (
                                     <div className="grid gap-2">
-                                        <Label htmlFor="priceRupees">Price (INR) {config.required.pricing ? <RequiredMark /> : null}</Label>
+                                        <Label htmlFor="priceRupees">
+                                            Marketplace price before GST (INR) {config.required.pricing ? <RequiredMark /> : null}
+                                        </Label>
                                         <Input
                                             id="priceRupees"
                                             type="number"
@@ -1141,40 +1171,57 @@ function VariantImageField({
             />
             <p className="text-xs text-slate-500">Select one image file. No file-size limit is applied.</p>
             <InputError message={error} />
-            {extractionEnabled ? <div className="mt-2 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 dark:border-indigo-900 dark:bg-indigo-950/20">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div>
-                        <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white">
-                            {machineScreenData ? <CheckCircle2 className="size-4 text-emerald-600" /> : <Sparkles className="size-4 text-indigo-600" />}
-                            {machineScreenData ? 'Machine details added' : 'Read machine-screen details'}
+            {extractionEnabled ? (
+                <div className="mt-2 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 dark:border-indigo-900 dark:bg-indigo-950/20">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <div className="flex items-center gap-2 font-semibold text-slate-900 dark:text-white">
+                                {machineScreenData ? (
+                                    <CheckCircle2 className="size-4 text-emerald-600" />
+                                ) : (
+                                    <Sparkles className="size-4 text-indigo-600" />
+                                )}
+                                {machineScreenData ? 'Machine details added' : 'Read machine-screen details'}
+                            </div>
+                            <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">
+                                {machineScreenData
+                                    ? 'Reviewed details will be saved with this design type.'
+                                    : 'Optional. Use this only when the selected image shows a machine screen.'}
+                            </p>
                         </div>
-                        <p className="mt-1 text-xs leading-5 text-slate-600 dark:text-slate-300">
-                            {machineScreenData
-                                ? 'Reviewed details will be saved with this design type.'
-                                : 'Optional. Use this only when the selected image shows a machine screen.'}
-                        </p>
+                        {machineScreenData ? (
+                            <div className="flex shrink-0 flex-wrap gap-2">
+                                <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={onReview}>
+                                    Review details
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="rounded-lg text-red-600 hover:text-red-700"
+                                    onClick={onRemoveMachineScreenData}
+                                >
+                                    Remove
+                                </Button>
+                            </div>
+                        ) : (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="shrink-0 rounded-lg"
+                                disabled={!image || extracting}
+                                onClick={onExtract}
+                            >
+                                {extracting ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                                {extracting ? 'Reading...' : 'Read details'}
+                            </Button>
+                        )}
                     </div>
-                    {machineScreenData ? (
-                        <div className="flex shrink-0 flex-wrap gap-2">
-                            <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={onReview}>
-                                Review details
-                            </Button>
-                            <Button type="button" variant="ghost" size="sm" className="rounded-lg text-red-600 hover:text-red-700" onClick={onRemoveMachineScreenData}>
-                                Remove
-                            </Button>
-                        </div>
-                    ) : (
-                        <Button type="button" variant="outline" size="sm" className="shrink-0 rounded-lg" disabled={!image || extracting} onClick={onExtract}>
-                            {extracting ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-                            {extracting ? 'Reading...' : 'Read details'}
-                        </Button>
-                    )}
+                    {!machineScreenData && !image ? <p className="mt-3 text-xs text-slate-500">Select a new image to enable extraction.</p> : null}
+                    {extractionError ? <p className="mt-3 text-xs font-medium text-red-600">{extractionError}</p> : null}
                 </div>
-                {!machineScreenData && !image ? (
-                    <p className="mt-3 text-xs text-slate-500">Select a new image to enable extraction.</p>
-                ) : null}
-                {extractionError ? <p className="mt-3 text-xs font-medium text-red-600">{extractionError}</p> : null}
-            </div> : null}
+            ) : null}
         </div>
     );
 }

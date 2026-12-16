@@ -96,10 +96,10 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 
 ### E. Add Design and listing terms
 
-- [ ] Rename the price field to Marketplace price before GST.
-- [ ] Show creator supply value/estimated earning in the pricing preview.
-- [ ] Show TDH margin in the pricing preview.
-- [ ] Show buyer GST and final buyer payable amount.
+- [x] Rename the price field to Marketplace price before GST.
+- [x] Show creator supply value/estimated earning in the pricing preview.
+- [x] Show TDH margin in the pricing preview.
+- [x] Show buyer GST and final buyer payable amount.
 - [ ] Show creator-to-TDH GST separately for a GST-registered creator.
 - [ ] Add the design ownership and licensing confirmation.
 - [ ] Store the accepted creator-terms version and timestamp.
@@ -108,8 +108,8 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 - [ ] Require verified KYC before publication.
 - [ ] Require active invoice authorization before publishing for a GST creator.
 - [ ] Apply price and terms changes only to future orders.
-- [ ] Update the creator web Add Design UI.
-- [ ] Update the admin Add Design UI.
+- [x] Update the creator web Add Design UI.
+- [x] Update the admin Add Design UI.
 - [ ] Update the mobile Add Design API contract and handoff documentation.
 
 ### F. Buyer checkout and invoices

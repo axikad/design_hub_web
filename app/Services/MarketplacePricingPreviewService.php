@@ -16,7 +16,7 @@ class MarketplacePricingPreviewService
     public function preview(int $pricePaise, User $seller): array
     {
         $split = $this->principalPricing->calculate($pricePaise);
-        $buyerGstPaise = $this->settings->buyerGstEnabled() && $seller->gst_registered
+        $buyerGstPaise = $this->settings->buyerGstEnabled()
             ? $this->gst->percentage($pricePaise, $this->settings->buyerGstBasisPoints())
             : 0;
 
