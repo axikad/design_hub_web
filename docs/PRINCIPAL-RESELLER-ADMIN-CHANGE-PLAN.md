@@ -96,7 +96,7 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 
 ### E. Add Design and listing terms
 
-- [x] Rename the price field to Marketplace price before GST.
+- [x] Keep the concise Selling price (INR) field label and explain the pre-GST amount in the pricing breakdown.
 - [x] Show creator supply value/estimated earning in the pricing preview.
 - [x] Show TDH margin in the pricing preview.
 - [x] Show buyer GST and final buyer payable amount.

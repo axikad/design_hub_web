@@ -942,7 +942,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                 {config?.pricing ? (
                                     <div className="grid gap-2">
                                         <Label htmlFor="priceRupees">
-                                            Marketplace price before GST (INR) {config.required.pricing ? <RequiredMark /> : null}
+                                            Selling price (INR) {config.required.pricing ? <RequiredMark /> : null}
                                         </Label>
                                         <Input
                                             id="priceRupees"
