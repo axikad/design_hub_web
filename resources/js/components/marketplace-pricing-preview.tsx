@@ -111,7 +111,7 @@ export function MarketplacePricingPreview({ priceRupees, sellerId, wide = false 
                 <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-2">
                         <ReceiptIndianRupee className="size-4 text-indigo-600 dark:text-indigo-300" />
-                        <p className="text-sm font-bold text-slate-900 dark:text-white">Marketplace price breakdown</p>
+                        <p className="text-sm font-bold text-slate-900 dark:text-white">Estimated creator earnings</p>
                     </div>
                     {preview?.isTestMode ? (
                         <span className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold tracking-wide text-amber-700 uppercase dark:bg-amber-950/60 dark:text-amber-300">
@@ -130,14 +130,30 @@ export function MarketplacePricingPreview({ priceRupees, sellerId, wide = false 
                     <>
                         <dl className="mt-4 space-y-2 text-sm">
                             <div className="flex items-center justify-between gap-3">
-                                <dt className="text-slate-500">Marketplace price before GST</dt>
+                                <dt className="text-slate-500">Selling price</dt>
                                 <dd className="font-semibold text-slate-900 dark:text-white">
                                     {formatMoney(preview.itemPricePaise, preview.currency)}
                                 </dd>
                             </div>
                             <div className="flex items-center justify-between gap-3">
-                                <dt className="text-slate-500">Creator estimated earning ({preview.creatorShare.percent}%)</dt>
-                                <dd className="font-semibold text-emerald-600">{formatMoney(preview.creatorShare.amountPaise, preview.currency)}</dd>
+                                <dt className="text-slate-500">
+                                    Buyer GST{preview.taxes.buyerGst.enabled ? ` (${preview.taxes.buyerGst.percent}%)` : ''}
+                                </dt>
+                                <dd className="font-semibold text-slate-900 dark:text-white">
+                                    +{formatMoney(preview.taxes.buyerGst.amountPaise, preview.currency)}
+                                </dd>
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                                <dt className="text-slate-500">Buyer will pay</dt>
+                                <dd className="font-semibold text-slate-900 dark:text-white">
+                                    {formatMoney(preview.buyerPayablePaise, preview.currency)}
+                                </dd>
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                                <dt className="text-slate-500">TDH margin ({preview.tdhMargin.percent}%)</dt>
+                                <dd className="font-semibold text-rose-600">
+                                    -{formatMoney(preview.tdhMargin.amountPaise, preview.currency)}
+                                </dd>
                             </div>
                             {preview.taxes.creatorGst.applies ? (
                                 <>
@@ -155,29 +171,15 @@ export function MarketplacePricingPreview({ priceRupees, sellerId, wide = false 
                                     </div>
                                 </>
                             ) : null}
-                            <div className="flex items-center justify-between gap-3">
-                                <dt className="text-slate-500">TDH margin ({preview.tdhMargin.percent}%)</dt>
-                                <dd className="font-semibold text-slate-900 dark:text-white">
-                                    {formatMoney(preview.tdhMargin.amountPaise, preview.currency)}
-                                </dd>
-                            </div>
-                            <div className="flex items-center justify-between gap-3">
-                                <dt className="text-slate-500">
-                                    Estimated buyer GST{preview.taxes.buyerGst.enabled ? ` (${preview.taxes.buyerGst.percent}%)` : ''}
-                                </dt>
-                                <dd className="font-semibold text-slate-900 dark:text-white">
-                                    +{formatMoney(preview.taxes.buyerGst.amountPaise, preview.currency)}
-                                </dd>
-                            </div>
                             <div className="flex items-center justify-between gap-3 border-t border-indigo-100 pt-2 dark:border-indigo-900/60">
-                                <dt className="font-bold text-slate-800 dark:text-slate-100">Estimated buyer payable</dt>
-                                <dd className="text-base font-bold text-slate-900 dark:text-white">
-                                    {formatMoney(preview.buyerPayablePaise, preview.currency)}
+                                <dt className="font-bold text-slate-800 dark:text-slate-100">Estimated net earning</dt>
+                                <dd className="text-base font-bold text-emerald-600">
+                                    {formatMoney(preview.creatorShare.amountPaise, preview.currency)}
                                 </dd>
                             </div>
                         </dl>
                         <p className="mt-2 text-[10px] leading-4 text-slate-500">
-                            Estimate only. The creator share and TDH margin use the current settings. Final values are saved with the payment order.
+                            Estimate only. Creator GST, when applicable, is tax and is not part of your net earning. Final values are saved when the buyer pays.
                         </p>
                     </>
                 ) : null}
