@@ -118,12 +118,15 @@ class SaleEarningService
             $paymentOrder = $purchase->paymentOrder;
             $taxableAmountPaise = (int) ($paymentOrder?->taxable_amount_paise ?: $purchase->amount_paise);
             $buyerGstPaise = (int) ($paymentOrder?->buyer_gst_paise ?? 0);
-            $commissionGstPaise = (int) ($paymentOrder?->commission_gst_paise ?? 0);
+            $usesPrincipalResellerPricing = $paymentOrder?->pricing_model_version === PrincipalResellerPricingService::VERSION;
+            $commissionGstPaise = $usesPrincipalResellerPricing
+                ? 0
+                : (int) ($paymentOrder?->commission_gst_paise ?? 0);
             $breakdown = $this->calculator->calculate(
                 taxableAmountPaise: $taxableAmountPaise,
                 buyerPaidPaise: (int) $purchase->amount_paise,
                 commissionBasisPoints: $commissionBasisPoints,
-                buyerGstPaise: $buyerGstPaise,
+                buyerGstPaise: $usesPrincipalResellerPricing ? 0 : $buyerGstPaise,
                 commissionGstPaise: $commissionGstPaise,
             );
 
@@ -148,6 +151,7 @@ class SaleEarningService
                     'currency' => $purchase->currency,
                     'payment_environment' => $purchase->payment_environment,
                     ...$breakdown,
+                    'buyer_gst_paise' => $buyerGstPaise,
                     'buyer_gst_basis_points' => (int) ($paymentOrder?->buyer_gst_basis_points ?? 0),
                     'cgst_paise' => (int) ($paymentOrder?->cgst_paise ?? 0),
                     'sgst_paise' => (int) ($paymentOrder?->sgst_paise ?? 0),
@@ -161,6 +165,9 @@ class SaleEarningService
                     'available_at' => $settlement['availableAt'],
                     'calculation_snapshot' => [
                         ...$breakdown,
+                        'pricing_model_version' => $paymentOrder?->pricing_model_version ?? 'legacy_v1',
+                        'principal_reseller' => $paymentOrder?->pricing_snapshot,
+                        'buyer_gst_paise' => $buyerGstPaise,
                         'tax' => $paymentOrder?->tax_snapshot,
                         'commission_gst_basis_points' => (int) ($paymentOrder?->commission_gst_basis_points ?? 0),
                         'payment_environment' => $purchase->payment_environment,

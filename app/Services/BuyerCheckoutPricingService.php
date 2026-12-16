@@ -9,6 +9,7 @@ class BuyerCheckoutPricingService
     public function __construct(
         private readonly MarketplacePaymentSettings $settings,
         private readonly IndiaGstCalculator $gst,
+        private readonly PrincipalResellerPricingService $principalPricing,
     ) {}
 
     /** @return array<string, mixed> */
@@ -20,6 +21,7 @@ class BuyerCheckoutPricingService
         ?User $seller,
         ?string $buyerStateCode,
     ): array {
+        $split = $this->principalPricing->calculate($itemPricePaise);
         $tax = $this->gst->buyerTax(
             $itemPricePaise,
             $seller,
@@ -38,6 +40,8 @@ class BuyerCheckoutPricingService
 
         return [
             'currency' => 'INR',
+            'pricingModel' => $split['pricingModel'],
+            'pricingModelVersion' => $split['pricingModelVersion'],
             'paymentEnvironment' => $this->settings->environment(),
             'isTestMode' => ! $this->settings->isRealMoney(),
             'item' => [
@@ -46,6 +50,17 @@ class BuyerCheckoutPricingService
                 'name' => $itemName,
             ],
             'itemPricePaise' => $itemPricePaise,
+            'marketplacePricePaise' => $itemPricePaise,
+            'creatorShare' => [
+                'basisPoints' => $split['creatorShareBasisPoints'],
+                'percent' => $split['creatorShareBasisPoints'] / 100,
+                'amountPaise' => $split['creatorSharePaise'],
+            ],
+            'tdhMargin' => [
+                'basisPoints' => $split['tdhMarginBasisPoints'],
+                'percent' => $split['tdhMarginBasisPoints'] / 100,
+                'amountPaise' => $split['tdhMarginPaise'],
+            ],
             'taxes' => [
                 'enabled' => $tax['enabled'],
                 'supplyType' => $tax['gst_supply_type'],

@@ -53,9 +53,9 @@ Recorded decisions:
 
 - [x] Approve direct replacement of the old commission calculation with the principal-reseller calculation.
 - [x] Confirm that preserving legacy test-order calculations is not required.
-- [ ] Replace the existing shared pricing calculation for designs, folders and catalogs.
-- [ ] Add immutable principal-reseller calculation snapshots to all new orders.
-- [ ] Add tests for the new principal-reseller pricing behaviour.
+- [x] Replace the existing shared pricing calculation for designs, folders and catalogs.
+- [x] Add immutable principal-reseller calculation snapshots to all new orders.
+- [x] Add tests for the new principal-reseller pricing behaviour.
 
 Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. Reuse and simplify the existing services, but keep one shared calculation path so design, folder and catalog results cannot drift apart.
 
@@ -651,8 +651,8 @@ TDH is still in test mode and test transactions have been reset. The old calcula
 Recommended rollout:
 
 - [x] Add KYC invoice authorization.
-- [ ] Add principal-reseller admin settings.
-- [ ] Replace the existing design, folder and catalog calculations with one shared principal-reseller engine.
+- [x] Add principal-reseller admin settings.
+- [x] Replace the existing design, folder and catalog calculations with one shared principal-reseller engine.
 - [ ] Add new Add Design pricing preview and listing terms.
 - [ ] Change buyer invoice issuer to TDH.
 - [ ] Add creator settlement invoice/statement generation.

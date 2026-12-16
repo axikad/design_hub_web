@@ -15,7 +15,7 @@ class RazorpayCatalogPaymentService
         private readonly MarketplacePaymentSettings $settings,
         private readonly SaleEarningService $earnings,
         private readonly BuyerCheckoutPricingService $checkoutPricing,
-        private readonly IndiaGstCalculator $gst,
+        private readonly PrincipalResellerPricingService $principalPricing,
         private readonly TaxDocumentService $taxDocuments,
     ) {}
 
@@ -35,20 +35,22 @@ class RazorpayCatalogPaymentService
             $catalog->owner, $buyerStateCode,
         );
         $amount = (int) $pricing['totalPayablePaise'];
-        $commissionBasisPoints = $this->settings->commissionBasisPoints($catalog->owner);
-        $commissionPaise = $this->gst->percentage((int) $catalog->price_paise, $commissionBasisPoints);
-        $commissionGstPaise = $this->gst->commissionGst(
-            $commissionPaise,
-            $this->settings->commissionGstEnabled(),
-            $this->settings->commissionGstBasisPoints(),
+        $split = $this->principalPricing->calculate((int) $catalog->price_paise);
+        $pricingSnapshot = $this->principalPricing->snapshot(
+            (int) $catalog->price_paise,
+            $pricing,
+            $buyer,
+            $catalog->owner,
         );
-        $commissionGstBasisPoints = $this->settings->commissionGstEnabled()
-            ? $this->settings->commissionGstBasisPoints() : 0;
+        $commissionBasisPoints = (int) $split['tdhMarginBasisPoints'];
+        $commissionGstPaise = 0;
+        $commissionGstBasisPoints = 0;
 
         $existing = CatalogPaymentOrder::query()
             ->where('buyer_id', $buyer->id)
             ->where('catalog_id', $catalog->id)
             ->where('payment_environment', $environment)
+            ->where('pricing_model_version', PrincipalResellerPricingService::VERSION)
             ->where('amount_paise', $amount)
             ->where('commission_basis_points', $commissionBasisPoints)
             ->where('commission_gst_basis_points', $commissionGstBasisPoints)
@@ -86,6 +88,8 @@ class RazorpayCatalogPaymentService
             'buyer_state_code' => $pricing['taxes']['buyerStateCode'],
             'currency' => 'INR',
             'payment_environment' => $environment,
+            'pricing_model_version' => PrincipalResellerPricingService::VERSION,
+            'pricing_snapshot' => $pricingSnapshot,
             'commission_basis_points' => $commissionBasisPoints,
             'commission_gst_basis_points' => $commissionGstBasisPoints,
             'commission_gst_paise' => $commissionGstPaise,

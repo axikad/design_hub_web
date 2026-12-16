@@ -26,15 +26,17 @@ class MarketplacePaymentSettings
 
     public function commissionBasisPoints(?User $seller = null): int
     {
-        $settings = SiteSetting::current();
+        return $this->tdhMarginBasisPoints();
+    }
 
-        if ($seller === null) {
-            return (int) ($settings->platform_commission_basis_points ?? 2000);
-        }
+    public function creatorShareBasisPoints(): int
+    {
+        return 10000 - $this->tdhMarginBasisPoints();
+    }
 
-        return $seller->gst_registered
-            ? (int) ($settings->gst_seller_commission_basis_points ?? $settings->platform_commission_basis_points ?? 2000)
-            : (int) ($settings->non_gst_seller_commission_basis_points ?? $settings->platform_commission_basis_points ?? 1500);
+    public function tdhMarginBasisPoints(): int
+    {
+        return (int) (SiteSetting::current()->tdh_margin_basis_points ?? 2000);
     }
 
     public function buyerGstEnabled(): bool

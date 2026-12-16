@@ -6,6 +6,7 @@ use App\Models\ReferralReward;
 use App\Models\SaleEarning;
 use App\Models\SellerLedgerEntry;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 
 class ReferralRewardService
@@ -14,31 +15,23 @@ class ReferralRewardService
 
     public function createForSaleEarning(SaleEarning $earning, string $purchasePublicId): void
     {
-        if (! $this->settings->referralProgramEnabled()) {
+        $snapshottedSides = data_get($earning->calculation_snapshot, 'principal_reseller.referrals.sides');
+        $candidates = is_array($snapshottedSides)
+            ? collect($snapshottedSides)->map(fn (array $side): array => [
+                'side' => (string) $side['side'],
+                'referredUser' => User::query()->find((int) $side['referredUserId']),
+                'referrer' => User::query()->find((int) $side['referrerId']),
+                'basisPoints' => (int) $side['basisPoints'],
+                'amountPaise' => (int) $side['amountPaise'],
+            ])->filter(fn (array $candidate): bool => $candidate['referredUser'] !== null
+                && $candidate['referrer'] !== null
+                && $candidate['basisPoints'] > 0
+            )
+            : $this->legacyCandidates($earning);
+
+        if ($candidates->isEmpty()) {
             return;
         }
-
-        $buyer = User::query()->with('referrer')->find($earning->buyer_id);
-        $seller = User::query()->with('referrer')->find($earning->seller_id);
-
-        $candidates = collect([
-            [
-                'side' => 'buyer',
-                'referredUser' => $buyer,
-                'referrer' => $buyer?->referrer,
-                'basisPoints' => $this->settings->buyerReferralBasisPoints(),
-            ],
-            [
-                'side' => 'seller',
-                'referredUser' => $seller,
-                'referrer' => $seller?->referrer,
-                'basisPoints' => $this->settings->sellerReferralBasisPoints(),
-            ],
-        ])->filter(fn (array $candidate): bool => $candidate['referredUser'] !== null
-            && $candidate['referrer'] !== null
-            && $candidate['referrer']->status === 'active'
-            && $candidate['basisPoints'] > 0
-        );
 
         if ($candidates->sum('basisPoints') > $earning->commission_basis_points) {
             Log::warning('Referral rewards exceed the platform commission; rewards were skipped.', [
@@ -51,7 +44,8 @@ class ReferralRewardService
         }
 
         foreach ($candidates as $candidate) {
-            $amountPaise = (int) round($earning->taxable_amount_paise * $candidate['basisPoints'] / 10000);
+            $amountPaise = (int) ($candidate['amountPaise']
+                ?? round($earning->taxable_amount_paise * $candidate['basisPoints'] / 10000));
             if ($amountPaise <= 0) {
                 continue;
             }
@@ -100,5 +94,34 @@ class ReferralRewardService
                 ],
             );
         }
+    }
+
+    private function legacyCandidates(SaleEarning $earning): Collection
+    {
+        if (! $this->settings->referralProgramEnabled()) {
+            return collect();
+        }
+
+        $buyer = User::query()->with('referrer')->find($earning->buyer_id);
+        $seller = User::query()->with('referrer')->find($earning->seller_id);
+
+        return collect([
+            [
+                'side' => 'buyer',
+                'referredUser' => $buyer,
+                'referrer' => $buyer?->referrer,
+                'basisPoints' => $this->settings->buyerReferralBasisPoints(),
+            ],
+            [
+                'side' => 'seller',
+                'referredUser' => $seller,
+                'referrer' => $seller?->referrer,
+                'basisPoints' => $this->settings->sellerReferralBasisPoints(),
+            ],
+        ])->filter(fn (array $candidate): bool => $candidate['referredUser'] !== null
+            && $candidate['referrer'] !== null
+            && $candidate['referrer']->status === 'active'
+            && $candidate['basisPoints'] > 0
+        );
     }
 }

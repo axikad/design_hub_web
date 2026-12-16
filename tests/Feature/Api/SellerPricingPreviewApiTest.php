@@ -15,8 +15,7 @@ class SellerPricingPreviewApiTest extends TestCase
     public function test_authenticated_seller_can_preview_commission_without_tax_rows(): void
     {
         SiteSetting::current()->update([
-            'platform_commission_basis_points' => 2500,
-            'non_gst_seller_commission_basis_points' => 2500,
+            'tdh_margin_basis_points' => 2000,
             'buyer_gst_enabled' => false,
             'commission_gst_enabled' => false,
             'tds_enabled' => false,
@@ -29,10 +28,12 @@ class SellerPricingPreviewApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.itemPricePaise', 10000)
             ->assertJsonPath('data.buyerPayablePaise', 10000)
-            ->assertJsonPath('data.platformCommission.basisPoints', 2500)
-            ->assertJsonPath('data.platformCommission.percent', 25)
-            ->assertJsonPath('data.platformCommission.amountPaise', 2500)
-            ->assertJsonPath('data.estimatedSellerEarningPaise', 7500)
+            ->assertJsonPath('data.pricingModelVersion', 'principal_reseller_v1')
+            ->assertJsonPath('data.platformCommission.basisPoints', 2000)
+            ->assertJsonPath('data.platformCommission.percent', 20)
+            ->assertJsonPath('data.platformCommission.amountPaise', 2000)
+            ->assertJsonPath('data.creatorShare.amountPaise', 8000)
+            ->assertJsonPath('data.estimatedSellerEarningPaise', 8000)
             ->assertJsonPath('data.taxes.buyerGst.enabled', false)
             ->assertJsonPath('data.taxes.commissionGst.enabled', false)
             ->assertJsonPath('data.taxes.tds.enabled', false)
@@ -42,8 +43,7 @@ class SellerPricingPreviewApiTest extends TestCase
     public function test_preview_uses_current_commission_and_validates_integer_paise(): void
     {
         SiteSetting::current()->update([
-            'platform_commission_basis_points' => 2000,
-            'non_gst_seller_commission_basis_points' => 2000,
+            'tdh_margin_basis_points' => 2000,
         ]);
         SiteSetting::forgetCache();
         Sanctum::actingAs(User::factory()->create());
@@ -64,11 +64,10 @@ class SellerPricingPreviewApiTest extends TestCase
             ->assertUnauthorized();
     }
 
-    public function test_preview_shows_purchase_gst_and_commission_gst_for_registered_seller(): void
+    public function test_preview_keeps_buyer_gst_separate_from_creator_share_for_registered_seller(): void
     {
         SiteSetting::current()->update([
-            'platform_commission_basis_points' => 2500,
-            'gst_seller_commission_basis_points' => 2500,
+            'tdh_margin_basis_points' => 2000,
             'buyer_gst_enabled' => true,
             'buyer_gst_basis_points' => 1800,
             'commission_gst_enabled' => true,
@@ -85,19 +84,18 @@ class SellerPricingPreviewApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.itemPricePaise', 10000)
             ->assertJsonPath('data.buyerPayablePaise', 11800)
-            ->assertJsonPath('data.platformCommission.amountPaise', 2500)
-            ->assertJsonPath('data.sellerGrossPaise', 7500)
+            ->assertJsonPath('data.platformCommission.amountPaise', 2000)
+            ->assertJsonPath('data.sellerGrossPaise', 8000)
             ->assertJsonPath('data.taxes.buyerGst.amountPaise', 1800)
-            ->assertJsonPath('data.taxes.commissionGst.amountPaise', 450)
-            ->assertJsonPath('data.sellerDeductionsPaise', 450)
-            ->assertJsonPath('data.estimatedSellerEarningPaise', 8850);
+            ->assertJsonPath('data.taxes.commissionGst.amountPaise', 0)
+            ->assertJsonPath('data.sellerDeductionsPaise', 0)
+            ->assertJsonPath('data.estimatedSellerEarningPaise', 8000);
     }
 
-    public function test_preview_selects_commission_rate_from_the_sellers_gst_profile(): void
+    public function test_preview_uses_the_same_principal_reseller_split_for_gst_and_non_gst_sellers(): void
     {
         SiteSetting::current()->update([
-            'gst_seller_commission_basis_points' => 2000,
-            'non_gst_seller_commission_basis_points' => 1500,
+            'tdh_margin_basis_points' => 2000,
             'buyer_gst_enabled' => true,
             'buyer_gst_basis_points' => 1800,
             'commission_gst_enabled' => true,
@@ -111,10 +109,10 @@ class SellerPricingPreviewApiTest extends TestCase
         $this->postJson('/api/v1/seller/pricing-preview', ['pricePaise' => 10000])
             ->assertOk()
             ->assertJsonPath('data.buyerPayablePaise', 10000)
-            ->assertJsonPath('data.platformCommission.basisPoints', 1500)
-            ->assertJsonPath('data.platformCommission.amountPaise', 1500)
-            ->assertJsonPath('data.taxes.commissionGst.amountPaise', 270)
-            ->assertJsonPath('data.estimatedSellerEarningPaise', 8230);
+            ->assertJsonPath('data.platformCommission.basisPoints', 2000)
+            ->assertJsonPath('data.platformCommission.amountPaise', 2000)
+            ->assertJsonPath('data.taxes.commissionGst.amountPaise', 0)
+            ->assertJsonPath('data.estimatedSellerEarningPaise', 8000);
 
         $gstSeller = User::factory()->create([
             'tax_state_code' => '24',
@@ -128,8 +126,8 @@ class SellerPricingPreviewApiTest extends TestCase
             ->assertJsonPath('data.buyerPayablePaise', 11800)
             ->assertJsonPath('data.platformCommission.basisPoints', 2000)
             ->assertJsonPath('data.platformCommission.amountPaise', 2000)
-            ->assertJsonPath('data.taxes.commissionGst.amountPaise', 360)
-            ->assertJsonPath('data.estimatedSellerEarningPaise', 9440);
+            ->assertJsonPath('data.taxes.commissionGst.amountPaise', 0)
+            ->assertJsonPath('data.estimatedSellerEarningPaise', 8000);
     }
 
     public function test_admin_web_session_can_request_a_pricing_preview(): void
@@ -143,8 +141,7 @@ class SellerPricingPreviewApiTest extends TestCase
     public function test_super_admin_can_preview_pricing_for_the_selected_registered_seller(): void
     {
         SiteSetting::current()->update([
-            'platform_commission_basis_points' => 2500,
-            'gst_seller_commission_basis_points' => 2500,
+            'tdh_margin_basis_points' => 2000,
             'buyer_gst_enabled' => true,
             'buyer_gst_basis_points' => 1800,
             'commission_gst_enabled' => true,
@@ -164,8 +161,8 @@ class SellerPricingPreviewApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.buyerPayablePaise', 11800)
             ->assertJsonPath('data.taxes.buyerGst.amountPaise', 1800)
-            ->assertJsonPath('data.taxes.commissionGst.amountPaise', 450)
-            ->assertJsonPath('data.estimatedSellerEarningPaise', 8850);
+            ->assertJsonPath('data.taxes.commissionGst.amountPaise', 0)
+            ->assertJsonPath('data.estimatedSellerEarningPaise', 8000);
     }
 
     public function test_seller_cannot_preview_pricing_for_another_seller(): void
