@@ -19,6 +19,7 @@ class MarketplacePricingPreviewService
         $buyerGstPaise = $this->settings->buyerGstEnabled()
             ? $this->gst->percentage($pricePaise, $this->settings->buyerGstBasisPoints())
             : 0;
+        $creatorTax = $this->principalPricing->creatorTax((int) $split['creatorSharePaise'], $seller);
 
         return [
             'currency' => 'INR',
@@ -48,7 +49,9 @@ class MarketplacePricingPreviewService
             'sellerGrossPaise' => $split['creatorSharePaise'],
             'sellerDeductionsPaise' => 0,
             'estimatedSellerEarningPaise' => $split['creatorSharePaise'],
+            'estimatedCreatorPayoutPaise' => $creatorTax['invoiceTotalPaise'],
             'taxes' => [
+                'creatorGst' => $creatorTax,
                 'buyerGst' => [
                     'enabled' => $buyerGstPaise > 0,
                     'basisPoints' => $buyerGstPaise > 0 ? $this->settings->buyerGstBasisPoints() : 0,

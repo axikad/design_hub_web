@@ -9,6 +9,7 @@ type Preview = {
     isTestMode: boolean;
     itemPricePaise: number;
     buyerPayablePaise: number;
+    estimatedCreatorPayoutPaise: number;
     creatorShare: {
         basisPoints: number;
         percent: number;
@@ -29,6 +30,16 @@ type Preview = {
     sellerDeductionsPaise: number;
     estimatedSellerEarningPaise: number;
     taxes: {
+        creatorGst: {
+            registered: boolean;
+            applies: boolean;
+            basisPoints: number;
+            percent: number;
+            amountPaise: number;
+            invoiceTotalPaise: number;
+            supplyType: string;
+            sac: string;
+        };
         buyerGst: { enabled: boolean; percent: number; amountPaise: number; note: string | null };
         commissionGst: { enabled: boolean; percent: number; amountPaise: number };
     };
@@ -128,6 +139,22 @@ export function MarketplacePricingPreview({ priceRupees, sellerId, wide = false 
                                 <dt className="text-slate-500">Creator estimated earning ({preview.creatorShare.percent}%)</dt>
                                 <dd className="font-semibold text-emerald-600">{formatMoney(preview.creatorShare.amountPaise, preview.currency)}</dd>
                             </div>
+                            {preview.taxes.creatorGst.applies ? (
+                                <>
+                                    <div className="flex items-center justify-between gap-3">
+                                        <dt className="text-slate-500">Creator GST ({preview.taxes.creatorGst.percent}%)</dt>
+                                        <dd className="font-semibold text-emerald-600">
+                                            +{formatMoney(preview.taxes.creatorGst.amountPaise, preview.currency)}
+                                        </dd>
+                                    </div>
+                                    <div className="flex items-center justify-between gap-3">
+                                        <dt className="font-medium text-slate-700 dark:text-slate-200">Creator invoice total</dt>
+                                        <dd className="font-semibold text-emerald-600">
+                                            {formatMoney(preview.taxes.creatorGst.invoiceTotalPaise, preview.currency)}
+                                        </dd>
+                                    </div>
+                                </>
+                            ) : null}
                             <div className="flex items-center justify-between gap-3">
                                 <dt className="text-slate-500">TDH margin ({preview.tdhMargin.percent}%)</dt>
                                 <dd className="font-semibold text-slate-900 dark:text-white">

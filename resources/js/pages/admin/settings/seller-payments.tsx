@@ -36,6 +36,9 @@ type SellerPaymentSettings = {
     minimumWithdrawalRupees: string;
     buyerGstEnabled: boolean;
     buyerGstPercent: string;
+    creatorGstEnabled: boolean;
+    creatorGstPercent: string;
+    creatorSupplySac: string;
     commissionGstEnabled: boolean;
     commissionGstPercent: string;
     settlementCycles: { startDay: number; endDay: number; settlementDay: number }[];
@@ -234,7 +237,8 @@ export default function SellerPaymentSettingsPage({
                             >
                                 <p className="font-semibold">Maximum referral deduction per order: {totalReferralPercent.toFixed(2)}%</p>
                                 <p className="mt-1 text-xs opacity-80">
-                                    TDH keeps {tdhNetAfterReferrals.toFixed(2)}% when both referral rewards apply. No minimum net-margin value is enforced.
+                                    TDH keeps {tdhNetAfterReferrals.toFixed(2)}% when both referral rewards apply. No minimum net-margin value is
+                                    enforced.
                                 </p>
                             </div>
                         </div>
@@ -359,7 +363,7 @@ export default function SellerPaymentSettingsPage({
 
                     <AdminFormPanel
                         title="India GST"
-                        description="Configure GST for Indian buyer purchases and the separate platform service supplied to sellers. CGST/SGST or IGST will be selected automatically from the billing states."
+                        description="Configure TDH-to-buyer GST and creator-to-TDH GST separately. CGST/SGST or IGST is selected automatically from the relevant states."
                         icon={ReceiptText}
                     >
                         <div className="grid gap-4 sm:grid-cols-2">
@@ -374,15 +378,30 @@ export default function SellerPaymentSettingsPage({
                                 disabled={!canUpdate}
                             />
                             <TaxSetting
-                                id="commissionGst"
-                                title="GST on platform commission"
-                                checked={data.commissionGstEnabled}
-                                onCheckedChange={(checked) => setData('commissionGstEnabled', checked)}
-                                value={data.commissionGstPercent}
-                                onValueChange={(value) => setData('commissionGstPercent', value)}
-                                error={errors.commissionGstPercent}
+                                id="creatorGst"
+                                title="Creator-to-TDH GST"
+                                checked={data.creatorGstEnabled}
+                                onCheckedChange={(checked) => setData('creatorGstEnabled', checked)}
+                                value={data.creatorGstPercent}
+                                onValueChange={(value) => setData('creatorGstPercent', value)}
+                                error={errors.creatorGstPercent}
                                 disabled={!canUpdate}
                             />
+                        </div>
+                        <div className="mt-5 max-w-sm">
+                            <div className="grid gap-2">
+                                <Label htmlFor="creatorSupplySac">Creator supply SAC</Label>
+                                <Input
+                                    id="creatorSupplySac"
+                                    inputMode="numeric"
+                                    value={data.creatorSupplySac}
+                                    onChange={(event) => setData('creatorSupplySac', event.target.value)}
+                                    disabled={!canUpdate}
+                                    className={inputClass}
+                                />
+                                <p className="text-xs text-slate-500 dark:text-slate-400">Saved in every applicable future transaction snapshot.</p>
+                                <InputError message={errors.creatorSupplySac} />
+                            </div>
                         </div>
                     </AdminFormPanel>
 

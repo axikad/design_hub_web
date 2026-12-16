@@ -19,6 +19,9 @@ type SettlementEarning = {
     seller: { name: string; settlementMode: 'manual' | 'automatic' };
     buyerPaidPaise: number;
     commissionPaise: number;
+    creatorSupplyPaise: number;
+    creatorGstPaise: number;
+    creatorInvoiceTotalPaise: number;
     sellerNetPaise: number;
     commissionPercent: number;
     status: string;
@@ -280,12 +283,22 @@ export default function SettlementEarningsIndex({
                                                 <span>Buyer paid</span>
                                                 <strong>{formatMoney(earning.buyerPaidPaise)}</strong>
                                             </p>
-                                            <p className="flex justify-between gap-3 text-rose-600">
-                                                <span>Commission ({earning.commissionPercent}%)</span>
-                                                <strong>−{formatMoney(earning.commissionPaise)}</strong>
+                                            <p className="flex justify-between gap-3">
+                                                <span>Creator supply</span>
+                                                <strong>{formatMoney(earning.creatorSupplyPaise)}</strong>
+                                            </p>
+                                            {earning.creatorGstPaise > 0 ? (
+                                                <p className="flex justify-between gap-3 text-emerald-600">
+                                                    <span>Creator GST</span>
+                                                    <strong>+{formatMoney(earning.creatorGstPaise)}</strong>
+                                                </p>
+                                            ) : null}
+                                            <p className="flex justify-between gap-3 text-slate-500">
+                                                <span>TDH margin ({earning.commissionPercent}%)</span>
+                                                <strong>{formatMoney(earning.commissionPaise)}</strong>
                                             </p>
                                             <p className="flex justify-between gap-3 border-t border-slate-200 pt-1 font-bold text-emerald-600 dark:border-slate-800">
-                                                <span>Seller earning</span>
+                                                <span>Creator payout</span>
                                                 <span>{formatMoney(earning.sellerNetPaise)}</span>
                                             </p>
                                         </div>

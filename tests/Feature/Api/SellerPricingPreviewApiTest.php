@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Api;
 
+use App\Models\SellerProfile;
 use App\Models\SiteSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -72,13 +73,17 @@ class SellerPricingPreviewApiTest extends TestCase
             'buyer_gst_basis_points' => 1800,
             'commission_gst_enabled' => true,
             'commission_gst_basis_points' => 1800,
+            'creator_gst_enabled' => true,
+            'creator_gst_basis_points' => 1800,
         ]);
         SiteSetting::forgetCache();
-        Sanctum::actingAs(User::factory()->create([
+        $seller = User::factory()->create([
             'tax_state_code' => '24',
             'gst_registered' => true,
             'gstin' => '24AAAAA0000A1Z5',
-        ]));
+        ]);
+        $this->verifyGstCreator($seller);
+        Sanctum::actingAs($seller);
 
         $this->postJson('/api/v1/seller/pricing-preview', ['pricePaise' => 10000])
             ->assertOk()
@@ -87,9 +92,12 @@ class SellerPricingPreviewApiTest extends TestCase
             ->assertJsonPath('data.platformCommission.amountPaise', 2000)
             ->assertJsonPath('data.sellerGrossPaise', 8000)
             ->assertJsonPath('data.taxes.buyerGst.amountPaise', 1800)
+            ->assertJsonPath('data.taxes.creatorGst.amountPaise', 1440)
+            ->assertJsonPath('data.taxes.creatorGst.invoiceTotalPaise', 9440)
             ->assertJsonPath('data.taxes.commissionGst.amountPaise', 0)
             ->assertJsonPath('data.sellerDeductionsPaise', 0)
-            ->assertJsonPath('data.estimatedSellerEarningPaise', 8000);
+            ->assertJsonPath('data.estimatedSellerEarningPaise', 8000)
+            ->assertJsonPath('data.estimatedCreatorPayoutPaise', 9440);
     }
 
     public function test_preview_uses_the_same_principal_reseller_split_for_gst_and_non_gst_sellers(): void
@@ -120,6 +128,7 @@ class SellerPricingPreviewApiTest extends TestCase
             'gst_registered' => true,
             'gstin' => '24AAAAA0000A1Z5',
         ]);
+        $this->verifyGstCreator($gstSeller);
         Sanctum::actingAs($gstSeller);
 
         $this->postJson('/api/v1/seller/pricing-preview', ['pricePaise' => 10000])
@@ -128,7 +137,9 @@ class SellerPricingPreviewApiTest extends TestCase
             ->assertJsonPath('data.platformCommission.basisPoints', 2000)
             ->assertJsonPath('data.platformCommission.amountPaise', 2000)
             ->assertJsonPath('data.taxes.commissionGst.amountPaise', 0)
-            ->assertJsonPath('data.estimatedSellerEarningPaise', 8000);
+            ->assertJsonPath('data.estimatedSellerEarningPaise', 8000)
+            ->assertJsonPath('data.taxes.creatorGst.amountPaise', 1440)
+            ->assertJsonPath('data.estimatedCreatorPayoutPaise', 9440);
     }
 
     public function test_admin_web_session_can_request_a_pricing_preview(): void
@@ -156,6 +167,7 @@ class SellerPricingPreviewApiTest extends TestCase
             'gst_registered' => true,
             'gstin' => '24AAAAA0000A1Z5',
         ]);
+        $this->verifyGstCreator($seller);
 
         $this->actingAs($admin)
             ->getJson('/api/v1/seller/pricing-preview?pricePaise=10000&sellerId='.$seller->public_id)
@@ -163,7 +175,8 @@ class SellerPricingPreviewApiTest extends TestCase
             ->assertJsonPath('data.buyerPayablePaise', 11800)
             ->assertJsonPath('data.taxes.buyerGst.amountPaise', 1800)
             ->assertJsonPath('data.taxes.commissionGst.amountPaise', 0)
-            ->assertJsonPath('data.estimatedSellerEarningPaise', 8000);
+            ->assertJsonPath('data.estimatedSellerEarningPaise', 8000)
+            ->assertJsonPath('data.taxes.creatorGst.amountPaise', 1440);
     }
 
     public function test_seller_cannot_preview_pricing_for_another_seller(): void
@@ -174,5 +187,28 @@ class SellerPricingPreviewApiTest extends TestCase
         $this->actingAs($seller)
             ->getJson('/api/v1/seller/pricing-preview?pricePaise=10000&sellerId='.$otherSeller->public_id)
             ->assertForbidden();
+    }
+
+    private function verifyGstCreator(User $seller): SellerProfile
+    {
+        $profile = SellerProfile::query()->create([
+            'user_id' => $seller->id,
+            'tax_state_code' => '24',
+            'gst_registered' => true,
+            'gstin' => '24AAAAA0000A1Z5',
+            'gstin_verification_status' => 'verified',
+            'kyc_status' => 'verified',
+            'kyc_verified_at' => now(),
+        ]);
+        $profile->invoiceAuthorizations()->create([
+            'status' => 'approved',
+            'agreement_version' => 'creator-invoice-authorization-v1',
+            'agreement_text_snapshot' => 'Approved creator invoice authorization.',
+            'agreement_sha256' => hash('sha256', 'Approved creator invoice authorization.'),
+            'accepted_at' => now(),
+            'approved_at' => now(),
+        ]);
+
+        return $profile;
     }
 }

@@ -53,6 +53,8 @@ class SellerPaymentSettingManagementTest extends TestCase
                 'referralProgramEnabled' => true,
                 'buyerReferralPercent' => '1.25',
                 'sellerReferralPercent' => '2.75',
+                'creatorGstPercent' => '18.00',
+                'creatorSupplySac' => '997333',
             ]))
             ->assertRedirect(route('admin.settings.seller-payments.edit'))
             ->assertSessionHas('success');
@@ -71,6 +73,9 @@ class SellerPaymentSettingManagementTest extends TestCase
         $this->assertSame(125, $settings->buyer_referral_basis_points);
         $this->assertSame(275, $settings->seller_referral_basis_points);
         $this->assertSame(0, $settings->buyer_gst_basis_points);
+        $this->assertTrue($settings->creator_gst_enabled);
+        $this->assertSame(1800, $settings->creator_gst_basis_points);
+        $this->assertSame('997333', $settings->creator_supply_sac);
     }
 
     public function test_read_only_finance_admin_cannot_update_settings(): void
@@ -387,6 +392,9 @@ class SellerPaymentSettingManagementTest extends TestCase
             'minimumWithdrawalRupees' => '500.00',
             'buyerGstEnabled' => false,
             'buyerGstPercent' => '0.00',
+            'creatorGstEnabled' => true,
+            'creatorGstPercent' => '18.00',
+            'creatorSupplySac' => '997333',
             'commissionGstEnabled' => false,
             'commissionGstPercent' => '0.00',
             ...$overrides,

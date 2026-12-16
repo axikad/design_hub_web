@@ -54,6 +54,8 @@ class RazorpayPaymentService
             ->where('amount_paise', $amount)
             ->where('commission_basis_points', $commissionBasisPoints)
             ->where('commission_gst_basis_points', $commissionGstBasisPoints)
+            ->where('pricing_snapshot->creatorTax->basisPoints', data_get($pricingSnapshot, 'creatorTax.basisPoints', 0))
+            ->where('pricing_snapshot->creatorTax->applies', data_get($pricingSnapshot, 'creatorTax.applies', false))
             ->where('buyer_state_code', $pricing['taxes']['buyerStateCode'])
             ->where('buyer_billing_hash', $billing['hash'] ?? null)
             ->whereIn('status', ['created', 'pending'])

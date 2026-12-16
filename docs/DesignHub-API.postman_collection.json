@@ -1742,7 +1742,7 @@
                             "options": { "raw": { "language": "json" } }
                         },
                         "url": "{{base_url}}/seller/pricing-preview",
-                        "description": "Returns the server-calculated commission-only seller earning estimate. Tax components are disabled and zero until the tax phase is implemented."
+                        "description": "Returns the server-calculated principal-reseller pricing preview. Buyer GST and creator-to-TDH GST are separate; creator GST applies only to an approved GST creator."
                     },
                     "response": [
                         {
@@ -1761,7 +1761,7 @@
                             "_postman_previewlanguage": "json",
                             "header": [],
                             "cookie": [],
-                            "body": "{\n  \"success\": true,\n  \"message\": \"Seller pricing preview calculated successfully.\",\n  \"data\": {\n    \"currency\": \"INR\",\n    \"paymentEnvironment\": \"test\",\n    \"isTestMode\": true,\n    \"itemPricePaise\": 10000,\n    \"buyerPayablePaise\": 10000,\n    \"platformCommission\": {\n      \"enabled\": true,\n      \"basisPoints\": 2500,\n      \"percent\": 25,\n      \"amountPaise\": 2500\n    },\n    \"sellerGrossPaise\": 7500,\n    \"sellerDeductionsPaise\": 0,\n    \"estimatedSellerEarningPaise\": 7500,\n    \"taxes\": {\n      \"buyerGst\": { \"enabled\": false, \"amountPaise\": 0 },\n      \"commissionGst\": { \"enabled\": false, \"amountPaise\": 0 },\n      \"tds\": { \"enabled\": false, \"amountPaise\": 0 },\n      \"gstTcs\": { \"enabled\": false, \"amountPaise\": 0 }\n    }\n  }\n}"
+                            "body": "{\n  \"success\": true,\n  \"message\": \"Seller pricing preview calculated successfully.\",\n  \"data\": {\n    \"currency\": \"INR\",\n    \"pricingModel\": \"principal_reseller\",\n    \"pricingModelVersion\": \"principal_reseller_v1\",\n    \"paymentEnvironment\": \"test\",\n    \"isTestMode\": true,\n    \"itemPricePaise\": 10000,\n    \"buyerPayablePaise\": 11800,\n    \"creatorShare\": { \"basisPoints\": 8000, \"percent\": 80, \"amountPaise\": 8000 },\n    \"tdhMargin\": { \"basisPoints\": 2000, \"percent\": 20, \"amountPaise\": 2000 },\n    \"estimatedSellerEarningPaise\": 8000,\n    \"estimatedCreatorPayoutPaise\": 9440,\n    \"taxes\": {\n      \"creatorGst\": { \"registered\": true, \"applies\": true, \"basisPoints\": 1800, \"percent\": 18, \"amountPaise\": 1440, \"invoiceTotalPaise\": 9440, \"supplyType\": \"intra_state\", \"sac\": \"997333\" },\n      \"buyerGst\": { \"enabled\": true, \"basisPoints\": 1800, \"percent\": 18, \"amountPaise\": 1800 },\n      \"commissionGst\": { \"enabled\": false, \"amountPaise\": 0 },\n      \"tds\": { \"enabled\": false, \"amountPaise\": 0 },\n      \"gstTcs\": { \"enabled\": false, \"amountPaise\": 0 }\n    }\n  }\n}"
                         }
                     ]
                 },

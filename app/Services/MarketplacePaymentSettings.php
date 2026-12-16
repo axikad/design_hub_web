@@ -49,6 +49,26 @@ class MarketplacePaymentSettings
         return (int) (SiteSetting::current()->buyer_gst_basis_points ?? 0);
     }
 
+    public function creatorGstEnabled(): bool
+    {
+        return (bool) (SiteSetting::current()->creator_gst_enabled ?? true);
+    }
+
+    public function creatorGstBasisPoints(): int
+    {
+        return (int) (SiteSetting::current()->creator_gst_basis_points ?? 1800);
+    }
+
+    public function creatorSupplySac(): string
+    {
+        return (string) (SiteSetting::current()->creator_supply_sac ?? '997333');
+    }
+
+    public function tdhTaxStateCode(): string
+    {
+        return (string) (SiteSetting::current()->tdh_tax_state_code ?? '24');
+    }
+
     public function commissionGstEnabled(): bool
     {
         return (bool) (SiteSetting::current()->commission_gst_enabled ?? false);

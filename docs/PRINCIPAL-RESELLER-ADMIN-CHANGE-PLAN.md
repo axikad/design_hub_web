@@ -85,7 +85,7 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 - [x] Calculate creator share as 100% minus TDH margin.
 - [x] Validate that referral rewards cannot exceed the TDH margin.
 - [ ] Add buyer GST configuration for TDH sales.
-- [ ] Add creator-to-TDH GST configuration.
+- [x] Add creator-to-TDH GST configuration.
 - [ ] Add principal-reseller terms version and effective date.
 - [ ] Add the private TDH tax-profile settings panel.
 - [ ] Add TDH legal name, trade name, GSTIN and registered address.
@@ -100,7 +100,7 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 - [x] Show creator supply value/estimated earning in the pricing preview.
 - [x] Show TDH margin in the pricing preview.
 - [x] Show buyer GST and final buyer payable amount.
-- [ ] Show creator-to-TDH GST separately for a GST-registered creator.
+- [x] Show creator-to-TDH GST separately for a GST-registered creator.
 - [ ] Add the design ownership and licensing confirmation.
 - [ ] Store the accepted creator-terms version and timestamp.
 - [ ] Prevent admin from accepting creator legal terms on the creator's behalf.
@@ -110,7 +110,7 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 - [ ] Apply price and terms changes only to future orders.
 - [x] Update the creator web Add Design UI.
 - [x] Update the admin Add Design UI.
-- [ ] Update the mobile Add Design API contract and handoff documentation.
+- [x] Update the mobile Add Design API contract and handoff documentation.
 
 ### F. Buyer checkout and invoices
 
@@ -127,9 +127,9 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 
 ### G. Creator earnings, settlement and payout
 
-- [ ] Separate creator base earning from creator GST.
+- [x] Separate creator base earning from creator GST.
 - [ ] Preserve referral rewards as deductions from TDH margin only.
-- [ ] Add creator GST-registration and state snapshots to sale earnings.
+- [x] Add creator GST-registration and state snapshots to sale earnings.
 - [ ] Add creator settlement-document tables and models.
 - [ ] Group eligible earnings into a settlement period.
 - [ ] Generate creator-to-TDH tax invoices for GST creators.
@@ -196,18 +196,18 @@ Buyer side:
 
 Creator side:
 
-- Creator supply value/earning: Rs.75
-- TDH gross margin before referral and other allowed adjustments: Rs.25
+- Creator supply value/earning: Rs.80
+- TDH gross margin before referral and other allowed adjustments: Rs.20
 
 If the creator is GST registered and the applicable creator-to-TDH GST rate is 18%:
 
-- Creator invoice taxable value: Rs.75
-- Creator GST: Rs.13.50
-- Creator-to-TDH invoice total: Rs.88.50
+- Creator invoice taxable value: Rs.80
+- Creator GST: Rs.14.40
+- Creator-to-TDH invoice total: Rs.94.40
 
 If the creator is not GST registered:
 
-- Creator settlement value: Rs.75
+- Creator settlement value: Rs.80
 - Creator GST: Rs.0
 - Generate a settlement statement rather than a creator tax invoice.
 

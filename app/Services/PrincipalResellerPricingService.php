@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\IndiaGstState;
 use InvalidArgumentException;
 
 class PrincipalResellerPricingService
@@ -52,6 +53,7 @@ class PrincipalResellerPricingService
         $split = $this->calculate($marketplacePricePaise);
         $referralSides = $this->referralSides($marketplacePricePaise, $buyer, $seller);
         $referralTotalPaise = (int) collect($referralSides)->sum('amountPaise');
+        $creatorTax = $this->creatorTax((int) $split['creatorSharePaise'], $seller);
 
         if ($referralTotalPaise > (int) $split['tdhMarginPaise']) {
             throw new InvalidArgumentException('Referral rewards cannot exceed the TDH margin.');
@@ -62,6 +64,7 @@ class PrincipalResellerPricingService
             'buyerGstPaise' => (int) ($checkoutPricing['taxes']['totalPaise'] ?? 0),
             'buyerPayablePaise' => (int) ($checkoutPricing['totalPayablePaise'] ?? $marketplacePricePaise),
             'buyerTax' => $checkoutPricing['taxes'] ?? null,
+            'creatorTax' => $creatorTax,
             'referrals' => [
                 'enabled' => $this->settings->referralProgramEnabled(),
                 'sides' => $referralSides,
@@ -69,6 +72,52 @@ class PrincipalResellerPricingService
                 'totalPaise' => $referralTotalPaise,
             ],
             'tdhNetMarginPaise' => (int) $split['tdhMarginPaise'] - $referralTotalPaise,
+        ];
+    }
+
+    /** @return array<string, int|string|bool|null> */
+    public function creatorTax(int $creatorSupplyPaise, ?User $seller): array
+    {
+        $seller?->loadMissing('sellerProfile.currentInvoiceAuthorization');
+        $profile = $seller?->sellerProfile;
+        $authorization = $profile?->currentInvoiceAuthorization;
+        $creatorStateCode = $profile?->tax_state_code;
+        $tdhStateCode = $this->settings->tdhTaxStateCode();
+        $registered = $profile?->gst_registered === true
+            && $profile->kyc_status === 'verified'
+            && $profile->gstin_verification_status === 'verified'
+            && filled($profile->gstin);
+        $applies = $this->settings->creatorGstEnabled()
+            && $registered
+            && $authorization?->status === 'approved'
+            && $authorization?->accepted_at !== null
+            && $authorization?->revoked_at === null
+            && in_array($creatorStateCode, IndiaGstState::codes(), true)
+            && in_array($tdhStateCode, IndiaGstState::codes(), true);
+        $basisPoints = $applies ? $this->settings->creatorGstBasisPoints() : 0;
+        $gstPaise = $applies ? $this->percentage($creatorSupplyPaise, $basisPoints) : 0;
+        $sameState = $applies && $creatorStateCode === $tdhStateCode;
+        $cgstPaise = $sameState ? intdiv($gstPaise, 2) : 0;
+        $sgstPaise = $sameState ? $gstPaise - $cgstPaise : 0;
+        $igstPaise = $applies && ! $sameState ? $gstPaise : 0;
+
+        return [
+            'registered' => $registered,
+            'applies' => $applies,
+            'basisPoints' => $basisPoints,
+            'percent' => $basisPoints / 100,
+            'sac' => $this->settings->creatorSupplySac(),
+            'taxableValuePaise' => $creatorSupplyPaise,
+            'amountPaise' => $gstPaise,
+            'cgstPaise' => $cgstPaise,
+            'sgstPaise' => $sgstPaise,
+            'igstPaise' => $igstPaise,
+            'invoiceTotalPaise' => $creatorSupplyPaise + $gstPaise,
+            'supplyType' => $applies ? ($sameState ? 'intra_state' : 'inter_state') : 'none',
+            'creatorStateCode' => $creatorStateCode,
+            'tdhStateCode' => $tdhStateCode,
+            'gstinLastFour' => $registered ? substr((string) $profile?->gstin, -4) : null,
+            'authorizationId' => $applies ? $authorization?->public_id : null,
         ];
     }
 
