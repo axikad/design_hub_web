@@ -28,8 +28,8 @@ class SellerPaymentSettingController extends Controller
         return Inertia::render('admin/settings/seller-payments', [
             'settings' => [
                 'sellerPayoutsEnabled' => (bool) ($settings->seller_payouts_enabled ?? false),
-                'gstSellerCommissionPercent' => $this->basisPointsToPercent((int) ($settings->gst_seller_commission_basis_points ?? 2000)),
-                'nonGstSellerCommissionPercent' => $this->basisPointsToPercent((int) ($settings->non_gst_seller_commission_basis_points ?? 1500)),
+                'creatorSharePercent' => $this->basisPointsToPercent((int) ($settings->creator_share_basis_points ?? 8000)),
+                'tdhMarginPercent' => $this->basisPointsToPercent((int) ($settings->tdh_margin_basis_points ?? 2000)),
                 'referralProgramEnabled' => (bool) ($settings->referral_program_enabled ?? false),
                 'buyerReferralPercent' => $this->basisPointsToPercent((int) ($settings->buyer_referral_basis_points ?? 250)),
                 'sellerReferralPercent' => $this->basisPointsToPercent((int) ($settings->seller_referral_basis_points ?? 250)),
@@ -60,8 +60,8 @@ class SellerPaymentSettingController extends Controller
     {
         $validated = $request->validate([
             'sellerPayoutsEnabled' => ['required', 'boolean'],
-            'gstSellerCommissionPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
-            'nonGstSellerCommissionPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
+            'creatorSharePercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
+            'tdhMarginPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
             'referralProgramEnabled' => ['required', 'boolean'],
             'buyerReferralPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
             'sellerReferralPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
@@ -77,15 +77,20 @@ class SellerPaymentSettingController extends Controller
             'settlementCycles.*.settlementDay' => ['required', 'integer', 'between:1,31'],
         ]);
 
-        $totalReferralPercent = (float) $validated['buyerReferralPercent'] + (float) $validated['sellerReferralPercent'];
-        $minimumCommissionPercent = min(
-            (float) $validated['gstSellerCommissionPercent'],
-            (float) $validated['nonGstSellerCommissionPercent'],
-        );
-        if ($validated['referralProgramEnabled'] && $totalReferralPercent > $minimumCommissionPercent) {
+        $creatorShareBasisPoints = $this->percentToBasisPoints($validated['creatorSharePercent']);
+        $tdhMarginBasisPoints = $this->percentToBasisPoints($validated['tdhMarginPercent']);
+        if ($creatorShareBasisPoints + $tdhMarginBasisPoints !== 10000) {
             throw ValidationException::withMessages([
-                'buyerReferralPercent' => 'Buyer and seller referral rewards together cannot exceed the lowest platform commission.',
-                'sellerReferralPercent' => 'Reduce the referral rewards or increase the platform commission.',
+                'creatorSharePercent' => 'Creator share and TDH margin must total exactly 100%.',
+                'tdhMarginPercent' => 'Creator share and TDH margin must total exactly 100%.',
+            ]);
+        }
+
+        $totalReferralPercent = (float) $validated['buyerReferralPercent'] + (float) $validated['sellerReferralPercent'];
+        if ($validated['referralProgramEnabled'] && $totalReferralPercent > (float) $validated['tdhMarginPercent']) {
+            throw ValidationException::withMessages([
+                'buyerReferralPercent' => 'Buyer and seller referral rewards together cannot exceed the TDH margin.',
+                'sellerReferralPercent' => 'Reduce the referral rewards or increase the TDH margin.',
             ]);
         }
 
@@ -113,12 +118,14 @@ class SellerPaymentSettingController extends Controller
             }
         }
 
-        DB::transaction(function () use ($validated, $cycles): void {
+        DB::transaction(function () use ($validated, $cycles, $creatorShareBasisPoints, $tdhMarginBasisPoints): void {
             SiteSetting::current()->update([
                 'seller_payouts_enabled' => $validated['sellerPayoutsEnabled'],
-                'platform_commission_basis_points' => $this->percentToBasisPoints($validated['gstSellerCommissionPercent']),
-                'gst_seller_commission_basis_points' => $this->percentToBasisPoints($validated['gstSellerCommissionPercent']),
-                'non_gst_seller_commission_basis_points' => $this->percentToBasisPoints($validated['nonGstSellerCommissionPercent']),
+                'creator_share_basis_points' => $creatorShareBasisPoints,
+                'tdh_margin_basis_points' => $tdhMarginBasisPoints,
+                'platform_commission_basis_points' => $tdhMarginBasisPoints,
+                'gst_seller_commission_basis_points' => $tdhMarginBasisPoints,
+                'non_gst_seller_commission_basis_points' => $tdhMarginBasisPoints,
                 'referral_program_enabled' => $validated['referralProgramEnabled'],
                 'buyer_referral_basis_points' => $this->percentToBasisPoints($validated['buyerReferralPercent']),
                 'seller_referral_basis_points' => $this->percentToBasisPoints($validated['sellerReferralPercent']),

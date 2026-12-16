@@ -28,8 +28,8 @@ class SellerPaymentSettingManagementTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('admin/settings/seller-payments')
                 ->where('paymentEnvironment', 'test')
-                ->where('settings.gstSellerCommissionPercent', '20.00')
-                ->where('settings.nonGstSellerCommissionPercent', '15.00')
+                ->where('settings.creatorSharePercent', '80.00')
+                ->where('settings.tdhMarginPercent', '20.00')
                 ->where('settings.referralProgramEnabled', false)
                 ->where('settings.buyerReferralPercent', '2.50')
                 ->where('settings.sellerReferralPercent', '2.50')
@@ -46,8 +46,8 @@ class SellerPaymentSettingManagementTest extends TestCase
         $this->actingAs($admin)
             ->put(route('admin.settings.seller-payments.update'), $this->validPayload([
                 'sellerPayoutsEnabled' => true,
-                'gstSellerCommissionPercent' => '20.50',
-                'nonGstSellerCommissionPercent' => '12.75',
+                'creatorSharePercent' => '75.50',
+                'tdhMarginPercent' => '24.50',
                 'earningHoldDays' => 10,
                 'minimumWithdrawalRupees' => '750.25',
                 'referralProgramEnabled' => true,
@@ -60,9 +60,11 @@ class SellerPaymentSettingManagementTest extends TestCase
         $settings = SiteSetting::query()->firstOrFail()->fresh();
 
         $this->assertTrue($settings->seller_payouts_enabled);
-        $this->assertSame(2050, $settings->platform_commission_basis_points);
-        $this->assertSame(2050, $settings->gst_seller_commission_basis_points);
-        $this->assertSame(1275, $settings->non_gst_seller_commission_basis_points);
+        $this->assertSame(7550, $settings->creator_share_basis_points);
+        $this->assertSame(2450, $settings->tdh_margin_basis_points);
+        $this->assertSame(2450, $settings->platform_commission_basis_points);
+        $this->assertSame(2450, $settings->gst_seller_commission_basis_points);
+        $this->assertSame(2450, $settings->non_gst_seller_commission_basis_points);
         $this->assertSame(10, $settings->earning_hold_days);
         $this->assertSame(75025, $settings->minimum_withdrawal_paise);
         $this->assertTrue($settings->referral_program_enabled);
@@ -106,15 +108,15 @@ class SellerPaymentSettingManagementTest extends TestCase
         $this->actingAs($admin)
             ->from(route('admin.settings.seller-payments.edit'))
             ->put(route('admin.settings.seller-payments.update'), $this->validPayload([
-                'gstSellerCommissionPercent' => '101',
-                'nonGstSellerCommissionPercent' => '-1',
+                'creatorSharePercent' => '101',
+                'tdhMarginPercent' => '-1',
                 'earningHoldDays' => -1,
                 'minimumWithdrawalRupees' => '0',
             ]))
             ->assertRedirect(route('admin.settings.seller-payments.edit'))
             ->assertSessionHasErrors([
-                'gstSellerCommissionPercent',
-                'nonGstSellerCommissionPercent',
+                'creatorSharePercent',
+                'tdhMarginPercent',
                 'earningHoldDays',
                 'minimumWithdrawalRupees',
             ]);
@@ -142,15 +144,27 @@ class SellerPaymentSettingManagementTest extends TestCase
         $this->assertDatabaseHas('settlement_cycles', ['start_day' => 5, 'end_day' => 31, 'settlement_day' => 3]);
     }
 
-    public function test_referral_rewards_cannot_exceed_the_lowest_platform_commission(): void
+    public function test_creator_share_and_tdh_margin_must_total_one_hundred_percent(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+
+        $this->actingAs($admin)
+            ->put(route('admin.settings.seller-payments.update'), $this->validPayload([
+                'creatorSharePercent' => '80.00',
+                'tdhMarginPercent' => '15.00',
+            ]))
+            ->assertSessionHasErrors(['creatorSharePercent', 'tdhMarginPercent']);
+    }
+
+    public function test_referral_rewards_cannot_exceed_the_tdh_margin(): void
     {
         $admin = User::factory()->superAdmin()->create();
 
         $this->actingAs($admin)
             ->put(route('admin.settings.seller-payments.update'), $this->validPayload([
                 'referralProgramEnabled' => true,
-                'gstSellerCommissionPercent' => '25.00',
-                'nonGstSellerCommissionPercent' => '10.00',
+                'creatorSharePercent' => '90.00',
+                'tdhMarginPercent' => '10.00',
                 'buyerReferralPercent' => '6.00',
                 'sellerReferralPercent' => '5.00',
             ]))
@@ -362,8 +376,8 @@ class SellerPaymentSettingManagementTest extends TestCase
     {
         return [
             'sellerPayoutsEnabled' => false,
-            'gstSellerCommissionPercent' => '20.00',
-            'nonGstSellerCommissionPercent' => '15.00',
+            'creatorSharePercent' => '80.00',
+            'tdhMarginPercent' => '20.00',
             'referralProgramEnabled' => false,
             'buyerReferralPercent' => '2.50',
             'sellerReferralPercent' => '2.50',

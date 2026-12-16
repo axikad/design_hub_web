@@ -15,7 +15,7 @@ Use this section as the main progress tracker. Mark an item with `[x]` only afte
 **Status: Complete.** These decisions are the locked implementation baseline. Do not reopen them during development unless the owner or CA provides a new instruction.
 
 - [x] Confirm the principal-reseller model for the exact TDH creator arrangement.
-- [x] Confirm the creator supply value used for creator-to-TDH invoices (creator share of the marketplace base price; currently planned as 75%).
+- [x] Confirm the creator supply value used for creator-to-TDH invoices (creator share of the marketplace base price; initial default 80%).
 - [x] Confirm the HSN/SAC and buyer GST rate (planned default: SAC 997333 at 18%).
 - [x] Confirm the creator-to-TDH GST classification and rate (planned default: SAC 997333 at 18%).
 - [x] Confirm place-of-supply rules for buyer and creator invoices.
@@ -30,7 +30,8 @@ Recorded decisions:
 - TDH will operate under the principal reseller model.
 - TDH will issue the TDH-to-buyer invoice.
 - The marketplace price entered for a listing is the pre-GST base price.
-- The currently planned commercial split is 75% creator supply value and 25% TDH margin.
+- The initial commercial split is 80% creator supply value and 20% TDH margin. Both values remain admin-configurable for future orders.
+- No minimum TDH net-margin rule is enforced after referral deductions.
 - TDH-to-buyer supplies will use the planned default SAC 997333 at 18% GST.
 - Creator-to-TDH supplies will use the planned default SAC 997333 at 18% GST for GST-registered creators.
 - SAC and GST rates will remain admin-configurable and will be snapshotted on every applicable transaction.
@@ -79,10 +80,10 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 
 ### D. Admin principal-reseller settings
 
-- [ ] Add the Principal reseller pricing settings panel.
-- [ ] Add creator share and TDH margin settings.
-- [ ] Validate that creator share plus TDH margin equals 100%.
-- [ ] Validate that referral rewards cannot exceed the TDH margin.
+- [x] Add the Principal reseller pricing settings panel.
+- [x] Add creator share and TDH margin settings.
+- [x] Validate that creator share plus TDH margin equals 100%.
+- [x] Validate that referral rewards cannot exceed the TDH margin.
 - [ ] Add buyer GST configuration for TDH sales.
 - [ ] Add creator-to-TDH GST configuration.
 - [ ] Add principal-reseller terms version and effective date.
@@ -183,8 +184,8 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 Assume:
 
 - Marketplace price before GST: Rs.100
-- Creator share: 75%
-- TDH margin: 25%
+- Creator share: 80%
+- TDH margin: 20%
 - Buyer GST: 18%
 
 Buyer side:

@@ -27,8 +27,8 @@ import { type FormEventHandler, type ReactNode, useEffect, useState } from 'reac
 
 type SellerPaymentSettings = {
     sellerPayoutsEnabled: boolean;
-    gstSellerCommissionPercent: string;
-    nonGstSellerCommissionPercent: string;
+    creatorSharePercent: string;
+    tdhMarginPercent: string;
     referralProgramEnabled: boolean;
     buyerReferralPercent: string;
     sellerReferralPercent: string;
@@ -72,8 +72,8 @@ export default function SellerPaymentSettingsPage({
     const { data, setData, put, processing, errors, isDirty } = form;
     const [currentTime, setCurrentTime] = useState(() => new Date(serverTime));
     const totalReferralPercent = Number(data.buyerReferralPercent || 0) + Number(data.sellerReferralPercent || 0);
-    const gstPlatformNet = Number(data.gstSellerCommissionPercent || 0) - totalReferralPercent;
-    const nonGstPlatformNet = Number(data.nonGstSellerCommissionPercent || 0) - totalReferralPercent;
+    const splitTotal = Number(data.creatorSharePercent || 0) + Number(data.tdhMarginPercent || 0);
+    const tdhNetAfterReferrals = Number(data.tdhMarginPercent || 0) - totalReferralPercent;
 
     useEffect(() => {
         const timer = window.setInterval(() => setCurrentTime((value) => new Date(value.getTime() + 1000)), 1000);
@@ -131,37 +131,41 @@ export default function SellerPaymentSettingsPage({
 
                 <form onSubmit={submit} className="space-y-5">
                     <AdminFormPanel
-                        title="Marketplace split"
-                        description="Set separate platform commission rates for GST-registered and non-GST sellers."
+                        title="Principal reseller pricing"
+                        description="Split the marketplace price before GST between the creator supply value and TDH margin. This split applies equally to GST and non-GST creators."
                         icon={Percent}
                     >
                         <div className="grid gap-5 sm:grid-cols-2">
                             <NumberField
-                                id="gstSellerCommissionPercent"
-                                label="GST-registered seller commission"
-                                value={data.gstSellerCommissionPercent}
-                                onChange={(value) => setData('gstSellerCommissionPercent', value)}
+                                id="creatorSharePercent"
+                                label="Creator share"
+                                value={data.creatorSharePercent}
+                                onChange={(value) => setData('creatorSharePercent', value)}
                                 suffix="%"
                                 min="0"
                                 max="100"
                                 step="0.01"
-                                error={errors.gstSellerCommissionPercent}
+                                error={errors.creatorSharePercent}
                                 disabled={!canUpdate}
-                                hint={`Before taxes, the seller retains ${(100 - Number(data.gstSellerCommissionPercent || 0)).toFixed(2)}% of the base price.`}
+                                hint="Creator supply value before any applicable creator GST."
                             />
                             <NumberField
-                                id="nonGstSellerCommissionPercent"
-                                label="Non-GST seller commission"
-                                value={data.nonGstSellerCommissionPercent}
-                                onChange={(value) => setData('nonGstSellerCommissionPercent', value)}
+                                id="tdhMarginPercent"
+                                label="TDH margin"
+                                value={data.tdhMarginPercent}
+                                onChange={(value) => setData('tdhMarginPercent', value)}
                                 suffix="%"
                                 min="0"
                                 max="100"
                                 step="0.01"
-                                error={errors.nonGstSellerCommissionPercent}
+                                error={errors.tdhMarginPercent}
                                 disabled={!canUpdate}
-                                hint={`Before commission GST, the seller retains ${(100 - Number(data.nonGstSellerCommissionPercent || 0)).toFixed(2)}% of the base price.`}
+                                hint="Referral rewards, when applicable, are deducted from this margin."
                             />
+                        </div>
+                        <div className={`mt-5 rounded-xl border p-4 text-sm ${Math.abs(splitTotal - 100) < 0.001 ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-red-200 bg-red-50 text-red-800'} dark:bg-transparent`}>
+                            <p className="font-semibold">Configured marketplace split: {splitTotal.toFixed(2)}%</p>
+                            <p className="mt-1 text-xs opacity-80">Creator share and TDH margin must total exactly 100%. There is no minimum TDH net-margin rule.</p>
                         </div>
                         <div className="mt-5 grid gap-5 sm:grid-cols-2">
                             <NumberField
@@ -223,12 +227,11 @@ export default function SellerPaymentSettingsPage({
                                 />
                             </div>
                             <div
-                                className={`rounded-xl border p-4 text-sm ${gstPlatformNet < 0 || nonGstPlatformNet < 0 ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-900'} dark:bg-transparent`}
+                                className={`rounded-xl border p-4 text-sm ${tdhNetAfterReferrals < 0 ? 'border-red-200 bg-red-50 text-red-800' : 'border-emerald-200 bg-emerald-50 text-emerald-900'} dark:bg-transparent`}
                             >
                                 <p className="font-semibold">Maximum referral deduction per order: {totalReferralPercent.toFixed(2)}%</p>
                                 <p className="mt-1 text-xs opacity-80">
-                                    Platform keeps {gstPlatformNet.toFixed(2)}% for a GST seller and {nonGstPlatformNet.toFixed(2)}% for a non-GST
-                                    seller when both referral rewards apply.
+                                    TDH keeps {tdhNetAfterReferrals.toFixed(2)}% when both referral rewards apply. No minimum net-margin value is enforced.
                                 </p>
                             </div>
                         </div>
