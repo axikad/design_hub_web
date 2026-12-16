@@ -109,6 +109,58 @@ class SellerKycApiTest extends TestCase
             ->assertJsonPath('data.sections.3.documents.0.required', false);
     }
 
+    public function test_gst_seller_can_accept_creator_invoice_authorization_with_a_private_signature(): void
+    {
+        Storage::fake('local');
+        $seller = User::factory()->create(['tax_state_code' => '24']);
+        Sanctum::actingAs($seller);
+
+        $signature = $this->post('/api/v1/seller/kyc/invoice-authorization/signature', [
+            'source' => 'drawn',
+            'file' => UploadedFile::fake()->image('signature.png', 480, 180),
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.signature.source', 'drawn');
+
+        $this->get($signature->json('data.signature.previewUrl'))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png');
+
+        $this->post('/api/v1/seller/kyc/documents', [
+            'documentType' => 'gst_certificate',
+            'file' => UploadedFile::fake()->image('gst-certificate.jpg'),
+        ])->assertCreated();
+
+        $this->putJson('/api/v1/seller/kyc/sections/gst', [
+            'gstRegistered' => true,
+            'gstin' => '24ABCDE1234F1Z5',
+            'agreementAccepted' => true,
+            'invoiceAuthorizationAccepted' => true,
+        ])->assertOk()
+            ->assertJsonPath('data.invoiceAuthorization.required', true)
+            ->assertJsonPath('data.invoiceAuthorization.accepted', true)
+            ->assertJsonPath('data.sections.3.status', 'completed');
+
+        $authorization = $seller->sellerProfile->currentInvoiceAuthorization()->firstOrFail();
+        $this->assertNotNull($authorization->accepted_at);
+        $this->assertSame('24ABCDE1234F1Z5', $authorization->gst_snapshot_encrypted['gstin']);
+        $this->assertStringNotContainsString('PNG', Storage::disk('local')->get($authorization->signature_path));
+    }
+
+    public function test_seller_cannot_preview_another_sellers_invoice_signature(): void
+    {
+        Storage::fake('local');
+        $seller = User::factory()->create();
+        Sanctum::actingAs($seller);
+        $this->post('/api/v1/seller/kyc/invoice-authorization/signature', [
+            'source' => 'uploaded',
+            'file' => UploadedFile::fake()->image('signature.jpg'),
+        ])->assertCreated();
+
+        Sanctum::actingAs(User::factory()->create());
+        $this->get('/api/v1/seller/kyc/invoice-authorization/signature/preview')->assertNotFound();
+    }
+
     public function test_approved_section_cannot_be_edited(): void
     {
         $seller = User::factory()->create();

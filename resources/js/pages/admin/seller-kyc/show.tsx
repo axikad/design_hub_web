@@ -48,6 +48,21 @@ type PayoutChangeRequest = {
     submittedAt: string | null;
 };
 
+type InvoiceAuthorization = {
+    required: boolean;
+    id: string | null;
+    status: string;
+    agreementVersion: string | null;
+    agreementText: string | null;
+    acceptedAt: string | null;
+    signatureSource: string | null;
+    signatureName: string | null;
+    signatureMimeType: string | null;
+    signatureUrl: string | null;
+    approvedAt: string | null;
+    approvedBy: string | null;
+};
+
 type Profile = {
     id: number;
     status: string;
@@ -62,6 +77,7 @@ type Profile = {
     taxStateCode: string | null;
     gstRegistered: boolean;
     gstin: string | null;
+    invoiceAuthorization: InvoiceAuthorization;
     address: { addressLine1?: string; addressLine2?: string; city?: string; postalCode?: string };
     bank: { accountHolderName: string | null; accountNumber: string | null; ifsc: string | null; bankName: string | null; upiId: string | null; status: string | null };
     payoutChangeRequest: PayoutChangeRequest | null;
@@ -307,6 +323,65 @@ function DocumentReview({
                     </TooltipProvider>
                 </div>
             </div>
+        </div>
+    );
+}
+
+function InvoiceAuthorizationReview({ authorization }: { authorization: InvoiceAuthorization }) {
+    if (!authorization.required) {
+        return <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">Creator invoice authorization is not required for a non-GST seller.</div>;
+    }
+
+    return (
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold text-slate-950">Creator-to-TDH invoice authorization</p>
+                    <AdminStatusBadge tone={authorization.status === 'approved' ? 'success' : authorization.status === 'needs_correction' ? 'danger' : 'warning'}>
+                        {title(authorization.status)}
+                    </AdminStatusBadge>
+                </div>
+                <p className="mt-3 text-sm leading-6 text-slate-600">{authorization.agreementText || 'Authorization terms are unavailable.'}</p>
+                <div className="mt-4 grid gap-3 text-xs text-slate-500 sm:grid-cols-2">
+                    <p><span className="font-semibold text-slate-700">Version:</span> {authorization.agreementVersion || '—'}</p>
+                    <p><span className="font-semibold text-slate-700">Accepted:</span> {authorization.acceptedAt ? new Date(authorization.acceptedAt).toLocaleString() : 'Not accepted'}</p>
+                    {authorization.approvedAt && <p><span className="font-semibold text-slate-700">Approved:</span> {new Date(authorization.approvedAt).toLocaleString()}</p>}
+                    {authorization.approvedBy && <p><span className="font-semibold text-slate-700">Approved by:</span> {authorization.approvedBy}</p>}
+                </div>
+            </div>
+            {authorization.signatureUrl ? (
+                <Dialog>
+                    <div className="rounded-xl border border-slate-200 bg-white p-3">
+                        <DialogTrigger asChild>
+                            <button type="button" className="group relative h-32 w-full overflow-hidden rounded-lg border border-slate-200 bg-white" aria-label="View creator signature">
+                                <img src={authorization.signatureUrl} alt="Creator handwritten signature" className="h-full w-full object-contain p-3" />
+                                <span className="absolute inset-0 flex items-center justify-center bg-slate-950/0 transition group-hover:bg-slate-950/20">
+                                    <span className="flex items-center gap-2 rounded-full bg-white/95 px-3 py-2 text-xs font-semibold opacity-0 shadow group-hover:opacity-100"><Maximize2 className="size-4" /> View signature</span>
+                                </span>
+                            </button>
+                        </DialogTrigger>
+                        <div className="mt-3 flex items-center justify-between gap-2">
+                            <div>
+                                <p className="text-sm font-semibold text-slate-900">Handwritten signature</p>
+                                <p className="text-xs text-slate-500">{authorization.signatureSource ? title(authorization.signatureSource) : 'Provided'}</p>
+                            </div>
+                            <AdminStatusBadge tone={authorization.acceptedAt ? 'success' : 'warning'}>{authorization.acceptedAt ? 'Accepted' : 'Pending'}</AdminStatusBadge>
+                        </div>
+                    </div>
+                    <DialogContent className="rounded-2xl sm:max-w-3xl">
+                        <DialogHeader><DialogTitle>Creator handwritten signature</DialogTitle><DialogDescription>Private signature supplied for creator-to-TDH invoices.</DialogDescription></DialogHeader>
+                        <div className="flex min-h-72 items-center justify-center rounded-xl border border-slate-200 bg-white p-6">
+                            <img src={authorization.signatureUrl} alt="Creator handwritten signature" className="max-h-[60vh] max-w-full object-contain" />
+                        </div>
+                    </DialogContent>
+                </Dialog>
+            ) : (
+                <div className="rounded-xl border border-dashed border-red-200 bg-red-50/70 p-5">
+                    <FileWarning className="size-5 text-red-500" />
+                    <p className="mt-2 text-sm font-semibold text-red-800">Signature missing</p>
+                    <p className="mt-1 text-xs leading-5 text-red-600">The creator must draw or upload a signature before this GST section can be approved.</p>
+                </div>
+            )}
         </div>
     );
 }
@@ -559,13 +634,17 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                 </>
                             }
                             document={
-                                <div className="max-w-sm">
+                                <div className="space-y-4">
                                     {profile.gstRegistered ? (
-                                        <DocumentReview
-                                            document={document('gst_certificate')}
-                                            label="GST certificate"
-                                            emptyMessage="Optional GST certificate was not provided."
-                                        />
+                                        <>
+                                            <div className="max-w-sm"><DocumentReview
+                                                document={document('gst_certificate')}
+                                                label="GST certificate"
+                                                required
+                                                emptyMessage="Required GST certificate was not provided."
+                                            /></div>
+                                            <InvoiceAuthorizationReview authorization={profile.invoiceAuthorization} />
+                                        </>
                                     ) : (
                                         <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
                                             No GST document is required for this seller.

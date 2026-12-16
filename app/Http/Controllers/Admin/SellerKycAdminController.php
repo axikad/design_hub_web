@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\CreatorInvoiceAuthorization;
 use App\Models\SellerKycDocument;
 use App\Models\SellerProfile;
 use App\Services\SellerKycService;
@@ -49,7 +50,7 @@ class SellerKycAdminController extends Controller
     public function show(SellerProfile $sellerKyc): Response
     {
         $sellerKyc->load([
-            'user', 'payoutAccount', 'documents', 'events.actor', 'reviewer',
+            'user', 'payoutAccount', 'documents', 'events.actor', 'reviewer', 'currentInvoiceAuthorization.approver',
             'payoutChangeRequests' => fn ($query) => $query->where('status', 'pending')->latest('id'),
         ]);
         $address = $sellerKyc->address_encrypted ?? [];
@@ -62,6 +63,7 @@ class SellerKycAdminController extends Controller
             'sellerType' => $sellerKyc->seller_type, 'legalName' => $sellerKyc->legal_name, 'businessName' => $sellerKyc->business_name,
             'pan' => $sellerKyc->pan_encrypted, 'birthOrIncorporationDate' => $sellerKyc->birth_or_incorporation_date?->format('Y-m-d'),
             'taxStateCode' => $sellerKyc->tax_state_code, 'gstRegistered' => $sellerKyc->gst_registered, 'gstin' => $sellerKyc->gstin,
+            'invoiceAuthorization' => $this->invoiceAuthorizationPayload($sellerKyc),
             'address' => $address,
             'bank' => ['accountHolderName' => $sellerKyc->payoutAccount?->account_holder_name, 'accountNumber' => $sellerKyc->payoutAccount?->account_number_encrypted, 'ifsc' => $sellerKyc->payoutAccount?->ifsc_encrypted, 'bankName' => $sellerKyc->payoutAccount?->bank_name, 'upiId' => $sellerKyc->payoutAccount?->upi_id_encrypted, 'status' => $sellerKyc->payoutAccount?->verification_status],
             'payoutChangeRequest' => $payoutChange ? [
@@ -132,6 +134,12 @@ class SellerKycAdminController extends Controller
         if ($validated['status'] === 'needs_action' && blank($validated['note'] ?? null)) {
             return back()->withErrors(['note' => 'Add a note explaining what the seller must correct.']);
         }
+        if ($section === 'gst' && $sellerKyc->gst_registered && $validated['status'] === 'approved') {
+            $authorization = $sellerKyc->currentInvoiceAuthorization()->first();
+            if (! $authorization?->hasSignature() || blank($authorization->accepted_at)) {
+                return back()->withErrors(['gst' => 'The creator must accept the invoice authorization and provide a signature before GST approval.']);
+            }
+        }
 
         DB::transaction(function () use ($request, $sellerKyc, $section, $validated): void {
             $reviews = $sellerKyc->kyc_section_reviews ?? [];
@@ -156,6 +164,14 @@ class SellerKycAdminController extends Controller
             $sellerKyc->documents()->whereIn('document_type', $documentTypes)->update([
                 'verification_status' => $validated['status'] === 'approved' ? 'verified' : $validated['status'],
             ]);
+            if ($section === 'gst' && $sellerKyc->gst_registered) {
+                $authorization = $sellerKyc->currentInvoiceAuthorization()->first();
+                $authorization?->update(match ($validated['status']) {
+                    'approved' => ['status' => 'approved', 'approved_at' => now(), 'approved_by' => $request->user()->id],
+                    'needs_action' => ['status' => 'needs_correction', 'approved_at' => null, 'approved_by' => null],
+                    default => ['status' => 'under_review', 'approved_at' => null, 'approved_by' => null],
+                });
+            }
             $this->kyc->event($sellerKyc, $request->user(), "section_{$section}_review", null, $validated['status'], $validated['note'] ?? null);
         });
 
@@ -183,6 +199,22 @@ class SellerKycAdminController extends Controller
         ]);
     }
 
+    public function previewInvoiceAuthorizationSignature(SellerProfile $sellerKyc): HttpResponse
+    {
+        $authorization = $sellerKyc->currentInvoiceAuthorization()->first();
+        abort_unless($authorization?->hasSignature(), 404);
+        abort_unless(in_array($authorization->signature_mime_type, ['image/jpeg', 'image/png', 'image/webp'], true), 415);
+        $binary = $this->signatureContents($authorization);
+
+        return response($binary, 200, [
+            'Content-Type' => $authorization->signature_mime_type,
+            'Content-Disposition' => HeaderUtils::makeDisposition('inline', $authorization->signature_original_name ?: 'creator-signature', 'creator-signature'),
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Pragma' => 'no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     private function documentContents(SellerKycDocument $document): string
     {
         abort_unless(Storage::disk($document->private_disk)->exists($document->encrypted_path), 404);
@@ -191,6 +223,36 @@ class SellerKycAdminController extends Controller
         abort_if($binary === false || ! hash_equals($document->sha256, hash('sha256', $binary)), 409, 'Document integrity check failed.');
 
         return $binary;
+    }
+
+    private function signatureContents(CreatorInvoiceAuthorization $authorization): string
+    {
+        abort_unless(Storage::disk($authorization->signature_disk)->exists($authorization->signature_path), 404);
+        $encrypted = Storage::disk($authorization->signature_disk)->get($authorization->signature_path);
+        $binary = base64_decode(Crypt::decryptString($encrypted), true);
+        abort_if($binary === false || ! hash_equals($authorization->signature_sha256, hash('sha256', $binary)), 409, 'Signature integrity check failed.');
+
+        return $binary;
+    }
+
+    private function invoiceAuthorizationPayload(SellerProfile $profile): array
+    {
+        $authorization = $profile->currentInvoiceAuthorization;
+
+        return [
+            'required' => (bool) $profile->gst_registered,
+            'id' => $authorization?->public_id,
+            'status' => $authorization?->status ?? 'not_started',
+            'agreementVersion' => $authorization?->agreement_version,
+            'agreementText' => $authorization?->agreement_text_snapshot,
+            'acceptedAt' => $authorization?->accepted_at?->toIso8601String(),
+            'signatureSource' => $authorization?->signature_source,
+            'signatureName' => $authorization?->signature_original_name,
+            'signatureMimeType' => $authorization?->signature_mime_type,
+            'signatureUrl' => $authorization?->hasSignature() ? route('admin.seller-kyc.invoice-authorization.signature', $profile) : null,
+            'approvedAt' => $authorization?->approved_at?->toIso8601String(),
+            'approvedBy' => $authorization?->approver?->name,
+        ];
     }
 
     private function statuses(): array

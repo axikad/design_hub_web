@@ -55,6 +55,16 @@ class SellerProfile extends Model
         return $this->hasMany(SellerKycDocument::class);
     }
 
+    public function invoiceAuthorizations(): HasMany
+    {
+        return $this->hasMany(CreatorInvoiceAuthorization::class);
+    }
+
+    public function currentInvoiceAuthorization(): HasOne
+    {
+        return $this->hasOne(CreatorInvoiceAuthorization::class)->latestOfMany();
+    }
+
     public function events(): HasMany
     {
         return $this->hasMany(SellerKycEvent::class)->latest('id');

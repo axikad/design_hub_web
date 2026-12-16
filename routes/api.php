@@ -150,6 +150,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::post('seller/kyc/documents', [SellerKycController::class, 'uploadDocument']);
         Route::get('seller/kyc/documents/{documentId}/preview', [SellerKycController::class, 'previewDocument']);
         Route::delete('seller/kyc/documents/{documentId}', [SellerKycController::class, 'deleteDocument']);
+        Route::post('seller/kyc/invoice-authorization/signature', [SellerKycController::class, 'uploadInvoiceAuthorizationSignature']);
+        Route::get('seller/kyc/invoice-authorization/signature/preview', [SellerKycController::class, 'previewInvoiceAuthorizationSignature']);
+        Route::delete('seller/kyc/invoice-authorization/signature', [SellerKycController::class, 'deleteInvoiceAuthorizationSignature']);
         Route::get('seller/payout-account', [SellerPayoutChangeRequestController::class, 'show']);
         Route::post('seller/payout-account/change-request', [SellerPayoutChangeRequestController::class, 'store']);
         Route::delete('seller/payout-account/change-request', [SellerPayoutChangeRequestController::class, 'destroy']);

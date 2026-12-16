@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\CreatorInvoiceAuthorization;
 use App\Models\SellerKycDocument;
 use App\Models\SellerProfile;
 use App\Models\User;
@@ -60,6 +61,47 @@ class SellerKycAdminTest extends TestCase
         $profile->refresh();
         $this->assertSame('approved', $profile->kyc_section_reviews['identity']['status']);
         $this->assertSame($admin->id, $profile->kyc_section_reviews['identity']['reviewedBy']);
+    }
+
+    public function test_admin_can_preview_and_approve_a_creator_invoice_authorization(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->superAdmin()->create();
+        $seller = User::factory()->create();
+        $profile = SellerProfile::query()->create(['user_id' => $seller->id, 'kyc_status' => 'under_review', 'gst_registered' => true]);
+        $contents = 'private-signature-image';
+        $path = 'seller-kyc/test/creator-signature.enc';
+        Storage::disk('local')->put($path, Crypt::encryptString(base64_encode($contents)));
+        $authorization = CreatorInvoiceAuthorization::query()->create([
+            'seller_profile_id' => $profile->id,
+            'status' => 'under_review',
+            'agreement_version' => '2026-12-16',
+            'agreement_text_snapshot' => 'Authorization terms',
+            'agreement_sha256' => hash('sha256', 'Authorization terms'),
+            'signature_disk' => 'local',
+            'signature_path' => $path,
+            'signature_original_name' => 'signature.png',
+            'signature_mime_type' => 'image/png',
+            'signature_size_bytes' => strlen($contents),
+            'signature_sha256' => hash('sha256', $contents),
+            'signature_source' => 'drawn',
+            'accepted_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.seller-kyc.invoice-authorization.signature', $profile))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertContent($contents);
+
+        $this->actingAs($admin)
+            ->put(route('admin.seller-kyc.sections.review', [$profile, 'gst']), ['status' => 'approved'])
+            ->assertRedirect();
+
+        $authorization->refresh();
+        $this->assertSame('approved', $authorization->status);
+        $this->assertSame($admin->id, $authorization->approved_by);
+        $this->assertNotNull($authorization->approved_at);
     }
 
     public function test_address_review_updates_aadhaar_documents_but_not_legacy_address_proof(): void

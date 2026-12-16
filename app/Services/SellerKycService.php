@@ -57,7 +57,7 @@ class SellerKycService
     public function submit(User $user): SellerProfile
     {
         return DB::transaction(function () use ($user): SellerProfile {
-            $profile = $this->profile($user)->load(['payoutAccount', 'documents']);
+            $profile = $this->profile($user)->load(['payoutAccount', 'documents', 'currentInvoiceAuthorization']);
             $address = $profile->address_encrypted ?? [];
             $missing = [];
             foreach ([
@@ -87,6 +87,12 @@ class SellerKycService
             if ($profile->gst_registered && ! $documentTypes->contains('gst_certificate')) {
                 $missing[] = 'GST certificate';
             }
+            if ($profile->gst_registered && blank($profile->currentInvoiceAuthorization?->accepted_at)) {
+                $missing[] = 'creator invoice authorization';
+            }
+            if ($profile->gst_registered && ! $profile->currentInvoiceAuthorization?->hasSignature()) {
+                $missing[] = 'creator signature';
+            }
             if ($missing !== []) {
                 throw ValidationException::withMessages(['kyc' => 'Complete: '.implode(', ', $missing).'.']);
             }
@@ -96,6 +102,9 @@ class SellerKycService
                 'kyc_status' => 'under_review', 'kyc_submitted_at' => now(),
                 'kyc_verified_at' => null, 'kyc_rejected_at' => null, 'review_note' => null,
             ]);
+            if ($profile->gst_registered) {
+                $profile->currentInvoiceAuthorization?->update(['status' => 'under_review']);
+            }
             $this->event($profile, $user, 'submitted', $from, 'under_review');
 
             return $profile->refresh();
