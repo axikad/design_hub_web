@@ -84,7 +84,7 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 - [x] Add an editable TDH margin setting and a read-only calculated creator share.
 - [x] Calculate creator share as 100% minus TDH margin.
 - [x] Validate that referral rewards cannot exceed the TDH margin.
-- [ ] Add buyer GST configuration for TDH sales.
+- [x] Add buyer GST configuration for TDH sales.
 - [x] Add creator-to-TDH GST configuration.
 - [ ] Add principal-reseller terms version and effective date.
 - [ ] Add the private TDH tax-profile settings panel.
@@ -114,10 +114,10 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 
 ### F. Buyer checkout and invoices
 
-- [ ] Calculate buyer GST from TDH's tax state and the buyer's place of supply.
-- [ ] Apply buyer GST regardless of the creator's GST-registration status.
-- [ ] Keep optional buyer GSTIN behaviour working.
-- [ ] Prevent buyer GST from entering creator earnings.
+- [x] Calculate buyer GST from TDH's tax state and the buyer's place of supply.
+- [x] Apply buyer GST regardless of the creator's GST-registration status.
+- [x] Keep optional buyer GSTIN behaviour working.
+- [x] Prevent buyer GST from entering creator earnings.
 - [ ] Change the buyer invoice issuer from the creator to TDH.
 - [ ] Snapshot TDH, buyer, item, tax and payment details on the invoice.
 - [ ] Add the pricing-model version to the buyer invoice record.

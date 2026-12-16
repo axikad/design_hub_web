@@ -4129,7 +4129,7 @@
                             }
                         ],
                         "url": "{{base_url}}/payments/checkout-preview?designId={{design_id}}&buyerStateCode=24",
-                        "description": "Returns the backend-calculated buyer checkout breakdown before Razorpay is opened. Send exactly one designId or folderId. buyerStateCode is the two-digit Indian GST state code; the response returns CGST + SGST for same-state supply or IGST for interstate supply."
+                        "description": "Returns the backend-calculated buyer checkout breakdown before Razorpay is opened. Send exactly one designId, folderId or catalogId. TDH charges buyer GST regardless of the creator's GST status. buyerStateCode is the two-digit Indian GST place-of-supply code; the response returns CGST + SGST when it matches TDH's state or IGST for interstate supply."
                     },
                     "response": [
                         {
@@ -4149,7 +4149,7 @@
                             "_postman_previewlanguage": "json",
                             "header": [],
                             "cookie": [],
-                            "body": "{\n    \"success\": true,\n    \"message\": \"Buyer checkout breakdown calculated successfully.\",\n    \"data\": {\n        \"currency\": \"INR\",\n        \"paymentEnvironment\": \"test\",\n        \"isTestMode\": true,\n        \"item\": {\n            \"type\": \"design\",\n            \"id\": \"design_example\",\n            \"name\": \"Example Design\"\n        },\n        \"itemPricePaise\": 10000,\n        \"taxes\": {\n            \"enabled\": false,\n            \"totalPaise\": 0,\n            \"lines\": []\n        },\n        \"buyerFee\": {\n            \"enabled\": false,\n            \"amountPaise\": 0\n        },\n        \"totalPayablePaise\": 10000,\n        \"notice\": \"No tax or additional buyer fee is currently applied. The final payable amount is calculated by the backend.\"\n    }\n}"
+                            "body": "{\n    \"success\": true,\n    \"message\": \"Buyer checkout breakdown calculated successfully.\",\n    \"data\": {\n        \"currency\": \"INR\",\n        \"paymentEnvironment\": \"test\",\n        \"isTestMode\": true,\n        \"item\": {\n            \"type\": \"design\",\n            \"id\": \"design_example\",\n            \"name\": \"Example Design\"\n        },\n        \"itemPricePaise\": 10000,\n        \"taxes\": {\n            \"enabled\": true,\n            \"supplierType\": \"platform\",\n            \"supplierName\": \"Textile Design Hub\",\n            \"supplierStateCode\": \"24\",\n            \"supplyType\": \"intra_state\",\n            \"totalPaise\": 1800,\n            \"lines\": [\n                {\"type\": \"cgst\", \"percent\": 9, \"amountPaise\": 900},\n                {\"type\": \"sgst\", \"percent\": 9, \"amountPaise\": 900}\n            ]\n        },\n        \"buyerFee\": {\n            \"enabled\": false,\n            \"amountPaise\": 0\n        },\n        \"totalPayablePaise\": 11800,\n        \"notice\": \"India GST is charged by Textile Design Hub and calculated from the TDH and buyer billing states.\"\n    }\n}"
                         }
                     ]
                 },
@@ -4186,7 +4186,7 @@
                             "raw": "{\n  \"designId\": \"{{design_id}}\",\n  \"billingDetails\": {\n    \"stateCode\": \"24\",\n    \"hasGstin\": false,\n    \"legalName\": \"Example Buyer\",\n    \"addressLine1\": \"Ring Road\",\n    \"city\": \"Surat\",\n    \"postalCode\": \"395002\",\n    \"saveToProfile\": false\n  }\n}"
                         },
                         "url": "{{base_url}}/payments/orders",
-                        "description": "Requires Razorpay keys. billingDetails is optional for non-taxable checkout, stateCode is required when buyer GST applies, GSTIN is optional, and saveToProfile must be explicitly true to update the buyer profile. The backend calculates all tax amounts and stores an immutable billing snapshot on the payment order."
+                        "description": "Requires Razorpay keys. TDH charges buyer GST regardless of the creator's GST status. billingDetails is optional; when omitted, the backend uses the saved buyer state or TDH state fallback. GSTIN invoice details are optional, and saveToProfile must be explicitly true to update the buyer profile. The backend calculates all tax amounts and stores immutable billing and TDH tax snapshots on the payment order."
                     },
                     "response": [
                         {

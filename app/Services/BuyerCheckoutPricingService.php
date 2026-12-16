@@ -24,7 +24,7 @@ class BuyerCheckoutPricingService
         $split = $this->principalPricing->calculate($itemPricePaise);
         $tax = $this->gst->buyerTax(
             $itemPricePaise,
-            $seller,
+            $this->settings->tdhTaxStateCode(),
             $buyerStateCode,
             $this->settings->buyerGstEnabled(),
             $this->settings->buyerGstBasisPoints(),
@@ -63,7 +63,11 @@ class BuyerCheckoutPricingService
             ],
             'taxes' => [
                 'enabled' => $tax['enabled'],
+                'supplierType' => 'platform',
+                'supplierName' => 'Textile Design Hub',
                 'supplyType' => $tax['gst_supply_type'],
+                'supplierStateCode' => $tax['seller_state_code'],
+                'supplierStateName' => $tax['seller_state_name'],
                 'sellerStateCode' => $tax['seller_state_code'],
                 'sellerStateName' => $tax['seller_state_name'],
                 'buyerStateCode' => $tax['buyer_state_code'],
@@ -77,7 +81,7 @@ class BuyerCheckoutPricingService
             ],
             'totalPayablePaise' => $tax['total_payable_paise'],
             'notice' => $tax['enabled']
-                ? 'India GST is calculated by the backend from the seller and buyer billing states.'
+                ? 'India GST is charged by Textile Design Hub and calculated from the TDH and buyer billing states.'
                 : 'No buyer GST is applied to this listing. The final payable amount is calculated by the backend.',
         ];
     }

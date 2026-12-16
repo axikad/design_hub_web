@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\User;
 use App\Support\IndiaGstState;
 use InvalidArgumentException;
 
@@ -11,20 +10,19 @@ class IndiaGstCalculator
     /** @return array<string, int|string|bool|null> */
     public function buyerTax(
         int $taxableAmountPaise,
-        ?User $seller,
+        ?string $supplierStateCode,
         ?string $buyerStateCode,
         bool $enabled,
         int $basisPoints,
     ): array {
-        $applies = $enabled && $basisPoints > 0 && $seller?->gst_registered;
+        $applies = $enabled && $basisPoints > 0;
 
         if (! $applies) {
-            return $this->emptyBuyerTax($taxableAmountPaise, $seller?->tax_state_code, $buyerStateCode);
+            return $this->emptyBuyerTax($taxableAmountPaise, $supplierStateCode, $buyerStateCode);
         }
 
-        $sellerStateCode = $seller?->tax_state_code;
-        if (! in_array($sellerStateCode, IndiaGstState::codes(), true)) {
-            throw new InvalidArgumentException('The seller must configure a valid Indian GST state before GST checkout can be used.');
+        if (! in_array($supplierStateCode, IndiaGstState::codes(), true)) {
+            throw new InvalidArgumentException('TDH must configure a valid Indian GST state before GST checkout can be used.');
         }
 
         if (! in_array($buyerStateCode, IndiaGstState::codes(), true)) {
@@ -32,7 +30,7 @@ class IndiaGstCalculator
         }
 
         $gstPaise = $this->percentage($taxableAmountPaise, $basisPoints);
-        $sameState = $sellerStateCode === $buyerStateCode;
+        $sameState = $supplierStateCode === $buyerStateCode;
         $cgstPaise = $sameState ? intdiv($gstPaise, 2) : 0;
         $sgstPaise = $sameState ? $gstPaise - $cgstPaise : 0;
         $igstPaise = $sameState ? 0 : $gstPaise;
@@ -46,8 +44,8 @@ class IndiaGstCalculator
             'sgst_paise' => $sgstPaise,
             'igst_paise' => $igstPaise,
             'gst_supply_type' => $sameState ? 'intra_state' : 'inter_state',
-            'seller_state_code' => $sellerStateCode,
-            'seller_state_name' => IndiaGstState::name($sellerStateCode),
+            'seller_state_code' => $supplierStateCode,
+            'seller_state_name' => IndiaGstState::name($supplierStateCode),
             'buyer_state_code' => $buyerStateCode,
             'buyer_state_name' => IndiaGstState::name($buyerStateCode),
             'total_payable_paise' => $taxableAmountPaise + $gstPaise,
@@ -71,7 +69,7 @@ class IndiaGstCalculator
     }
 
     /** @return array<string, int|string|bool|null> */
-    private function emptyBuyerTax(int $taxableAmountPaise, ?string $sellerStateCode, ?string $buyerStateCode): array
+    private function emptyBuyerTax(int $taxableAmountPaise, ?string $supplierStateCode, ?string $buyerStateCode): array
     {
         return [
             'enabled' => false,
@@ -82,8 +80,8 @@ class IndiaGstCalculator
             'sgst_paise' => 0,
             'igst_paise' => 0,
             'gst_supply_type' => 'none',
-            'seller_state_code' => $sellerStateCode,
-            'seller_state_name' => IndiaGstState::name($sellerStateCode),
+            'seller_state_code' => $supplierStateCode,
+            'seller_state_name' => IndiaGstState::name($supplierStateCode),
             'buyer_state_code' => $buyerStateCode,
             'buyer_state_name' => IndiaGstState::name($buyerStateCode),
             'total_payable_paise' => $taxableAmountPaise,

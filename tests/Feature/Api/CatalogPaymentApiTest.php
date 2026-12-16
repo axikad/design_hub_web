@@ -27,13 +27,13 @@ class CatalogPaymentApiTest extends TestCase
         $service->shouldReceive('createOrder')->once()->with(
             $buyer,
             Mockery::on(fn (Catalog $argument) => $argument->is($catalog)),
-            null,
+            '24',
             Mockery::type('array'),
         )->andReturn([
             'catalogId' => $catalog->public_id,
             'orderId' => 'order_catalog_test',
             'keyId' => 'rzp_test_public_key',
-            'amount' => 29900,
+            'amount' => 35282,
             'currency' => 'INR',
         ]);
         $this->app->instance(RazorpayCatalogPaymentService::class, $service);
@@ -42,15 +42,16 @@ class CatalogPaymentApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.catalogId', $catalog->public_id)
             ->assertJsonPath('data.orderId', 'order_catalog_test')
-            ->assertJsonPath('data.amount', 29900)
+            ->assertJsonPath('data.amount', 35282)
             ->assertJsonPath('data.currency', 'INR')
             ->assertJsonPath('data.checkoutBreakdown.item.type', 'catalog')
             ->assertJsonPath('data.checkoutBreakdown.item.id', $catalog->public_id)
             ->assertJsonPath('data.checkoutBreakdown.itemPricePaise', 29900)
-            ->assertJsonPath('data.checkoutBreakdown.taxes.enabled', false)
-            ->assertJsonPath('data.checkoutBreakdown.taxes.totalPaise', 0)
+            ->assertJsonPath('data.checkoutBreakdown.taxes.enabled', true)
+            ->assertJsonPath('data.checkoutBreakdown.taxes.supplierType', 'platform')
+            ->assertJsonPath('data.checkoutBreakdown.taxes.totalPaise', 5382)
             ->assertJsonPath('data.checkoutBreakdown.buyerFee.amountPaise', 0)
-            ->assertJsonPath('data.checkoutBreakdown.totalPayablePaise', 29900);
+            ->assertJsonPath('data.checkoutBreakdown.totalPayablePaise', 35282);
 
         $this->assertIsInt($response->json('data.amount'));
         $this->assertSame(

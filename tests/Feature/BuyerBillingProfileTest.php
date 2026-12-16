@@ -54,7 +54,7 @@ class BuyerBillingProfileTest extends TestCase
         $this->assertNotSame($first['hash'], $changed['hash']);
     }
 
-    public function test_saved_profile_prefills_checkout_without_being_resaved(): void
+    public function test_saved_profile_provides_state_fallback_without_automatically_requesting_gstin_invoice(): void
     {
         $buyer = User::factory()->create();
         $service = app(BuyerBillingService::class);
@@ -73,7 +73,8 @@ class BuyerBillingProfileTest extends TestCase
         $prefilled = $service->prepare($buyer->fresh(), null);
 
         $this->assertSame('27', $prefilled['snapshot']['stateCode']);
-        $this->assertSame('27AAPFU0939F1ZV', $prefilled['snapshot']['gstin']);
+        $this->assertFalse($prefilled['snapshot']['hasGstin']);
+        $this->assertNull($prefilled['snapshot']['gstin']);
         $this->assertFalse($prefilled['saveToProfile']);
     }
 }

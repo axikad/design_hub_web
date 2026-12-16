@@ -369,7 +369,7 @@ export default function SellerPaymentSettingsPage({
                         <div className="grid gap-4 sm:grid-cols-2">
                             <TaxSetting
                                 id="buyerGst"
-                                title="GST on design and folder purchases"
+                                title="TDH-to-buyer GST"
                                 checked={data.buyerGstEnabled}
                                 onCheckedChange={(checked) => setData('buyerGstEnabled', checked)}
                                 value={data.buyerGstPercent}

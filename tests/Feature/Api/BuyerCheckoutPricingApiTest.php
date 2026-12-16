@@ -14,7 +14,7 @@ class BuyerCheckoutPricingApiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_buyer_can_preview_design_checkout_without_tax_or_buyer_fee(): void
+    public function test_buyer_gst_applies_when_creator_is_not_gst_registered(): void
     {
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
@@ -31,12 +31,18 @@ class BuyerCheckoutPricingApiTest extends TestCase
             ->assertJsonPath('data.item.id', $design->public_id)
             ->assertJsonPath('data.item.name', 'Buyer Preview Design')
             ->assertJsonPath('data.itemPricePaise', 10000)
-            ->assertJsonPath('data.taxes.enabled', false)
-            ->assertJsonPath('data.taxes.totalPaise', 0)
-            ->assertJsonCount(0, 'data.taxes.lines')
+            ->assertJsonPath('data.taxes.enabled', true)
+            ->assertJsonPath('data.taxes.supplierType', 'platform')
+            ->assertJsonPath('data.taxes.supplierName', 'Textile Design Hub')
+            ->assertJsonPath('data.taxes.supplierStateCode', '24')
+            ->assertJsonPath('data.taxes.totalPaise', 1800)
+            ->assertJsonPath('data.taxes.lines.0.type', 'cgst')
+            ->assertJsonPath('data.taxes.lines.0.amountPaise', 900)
+            ->assertJsonPath('data.taxes.lines.1.type', 'sgst')
+            ->assertJsonPath('data.taxes.lines.1.amountPaise', 900)
             ->assertJsonPath('data.buyerFee.enabled', false)
             ->assertJsonPath('data.buyerFee.amountPaise', 0)
-            ->assertJsonPath('data.totalPayablePaise', 10000);
+            ->assertJsonPath('data.totalPayablePaise', 11800);
     }
 
     public function test_buyer_can_preview_folder_checkout_without_payment_provider_keys(): void
@@ -57,7 +63,7 @@ class BuyerCheckoutPricingApiTest extends TestCase
             ->assertJsonPath('data.item.id', $folder->public_id)
             ->assertJsonPath('data.item.name', 'Buyer Preview Folder')
             ->assertJsonPath('data.itemPricePaise', 29900)
-            ->assertJsonPath('data.totalPayablePaise', 29900);
+            ->assertJsonPath('data.totalPayablePaise', 35282);
     }
 
     public function test_same_state_checkout_splits_india_gst_into_cgst_and_sgst(): void
@@ -106,14 +112,10 @@ class BuyerCheckoutPricingApiTest extends TestCase
             ->assertJsonPath('data.totalPayablePaise', 11800);
     }
 
-    public function test_taxable_checkout_without_billing_details_uses_seller_state_fallback(): void
+    public function test_taxable_checkout_without_billing_details_uses_tdh_state_fallback(): void
     {
         $this->enableBuyerGst();
-        $seller = User::factory()->create([
-            'tax_state_code' => '24',
-            'gst_registered' => true,
-            'gstin' => '24AAAAA0000A1Z5',
-        ]);
+        $seller = User::factory()->create(['tax_state_code' => '27', 'gst_registered' => false]);
         $design = $this->designOwnedBy($seller, 10000);
         Sanctum::actingAs(User::factory()->create());
 
@@ -123,6 +125,7 @@ class BuyerCheckoutPricingApiTest extends TestCase
             ->assertJsonPath('data.billingDetails.stateCode', '24')
             ->assertJsonPath('data.taxes.enabled', true)
             ->assertJsonPath('data.taxes.supplyType', 'intra_state')
+            ->assertJsonPath('data.taxes.supplierStateCode', '24')
             ->assertJsonPath('data.taxes.totalPaise', 1800)
             ->assertJsonPath('data.totalPayablePaise', 11800);
     }

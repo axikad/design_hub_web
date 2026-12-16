@@ -46,15 +46,15 @@ class RazorpayPaymentApiTest extends TestCase
         $service->shouldReceive('createOrder')->once()->with(
             $buyer,
             Mockery::on(fn (Design $argument) => $argument->is($design)),
-            null,
+            '24',
             Mockery::on(fn (array $billing) => ($billing['snapshot']['hasGstin'] ?? null) === false
                 && array_key_exists('stateCode', $billing['snapshot'])
-                && $billing['snapshot']['stateCode'] === null),
+                && $billing['snapshot']['stateCode'] === '24'),
         )->andReturn([
             'designId' => $design->public_id,
             'orderId' => 'order_test123',
             'keyId' => 'rzp_test_public_key',
-            'amount' => 29900,
+            'amount' => 35282,
             'currency' => 'INR',
         ]);
         $this->app->instance(RazorpayPaymentService::class, $service);
@@ -68,7 +68,7 @@ class RazorpayPaymentApiTest extends TestCase
                     'designId' => $design->public_id,
                     'orderId' => 'order_test123',
                     'keyId' => 'rzp_test_public_key',
-                    'amount' => 29900,
+                    'amount' => 35282,
                     'currency' => 'INR',
                     'checkoutBreakdown' => [
                         'currency' => 'INR',
@@ -81,21 +81,24 @@ class RazorpayPaymentApiTest extends TestCase
                         ],
                         'itemPricePaise' => 29900,
                         'taxes' => [
-                            'enabled' => false,
-                            'supplyType' => 'none',
-                            'sellerStateCode' => null,
-                            'sellerStateName' => null,
-                            'buyerStateCode' => null,
-                            'buyerStateName' => null,
-                            'totalPaise' => 0,
-                            'lines' => [],
+                            'enabled' => true,
+                            'supplierType' => 'platform',
+                            'supplierName' => 'Textile Design Hub',
+                            'supplierStateCode' => '24',
+                            'supplierStateName' => 'Gujarat',
+                            'supplyType' => 'intra_state',
+                            'sellerStateCode' => '24',
+                            'sellerStateName' => 'Gujarat',
+                            'buyerStateCode' => '24',
+                            'buyerStateName' => 'Gujarat',
+                            'totalPaise' => 5382,
                         ],
                         'buyerFee' => [
                             'enabled' => false,
                             'amountPaise' => 0,
                         ],
-                        'totalPayablePaise' => 29900,
-                        'notice' => 'No buyer GST is applied to this listing. The final payable amount is calculated by the backend.',
+                        'totalPayablePaise' => 35282,
+                        'notice' => 'India GST is charged by Textile Design Hub and calculated from the TDH and buyer billing states.',
                     ],
                 ],
             ]);
