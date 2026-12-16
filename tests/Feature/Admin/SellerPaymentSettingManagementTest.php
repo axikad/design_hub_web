@@ -108,14 +108,12 @@ class SellerPaymentSettingManagementTest extends TestCase
         $this->actingAs($admin)
             ->from(route('admin.settings.seller-payments.edit'))
             ->put(route('admin.settings.seller-payments.update'), $this->validPayload([
-                'creatorSharePercent' => '101',
                 'tdhMarginPercent' => '-1',
                 'earningHoldDays' => -1,
                 'minimumWithdrawalRupees' => '0',
             ]))
             ->assertRedirect(route('admin.settings.seller-payments.edit'))
             ->assertSessionHasErrors([
-                'creatorSharePercent',
                 'tdhMarginPercent',
                 'earningHoldDays',
                 'minimumWithdrawalRupees',
@@ -144,16 +142,20 @@ class SellerPaymentSettingManagementTest extends TestCase
         $this->assertDatabaseHas('settlement_cycles', ['start_day' => 5, 'end_day' => 31, 'settlement_day' => 3]);
     }
 
-    public function test_creator_share_and_tdh_margin_must_total_one_hundred_percent(): void
+    public function test_creator_share_is_derived_from_the_tdh_margin(): void
     {
         $admin = User::factory()->superAdmin()->create();
 
         $this->actingAs($admin)
             ->put(route('admin.settings.seller-payments.update'), $this->validPayload([
-                'creatorSharePercent' => '80.00',
                 'tdhMarginPercent' => '15.00',
             ]))
-            ->assertSessionHasErrors(['creatorSharePercent', 'tdhMarginPercent']);
+            ->assertSessionHasNoErrors();
+
+        $settings = SiteSetting::current()->fresh();
+
+        $this->assertSame(8500, $settings->creator_share_basis_points);
+        $this->assertSame(1500, $settings->tdh_margin_basis_points);
     }
 
     public function test_referral_rewards_cannot_exceed_the_tdh_margin(): void

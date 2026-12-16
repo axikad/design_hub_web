@@ -60,7 +60,6 @@ class SellerPaymentSettingController extends Controller
     {
         $validated = $request->validate([
             'sellerPayoutsEnabled' => ['required', 'boolean'],
-            'creatorSharePercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
             'tdhMarginPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
             'referralProgramEnabled' => ['required', 'boolean'],
             'buyerReferralPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
@@ -77,14 +76,8 @@ class SellerPaymentSettingController extends Controller
             'settlementCycles.*.settlementDay' => ['required', 'integer', 'between:1,31'],
         ]);
 
-        $creatorShareBasisPoints = $this->percentToBasisPoints($validated['creatorSharePercent']);
         $tdhMarginBasisPoints = $this->percentToBasisPoints($validated['tdhMarginPercent']);
-        if ($creatorShareBasisPoints + $tdhMarginBasisPoints !== 10000) {
-            throw ValidationException::withMessages([
-                'creatorSharePercent' => 'Creator share and TDH margin must total exactly 100%.',
-                'tdhMarginPercent' => 'Creator share and TDH margin must total exactly 100%.',
-            ]);
-        }
+        $creatorShareBasisPoints = 10000 - $tdhMarginBasisPoints;
 
         $totalReferralPercent = (float) $validated['buyerReferralPercent'] + (float) $validated['sellerReferralPercent'];
         if ($validated['referralProgramEnabled'] && $totalReferralPercent > (float) $validated['tdhMarginPercent']) {

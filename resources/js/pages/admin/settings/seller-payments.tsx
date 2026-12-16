@@ -72,8 +72,18 @@ export default function SellerPaymentSettingsPage({
     const { data, setData, put, processing, errors, isDirty } = form;
     const [currentTime, setCurrentTime] = useState(() => new Date(serverTime));
     const totalReferralPercent = Number(data.buyerReferralPercent || 0) + Number(data.sellerReferralPercent || 0);
-    const splitTotal = Number(data.creatorSharePercent || 0) + Number(data.tdhMarginPercent || 0);
     const tdhNetAfterReferrals = Number(data.tdhMarginPercent || 0) - totalReferralPercent;
+
+    const updateTdhMargin = (value: string) => {
+        const margin = Number(value);
+        const creatorShare = Number.isFinite(margin) ? (100 - margin).toFixed(2) : '100.00';
+
+        setData((current) => ({
+            ...current,
+            tdhMarginPercent: value,
+            creatorSharePercent: creatorShare,
+        }));
+    };
 
     useEffect(() => {
         const timer = window.setInterval(() => setCurrentTime((value) => new Date(value.getTime() + 1000)), 1000);
@@ -137,23 +147,10 @@ export default function SellerPaymentSettingsPage({
                     >
                         <div className="grid gap-5 sm:grid-cols-2">
                             <NumberField
-                                id="creatorSharePercent"
-                                label="Creator share"
-                                value={data.creatorSharePercent}
-                                onChange={(value) => setData('creatorSharePercent', value)}
-                                suffix="%"
-                                min="0"
-                                max="100"
-                                step="0.01"
-                                error={errors.creatorSharePercent}
-                                disabled={!canUpdate}
-                                hint="Creator supply value before any applicable creator GST."
-                            />
-                            <NumberField
                                 id="tdhMarginPercent"
                                 label="TDH margin"
                                 value={data.tdhMarginPercent}
-                                onChange={(value) => setData('tdhMarginPercent', value)}
+                                onChange={updateTdhMargin}
                                 suffix="%"
                                 min="0"
                                 max="100"
@@ -162,10 +159,16 @@ export default function SellerPaymentSettingsPage({
                                 disabled={!canUpdate}
                                 hint="Referral rewards, when applicable, are deducted from this margin."
                             />
-                        </div>
-                        <div className={`mt-5 rounded-xl border p-4 text-sm ${Math.abs(splitTotal - 100) < 0.001 ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-red-200 bg-red-50 text-red-800'} dark:bg-transparent`}>
-                            <p className="font-semibold">Configured marketplace split: {splitTotal.toFixed(2)}%</p>
-                            <p className="mt-1 text-xs opacity-80">Creator share and TDH margin must total exactly 100%. There is no minimum TDH net-margin rule.</p>
+                            <NumberField
+                                id="creatorSharePercent"
+                                label="Creator share (automatic)"
+                                value={data.creatorSharePercent}
+                                onChange={() => undefined}
+                                suffix="%"
+                                error={errors.creatorSharePercent}
+                                disabled
+                                hint="Automatically calculated as 100% minus the TDH margin."
+                            />
                         </div>
                         <div className="mt-5 grid gap-5 sm:grid-cols-2">
                             <NumberField

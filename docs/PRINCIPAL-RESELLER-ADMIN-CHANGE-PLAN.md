@@ -30,7 +30,7 @@ Recorded decisions:
 - TDH will operate under the principal reseller model.
 - TDH will issue the TDH-to-buyer invoice.
 - The marketplace price entered for a listing is the pre-GST base price.
-- The initial commercial split is 80% creator supply value and 20% TDH margin. Both values remain admin-configurable for future orders.
+- The initial commercial split is 80% creator supply value and 20% TDH margin. Admin changes the TDH margin for future orders; the creator share is calculated automatically as the balance to 100%.
 - No minimum TDH net-margin rule is enforced after referral deductions.
 - TDH-to-buyer supplies will use the planned default SAC 997333 at 18% GST.
 - Creator-to-TDH supplies will use the planned default SAC 997333 at 18% GST for GST-registered creators.
@@ -81,8 +81,8 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 ### D. Admin principal-reseller settings
 
 - [x] Add the Principal reseller pricing settings panel.
-- [x] Add creator share and TDH margin settings.
-- [x] Validate that creator share plus TDH margin equals 100%.
+- [x] Add an editable TDH margin setting and a read-only calculated creator share.
+- [x] Calculate creator share as 100% minus TDH margin.
 - [x] Validate that referral rewards cannot exceed the TDH margin.
 - [ ] Add buyer GST configuration for TDH sales.
 - [ ] Add creator-to-TDH GST configuration.
