@@ -77,7 +77,7 @@ class SellerPaymentSettingManagementTest extends TestCase
         $this->assertSame(1800, $settings->creator_gst_basis_points);
         $this->assertSame('997333', $settings->creator_supply_sac);
         $this->assertSame('Textile Design Hub Private Limited', $settings->tdh_legal_name);
-        $this->assertSame('27AAAAA0000A1Z8', $settings->tdh_gstin);
+        $this->assertSame('24AAAAA0000A1Z8', $settings->tdh_gstin);
         $this->assertSame('997333', $settings->tdh_supply_sac);
         $this->assertSame('accounts@designshub.org', $settings->tdh_invoice_email);
         $this->assertSame('Dhaval G', $settings->tdh_authorized_signatory);
@@ -402,7 +402,7 @@ class SellerPaymentSettingManagementTest extends TestCase
             'creatorSupplySac' => '997333',
             'tdhLegalName' => 'Textile Design Hub Private Limited',
             'tdhTradeName' => 'Textile Design Hub',
-            'tdhGstin' => '27AAAAA0000A1Z8',
+            'tdhGstin' => '24AAAAA0000A1Z8',
             'tdhTaxStateCode' => '24',
             'tdhTaxAddressLine1' => '100 Textile Market',
             'tdhTaxAddressLine2' => '',
