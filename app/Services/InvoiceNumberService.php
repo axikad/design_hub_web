@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class InvoiceNumberService
@@ -37,6 +38,13 @@ class InvoiceNumberService
         ]);
 
         $type = $documentType === 'bill_of_supply' ? 'BOS' : 'INV';
+        if ($issuerType === 'platform') {
+            return [
+                'number' => sprintf('TDH/%s/%s/%06d', $type, $financialYear, $next),
+                'financialYear' => $financialYear,
+            ];
+        }
+
         $issuer = $issuerId > 0 ? $issuerId : 0;
 
         return [
@@ -48,7 +56,7 @@ class InvoiceNumberService
     public function financialYear(?\DateTimeInterface $date = null): string
     {
         $at = $date
-            ? \Illuminate\Support\Carbon::instance(\DateTime::createFromInterface($date))
+            ? Carbon::instance(\DateTime::createFromInterface($date))
             : now(config('designhub.marketplace_timezone', 'Asia/Kolkata'));
         $startYear = $at->month >= 4 ? $at->year : $at->year - 1;
 

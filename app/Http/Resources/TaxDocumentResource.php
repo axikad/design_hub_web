@@ -12,6 +12,8 @@ class TaxDocumentResource extends JsonResource
         return [
             'id' => $this->public_id,
             'documentType' => $this->document_type,
+            'issuerType' => $this->issuer_type,
+            'supplierName' => $this->issuer_snapshot['tradeName'] ?? $this->issuer_snapshot['name'] ?? null,
             'documentNumber' => $this->document_number,
             'financialYear' => $this->financial_year,
             'purchaseType' => $this->purchase_type,

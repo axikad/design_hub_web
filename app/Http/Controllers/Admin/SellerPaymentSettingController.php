@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\SaleEarning;
 use App\Models\SettlementCycle;
 use App\Models\SiteSetting;
+use App\Services\BuyerBillingService;
 use App\Services\MarketplacePaymentSettings;
 use App\Services\SellerEarningReleaseService;
 use App\Services\SellerWithdrawalService;
@@ -40,6 +41,15 @@ class SellerPaymentSettingController extends Controller
                 'creatorGstEnabled' => (bool) ($settings->creator_gst_enabled ?? true),
                 'creatorGstPercent' => $this->basisPointsToPercent((int) ($settings->creator_gst_basis_points ?? 1800)),
                 'creatorSupplySac' => (string) ($settings->creator_supply_sac ?? '997333'),
+                'tdhLegalName' => (string) ($settings->tdh_legal_name ?? $settings->name ?? 'Textile Design Hub'),
+                'tdhTradeName' => (string) ($settings->tdh_trade_name ?? $settings->name ?? 'Textile Design Hub'),
+                'tdhGstin' => (string) ($settings->tdh_gstin ?? ''),
+                'tdhTaxStateCode' => (string) ($settings->tdh_tax_state_code ?? '24'),
+                'tdhTaxAddressLine1' => (string) ($settings->tdh_tax_address_line_1 ?? ''),
+                'tdhTaxAddressLine2' => (string) ($settings->tdh_tax_address_line_2 ?? ''),
+                'tdhTaxCity' => (string) ($settings->tdh_tax_city ?? ''),
+                'tdhTaxPostalCode' => (string) ($settings->tdh_tax_postal_code ?? ''),
+                'tdhSupplySac' => (string) ($settings->tdh_supply_sac ?? '997333'),
                 'commissionGstEnabled' => (bool) ($settings->commission_gst_enabled ?? false),
                 'commissionGstPercent' => $this->basisPointsToPercent((int) ($settings->commission_gst_basis_points ?? 0)),
                 'settlementCycles' => SettlementCycle::query()
@@ -59,7 +69,7 @@ class SellerPaymentSettingController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, BuyerBillingService $billingService): RedirectResponse
     {
         $validated = $request->validate([
             'sellerPayoutsEnabled' => ['required', 'boolean'],
@@ -74,6 +84,15 @@ class SellerPaymentSettingController extends Controller
             'creatorGstEnabled' => ['required', 'boolean'],
             'creatorGstPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
             'creatorSupplySac' => ['required', 'string', 'regex:/^[0-9]{4,8}$/'],
+            'tdhLegalName' => ['required', 'string', 'max:255'],
+            'tdhTradeName' => ['nullable', 'string', 'max:255'],
+            'tdhGstin' => ['required', 'string', 'regex:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/'],
+            'tdhTaxStateCode' => ['required', 'string', 'regex:/^(0[1-9]|[1-3][0-9]|[4-8][0-9]|9[0-7])$/'],
+            'tdhTaxAddressLine1' => ['required', 'string', 'max:255'],
+            'tdhTaxAddressLine2' => ['nullable', 'string', 'max:255'],
+            'tdhTaxCity' => ['required', 'string', 'max:120'],
+            'tdhTaxPostalCode' => ['required', 'string', 'regex:/^[1-9][0-9]{5}$/'],
+            'tdhSupplySac' => ['required', 'string', 'regex:/^[0-9]{4,8}$/'],
             'commissionGstEnabled' => ['required', 'boolean'],
             'commissionGstPercent' => ['required', 'numeric', 'between:0,100', 'decimal:0,2'],
             'settlementCycles' => ['sometimes', 'array', 'max:31'],
@@ -81,6 +100,18 @@ class SellerPaymentSettingController extends Controller
             'settlementCycles.*.endDay' => ['required', 'integer', 'between:1,31'],
             'settlementCycles.*.settlementDay' => ['required', 'integer', 'between:1,31'],
         ]);
+
+        $tdhGstin = strtoupper((string) preg_replace('/\s+/', '', $validated['tdhGstin']));
+        if (! $billingService->isValidGstin($tdhGstin)) {
+            throw ValidationException::withMessages([
+                'tdhGstin' => 'Enter a valid GSTIN with the correct checksum.',
+            ]);
+        }
+        if (! str_starts_with($tdhGstin, $validated['tdhTaxStateCode'])) {
+            throw ValidationException::withMessages([
+                'tdhGstin' => 'GSTIN must begin with the selected two-digit TDH state code.',
+            ]);
+        }
 
         $tdhMarginBasisPoints = $this->percentToBasisPoints($validated['tdhMarginPercent']);
         $creatorShareBasisPoints = 10000 - $tdhMarginBasisPoints;
@@ -117,7 +148,7 @@ class SellerPaymentSettingController extends Controller
             }
         }
 
-        DB::transaction(function () use ($validated, $cycles, $creatorShareBasisPoints, $tdhMarginBasisPoints): void {
+        DB::transaction(function () use ($validated, $cycles, $creatorShareBasisPoints, $tdhMarginBasisPoints, $tdhGstin): void {
             SiteSetting::current()->update([
                 'seller_payouts_enabled' => $validated['sellerPayoutsEnabled'],
                 'creator_share_basis_points' => $creatorShareBasisPoints,
@@ -135,6 +166,15 @@ class SellerPaymentSettingController extends Controller
                 'creator_gst_enabled' => $validated['creatorGstEnabled'],
                 'creator_gst_basis_points' => $this->percentToBasisPoints($validated['creatorGstPercent']),
                 'creator_supply_sac' => $validated['creatorSupplySac'],
+                'tdh_legal_name' => $validated['tdhLegalName'],
+                'tdh_trade_name' => $validated['tdhTradeName'] ?: null,
+                'tdh_gstin' => $tdhGstin,
+                'tdh_tax_state_code' => $validated['tdhTaxStateCode'],
+                'tdh_tax_address_line_1' => $validated['tdhTaxAddressLine1'],
+                'tdh_tax_address_line_2' => $validated['tdhTaxAddressLine2'] ?: null,
+                'tdh_tax_city' => $validated['tdhTaxCity'],
+                'tdh_tax_postal_code' => $validated['tdhTaxPostalCode'],
+                'tdh_supply_sac' => $validated['tdhSupplySac'],
                 'commission_gst_enabled' => $validated['commissionGstEnabled'],
                 'commission_gst_basis_points' => $this->percentToBasisPoints($validated['commissionGstPercent']),
             ]);

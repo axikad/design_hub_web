@@ -76,6 +76,9 @@ class SellerPaymentSettingManagementTest extends TestCase
         $this->assertTrue($settings->creator_gst_enabled);
         $this->assertSame(1800, $settings->creator_gst_basis_points);
         $this->assertSame('997333', $settings->creator_supply_sac);
+        $this->assertSame('Textile Design Hub Private Limited', $settings->tdh_legal_name);
+        $this->assertSame('24AAAAA0000A1Z8', $settings->tdh_gstin);
+        $this->assertSame('997333', $settings->tdh_supply_sac);
     }
 
     public function test_read_only_finance_admin_cannot_update_settings(): void
@@ -395,6 +398,15 @@ class SellerPaymentSettingManagementTest extends TestCase
             'creatorGstEnabled' => true,
             'creatorGstPercent' => '18.00',
             'creatorSupplySac' => '997333',
+            'tdhLegalName' => 'Textile Design Hub Private Limited',
+            'tdhTradeName' => 'Textile Design Hub',
+            'tdhGstin' => '24AAAAA0000A1Z8',
+            'tdhTaxStateCode' => '24',
+            'tdhTaxAddressLine1' => '100 Textile Market',
+            'tdhTaxAddressLine2' => '',
+            'tdhTaxCity' => 'Surat',
+            'tdhTaxPostalCode' => '395010',
+            'tdhSupplySac' => '997333',
             'commissionGstEnabled' => false,
             'commissionGstPercent' => '0.00',
             ...$overrides,

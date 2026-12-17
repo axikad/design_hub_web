@@ -42,8 +42,7 @@ class PurchaseAdminController extends Controller
             ->leftJoin('payment_orders as orders', 'orders.id', '=', 'purchases.payment_order_id')
             ->leftJoin('tax_documents as invoices', function ($join): void {
                 $join->on('invoices.purchase_id', '=', 'purchases.id')
-                    ->where('invoices.purchase_type', '=', 'design')
-                    ->where('invoices.issuer_type', '=', 'seller');
+                    ->where('invoices.purchase_type', '=', 'design');
             })
             ->selectRaw("'design' as item_type")
             ->addSelect($this->purchaseColumns('purchases', 'users', 'items', 'orders', 'title'));
@@ -54,8 +53,7 @@ class PurchaseAdminController extends Controller
             ->leftJoin('folder_payment_orders as orders', 'orders.id', '=', 'purchases.folder_payment_order_id')
             ->leftJoin('tax_documents as invoices', function ($join): void {
                 $join->on('invoices.purchase_id', '=', 'purchases.id')
-                    ->where('invoices.purchase_type', '=', 'folder')
-                    ->where('invoices.issuer_type', '=', 'seller');
+                    ->where('invoices.purchase_type', '=', 'folder');
             })
             ->selectRaw("'folder' as item_type")
             ->addSelect($this->purchaseColumns('purchases', 'users', 'items', 'orders', 'name'));
@@ -66,8 +64,7 @@ class PurchaseAdminController extends Controller
             ->leftJoin('catalog_payment_orders as orders', 'orders.id', '=', 'purchases.catalog_payment_order_id')
             ->leftJoin('tax_documents as invoices', function ($join): void {
                 $join->on('invoices.purchase_id', '=', 'purchases.id')
-                    ->where('invoices.purchase_type', '=', 'catalog')
-                    ->where('invoices.issuer_type', '=', 'seller');
+                    ->where('invoices.purchase_type', '=', 'catalog');
             })
             ->selectRaw("'catalog' as item_type")
             ->addSelect($this->purchaseColumns('purchases', 'users', 'items', 'orders', 'name'));

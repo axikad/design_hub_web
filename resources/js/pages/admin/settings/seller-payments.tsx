@@ -39,6 +39,15 @@ type SellerPaymentSettings = {
     creatorGstEnabled: boolean;
     creatorGstPercent: string;
     creatorSupplySac: string;
+    tdhLegalName: string;
+    tdhTradeName: string;
+    tdhGstin: string;
+    tdhTaxStateCode: string;
+    tdhTaxAddressLine1: string;
+    tdhTaxAddressLine2: string;
+    tdhTaxCity: string;
+    tdhTaxPostalCode: string;
+    tdhSupplySac: string;
     commissionGstEnabled: boolean;
     commissionGstPercent: string;
     settlementCycles: { startDay: number; endDay: number; settlementDay: number }[];
@@ -403,6 +412,25 @@ export default function SellerPaymentSettingsPage({
                                 <InputError message={errors.creatorSupplySac} />
                             </div>
                         </div>
+                        <div className="mt-6 rounded-2xl border border-slate-200 p-5 dark:border-slate-700">
+                            <div className="mb-5">
+                                <h3 className="font-semibold text-slate-900 dark:text-white">TDH buyer tax-invoice profile</h3>
+                                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                                    These details are snapshotted onto every new TDH-to-buyer tax invoice. Historical invoices never change.
+                                </p>
+                            </div>
+                            <div className="grid gap-5 sm:grid-cols-2">
+                                <TextField id="tdhLegalName" label="Legal name" value={data.tdhLegalName} onChange={(value) => setData('tdhLegalName', value)} error={errors.tdhLegalName} disabled={!canUpdate} />
+                                <TextField id="tdhTradeName" label="Trade name (optional)" value={data.tdhTradeName} onChange={(value) => setData('tdhTradeName', value)} error={errors.tdhTradeName} disabled={!canUpdate} />
+                                <TextField id="tdhGstin" label="TDH GSTIN" value={data.tdhGstin} onChange={(value) => setData('tdhGstin', value.toUpperCase().replace(/\s/g, ''))} error={errors.tdhGstin} disabled={!canUpdate} maxLength={15} />
+                                <TextField id="tdhTaxStateCode" label="TDH state code" value={data.tdhTaxStateCode} onChange={(value) => setData('tdhTaxStateCode', value.replace(/\D/g, '').slice(0, 2))} error={errors.tdhTaxStateCode} disabled={!canUpdate} maxLength={2} />
+                                <TextField id="tdhTaxAddressLine1" label="Registered address line 1" value={data.tdhTaxAddressLine1} onChange={(value) => setData('tdhTaxAddressLine1', value)} error={errors.tdhTaxAddressLine1} disabled={!canUpdate} />
+                                <TextField id="tdhTaxAddressLine2" label="Registered address line 2 (optional)" value={data.tdhTaxAddressLine2} onChange={(value) => setData('tdhTaxAddressLine2', value)} error={errors.tdhTaxAddressLine2} disabled={!canUpdate} />
+                                <TextField id="tdhTaxCity" label="City" value={data.tdhTaxCity} onChange={(value) => setData('tdhTaxCity', value)} error={errors.tdhTaxCity} disabled={!canUpdate} />
+                                <TextField id="tdhTaxPostalCode" label="PIN code" value={data.tdhTaxPostalCode} onChange={(value) => setData('tdhTaxPostalCode', value.replace(/\D/g, '').slice(0, 6))} error={errors.tdhTaxPostalCode} disabled={!canUpdate} maxLength={6} />
+                                <TextField id="tdhSupplySac" label="Buyer invoice SAC" value={data.tdhSupplySac} onChange={(value) => setData('tdhSupplySac', value.replace(/\D/g, '').slice(0, 8))} error={errors.tdhSupplySac} disabled={!canUpdate} maxLength={8} />
+                            </div>
+                        </div>
                     </AdminFormPanel>
 
                     <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -537,6 +565,33 @@ function NumberField({ id, label, value, onChange, error, hint, prefix, suffix, 
                 {suffix ? <InputAffix trailing>{suffix}</InputAffix> : null}
             </div>
             {hint ? <p className="text-xs text-slate-500 dark:text-slate-400">{hint}</p> : null}
+            <InputError message={error} />
+        </div>
+    );
+}
+
+type TextFieldProps = {
+    id: string;
+    label: string;
+    value: string;
+    onChange: (value: string) => void;
+    error?: string;
+    disabled?: boolean;
+    maxLength?: number;
+};
+
+function TextField({ id, label, value, onChange, error, disabled, maxLength }: TextFieldProps) {
+    return (
+        <div className="grid gap-2">
+            <Label htmlFor={id}>{label}</Label>
+            <Input
+                id={id}
+                value={value}
+                onChange={(event) => onChange(event.target.value)}
+                disabled={disabled}
+                maxLength={maxLength}
+                className={inputClass}
+            />
             <InputError message={error} />
         </div>
     );

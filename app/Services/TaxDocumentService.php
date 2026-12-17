@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CatalogPurchase;
 use App\Models\FolderPurchase;
 use App\Models\Purchase;
+use App\Models\SiteSetting;
 use App\Models\TaxDocument;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -20,12 +21,11 @@ class TaxDocumentService
     public function generateForPurchase(Purchase|FolderPurchase|CatalogPurchase $purchase): TaxDocument
     {
         [$purchaseType, $item, $paymentOrder] = $this->context($purchase);
-        $owner = $item->owner;
-        $documentType = $owner?->gst_registered ? 'invoice' : 'bill_of_supply';
+        $settings = SiteSetting::current();
+        $documentType = 'invoice';
 
-        $document = DB::transaction(function () use ($purchase, $purchaseType, $item, $paymentOrder, $owner, $documentType): TaxDocument {
+        $document = DB::transaction(function () use ($purchase, $purchaseType, $item, $paymentOrder, $settings, $documentType): TaxDocument {
             $existing = TaxDocument::query()
-                ->where('issuer_type', 'seller')
                 ->where('purchase_type', $purchaseType)
                 ->where('purchase_id', $purchase->id)
                 ->lockForUpdate()
@@ -35,27 +35,28 @@ class TaxDocumentService
                 return $existing;
             }
 
-            $number = $this->numbers->next($documentType, 'seller', $owner?->id, $purchase->purchased_at);
+            $number = $this->numbers->next($documentType, 'platform', null, $purchase->purchased_at);
             $buyerBilling = $paymentOrder?->buyer_billing_snapshot ?? [];
 
             return TaxDocument::query()->create([
                 'document_type' => $documentType,
-                'issuer_type' => 'seller',
+                'issuer_type' => 'platform',
                 'document_number' => $number['number'],
                 'financial_year' => $number['financialYear'],
                 'purchase_type' => $purchaseType,
                 'purchase_id' => $purchase->id,
                 'payment_order_id' => $paymentOrder?->id,
                 'buyer_id' => $purchase->buyer_id,
-                'issuer_user_id' => $owner?->id,
+                'issuer_user_id' => null,
                 'currency' => $purchase->currency,
-                'issuer_snapshot' => $this->issuerSnapshot($owner),
+                'issuer_snapshot' => $this->issuerSnapshot($settings),
                 'recipient_snapshot' => $this->recipientSnapshot($purchase->buyer, $buyerBilling),
                 'item_snapshot' => [
                     'type' => $purchaseType,
                     'id' => $item->public_id,
                     'name' => $purchaseType === 'design' ? $item->display_name : $item->name,
                     'quantity' => 1,
+                    'sac' => (string) ($settings->tdh_supply_sac ?? '997333'),
                 ],
                 'tax_snapshot' => $this->taxSnapshot($paymentOrder),
                 'payment_snapshot' => [
@@ -64,6 +65,8 @@ class TaxDocumentService
                     'razorpayOrderId' => $paymentOrder?->razorpay_order_id,
                     'razorpayPaymentId' => $purchase->razorpay_payment_id,
                     'environment' => $purchase->payment_environment,
+                    'pricingModelVersion' => $paymentOrder?->pricing_model_version,
+                    'pricing' => $paymentOrder?->pricing_snapshot,
                     'paidAt' => $purchase->purchased_at?->toIso8601String(),
                 ],
                 'subtotal_paise' => (int) ($paymentOrder?->taxable_amount_paise ?? $purchase->amount_paise),
@@ -75,6 +78,16 @@ class TaxDocumentService
             ]);
         });
 
+        if ($document->issuer_type === 'platform' && $document->status !== 'issued') {
+            $document->update([
+                'issuer_snapshot' => $this->issuerSnapshot($settings),
+                'item_snapshot' => [
+                    ...($document->item_snapshot ?? []),
+                    'sac' => (string) ($settings->tdh_supply_sac ?? '997333'),
+                ],
+            ]);
+        }
+
         if ($document->status === 'issued' && $this->storedPdfExists($document)) {
             return $document;
         }
@@ -85,6 +98,7 @@ class TaxDocumentService
     public function render(TaxDocument $document): TaxDocument
     {
         try {
+            $this->assertReadyToIssue($document);
             $binary = Pdf::loadView('pdf.tax-document', ['document' => $document])
                 ->setPaper('a4')
                 ->output();
@@ -145,17 +159,22 @@ class TaxDocumentService
     }
 
     /** @return array<string, mixed> */
-    private function issuerSnapshot(?User $owner): array
+    private function issuerSnapshot(SiteSetting $settings): array
     {
         return [
-            'type' => 'seller',
-            'id' => $owner?->public_id,
-            'name' => $owner?->name ?? 'Marketplace seller',
+            'type' => 'platform',
+            'id' => 'textile-design-hub',
+            'name' => $settings->tdh_legal_name ?: ($settings->name ?: 'Textile Design Hub'),
+            'tradeName' => $settings->tdh_trade_name ?: ($settings->name ?: 'Textile Design Hub'),
             'countryCode' => 'IN',
-            'stateCode' => $owner?->tax_state_code,
-            'gstRegistered' => (bool) $owner?->gst_registered,
-            'gstin' => $owner?->gst_registered ? $owner?->gstin : null,
-            'generatedBy' => 'Textile Design Hub on behalf of the seller',
+            'stateCode' => $settings->tdh_tax_state_code,
+            'gstRegistered' => true,
+            'gstin' => $settings->tdh_gstin,
+            'addressLine1' => $settings->tdh_tax_address_line_1,
+            'addressLine2' => $settings->tdh_tax_address_line_2,
+            'city' => $settings->tdh_tax_city,
+            'postalCode' => $settings->tdh_tax_postal_code,
+            'generatedBy' => 'Textile Design Hub',
         ];
     }
 
@@ -186,6 +205,8 @@ class TaxDocumentService
     {
         return [
             'supplyType' => $order?->gst_supply_type ?? 'none',
+            'supplierType' => 'platform',
+            'supplierStateCode' => $order?->seller_state_code,
             'sellerStateCode' => $order?->seller_state_code,
             'buyerStateCode' => $order?->buyer_state_code,
             'gstBasisPoints' => (int) ($order?->buyer_gst_basis_points ?? 0),
@@ -201,5 +222,20 @@ class TaxDocumentService
         return filled($document->pdf_disk)
             && filled($document->pdf_path)
             && Storage::disk($document->pdf_disk)->exists($document->pdf_path);
+    }
+
+    private function assertReadyToIssue(TaxDocument $document): void
+    {
+        if ($document->issuer_type !== 'platform') {
+            return;
+        }
+
+        $issuer = $document->issuer_snapshot ?? [];
+        $required = ['name', 'gstin', 'stateCode', 'addressLine1', 'city', 'postalCode'];
+        $missing = collect($required)->filter(fn (string $key): bool => blank($issuer[$key] ?? null));
+
+        if ($missing->isNotEmpty()) {
+            throw new \RuntimeException('Configure the complete TDH GST invoice profile in Seller payments before issuing this invoice.');
+        }
     }
 }

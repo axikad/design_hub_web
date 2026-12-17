@@ -118,12 +118,12 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 - [x] Apply buyer GST regardless of the creator's GST-registration status.
 - [x] Keep optional buyer GSTIN behaviour working.
 - [x] Prevent buyer GST from entering creator earnings.
-- [ ] Change the buyer invoice issuer from the creator to TDH.
-- [ ] Snapshot TDH, buyer, item, tax and payment details on the invoice.
-- [ ] Add the pricing-model version to the buyer invoice record.
-- [ ] Update invoice PDF wording and layout for TDH as supplier.
-- [ ] Add CGST/SGST and IGST checkout tests.
-- [ ] Add GST and non-GST creator checkout tests.
+- [x] Change the buyer invoice issuer from the creator to TDH.
+- [x] Snapshot TDH, buyer, item, tax and payment details on the invoice.
+- [x] Add the pricing-model version to the buyer invoice record.
+- [x] Update invoice PDF wording and layout for TDH as supplier.
+- [x] Add CGST/SGST and IGST checkout tests.
+- [x] Add GST and non-GST creator checkout tests.
 
 ### G. Creator earnings, settlement and payout
 
@@ -146,8 +146,8 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 
 - [ ] Update folder creation and pricing preview.
 - [ ] Update catalog creation and pricing preview.
-- [ ] Update folder checkout and TDH buyer invoices.
-- [ ] Update catalog checkout and TDH buyer invoices.
+- [x] Update folder checkout and TDH buyer invoices.
+- [x] Update catalog checkout and TDH buyer invoices.
 - [ ] Update folder creator settlement treatment.
 - [ ] Update catalog creator settlement treatment.
 - [ ] Verify that design, folder and catalog calculations match.
@@ -653,8 +653,8 @@ Recommended rollout:
 - [x] Add KYC invoice authorization.
 - [x] Add principal-reseller admin settings.
 - [x] Replace the existing design, folder and catalog calculations with one shared principal-reseller engine.
-- [ ] Add new Add Design pricing preview and listing terms.
-- [ ] Change buyer invoice issuer to TDH.
+- [x] Add new Add Design pricing preview and listing terms.
+- [x] Change buyer invoice issuer to TDH.
 - [ ] Add creator settlement invoice/statement generation.
 - [ ] Add complete tests for the new model.
 - [ ] Reconcile test-mode examples with the CA.
