@@ -204,6 +204,9 @@ class SaleEarningService
                 return $earning;
             }
 
+            $creatorGstPaise = (int) $earning->creator_gst_paise;
+            $creatorEarningPaise = (int) $earning->seller_net_paise - $creatorGstPaise;
+
             SellerLedgerEntry::query()->firstOrCreate(
                 ['idempotency_key' => 'sale_earning:'.$earning->public_id.':pending'],
                 [
@@ -211,16 +214,39 @@ class SaleEarningService
                     'sale_earning_id' => $earning->id,
                     'entry_type' => 'sale_earning_pending',
                     'balance_bucket' => 'pending',
-                    'amount_paise' => $earning->seller_net_paise,
+                    'amount_paise' => $creatorEarningPaise,
                     'currency' => $earning->currency,
                     'payment_environment' => $earning->payment_environment,
                     'metadata' => [
                         'item_type' => $itemType,
                         'item_public_id' => $itemPublicId,
                         'purchase_public_id' => $purchase->public_id,
+                        'component' => 'creator_earning',
                     ],
                 ],
             );
+
+            if ($creatorGstPaise > 0) {
+                SellerLedgerEntry::query()->firstOrCreate(
+                    ['idempotency_key' => 'sale_earning:'.$earning->public_id.':creator_gst:pending'],
+                    [
+                        'seller_id' => $sellerId,
+                        'sale_earning_id' => $earning->id,
+                        'entry_type' => 'creator_gst_pending',
+                        'balance_bucket' => 'pending',
+                        'amount_paise' => $creatorGstPaise,
+                        'currency' => $earning->currency,
+                        'payment_environment' => $earning->payment_environment,
+                        'metadata' => [
+                            'item_type' => $itemType,
+                            'item_public_id' => $itemPublicId,
+                            'purchase_public_id' => $purchase->public_id,
+                            'component' => 'creator_gst',
+                            'gst_supply_type' => $earning->creator_gst_supply_type,
+                        ],
+                    ],
+                );
+            }
 
             $this->referralRewards->createForSaleEarning($earning, $purchase->public_id);
 

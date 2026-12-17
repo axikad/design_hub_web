@@ -76,6 +76,60 @@ class SellerEarningReleaseTest extends TestCase
         $this->assertSame('available', $earning->fresh()->status);
     }
 
+    public function test_creator_earning_and_gst_move_to_available_as_separate_ledger_components(): void
+    {
+        $seller = User::factory()->create();
+        $earning = $this->createEarning($seller, now()->subMinute());
+        $earning->update([
+            'creator_supply_paise' => 8000,
+            'creator_gst_registered' => true,
+            'creator_gst_basis_points' => 1800,
+            'creator_gst_paise' => 1440,
+            'creator_invoice_total_paise' => 9440,
+            'seller_net_paise' => 9440,
+        ]);
+
+        SellerLedgerEntry::query()->create([
+            'seller_id' => $earning->seller_id,
+            'sale_earning_id' => $earning->id,
+            'entry_type' => 'sale_earning_pending',
+            'balance_bucket' => 'pending',
+            'amount_paise' => 8000,
+            'currency' => 'INR',
+            'payment_environment' => 'test',
+            'idempotency_key' => 'test:creator-earning:'.$earning->public_id,
+            'metadata' => ['component' => 'creator_earning'],
+        ]);
+        SellerLedgerEntry::query()->create([
+            'seller_id' => $earning->seller_id,
+            'sale_earning_id' => $earning->id,
+            'entry_type' => 'creator_gst_pending',
+            'balance_bucket' => 'pending',
+            'amount_paise' => 1440,
+            'currency' => 'INR',
+            'payment_environment' => 'test',
+            'idempotency_key' => 'test:creator-gst:'.$earning->public_id,
+            'metadata' => ['component' => 'creator_gst'],
+        ]);
+
+        $service = app(SellerEarningReleaseService::class);
+
+        $this->assertTrue($service->release($earning->id, 'test'));
+        $this->assertFalse($service->release($earning->id, 'test'));
+        $this->assertSame(0, SellerLedgerEntry::query()->where('balance_bucket', 'pending')->sum('amount_paise'));
+        $this->assertSame(9440, SellerLedgerEntry::query()->where('balance_bucket', 'available')->sum('amount_paise'));
+        $this->assertDatabaseHas('seller_ledger_entries', [
+            'sale_earning_id' => $earning->id,
+            'entry_type' => 'earning_release_available_credit',
+            'amount_paise' => 8000,
+        ]);
+        $this->assertDatabaseHas('seller_ledger_entries', [
+            'sale_earning_id' => $earning->id,
+            'entry_type' => 'creator_gst_release_available_credit',
+            'amount_paise' => 1440,
+        ]);
+    }
+
     private function createEarning(User $seller, mixed $availableAt, string $environment = 'test'): SaleEarning
     {
         $buyer = User::factory()->create();

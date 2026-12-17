@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Design;
 use App\Models\PaymentOrder;
 use App\Models\Purchase;
+use App\Models\SellerLedgerEntry;
 use App\Models\SellerProfile;
 use App\Models\SiteSetting;
 use App\Models\User;
@@ -199,5 +200,18 @@ class PrincipalResellerPricingTest extends TestCase
         $this->assertSame(0, $earning->creator_igst_paise);
         $this->assertSame(9440, $earning->seller_net_paise);
         $this->assertSame(1800, $earning->buyer_gst_paise);
+        $this->assertDatabaseHas('seller_ledger_entries', [
+            'sale_earning_id' => $earning->id,
+            'entry_type' => 'sale_earning_pending',
+            'balance_bucket' => 'pending',
+            'amount_paise' => 8000,
+        ]);
+        $this->assertDatabaseHas('seller_ledger_entries', [
+            'sale_earning_id' => $earning->id,
+            'entry_type' => 'creator_gst_pending',
+            'balance_bucket' => 'pending',
+            'amount_paise' => 1440,
+        ]);
+        $this->assertSame(9440, SellerLedgerEntry::query()->sum('amount_paise'));
     }
 }

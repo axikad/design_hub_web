@@ -83,6 +83,9 @@ class SellerEarningReleaseService
                 'released_at' => now()->toIso8601String(),
             ];
 
+            $creatorGstPaise = (int) $earning->creator_gst_paise;
+            $creatorEarningPaise = (int) $earning->seller_net_paise - $creatorGstPaise;
+
             SellerLedgerEntry::query()->firstOrCreate(
                 ['idempotency_key' => 'sale_earning:'.$earning->public_id.':release:pending'],
                 [
@@ -90,10 +93,10 @@ class SellerEarningReleaseService
                     'sale_earning_id' => $earning->id,
                     'entry_type' => 'earning_release_pending_debit',
                     'balance_bucket' => 'pending',
-                    'amount_paise' => -$earning->seller_net_paise,
+                    'amount_paise' => -$creatorEarningPaise,
                     'currency' => $earning->currency,
                     'payment_environment' => $earning->payment_environment,
-                    'metadata' => $metadata,
+                    'metadata' => [...$metadata, 'component' => 'creator_earning'],
                 ],
             );
 
@@ -104,12 +107,42 @@ class SellerEarningReleaseService
                     'sale_earning_id' => $earning->id,
                     'entry_type' => 'earning_release_available_credit',
                     'balance_bucket' => 'available',
-                    'amount_paise' => $earning->seller_net_paise,
+                    'amount_paise' => $creatorEarningPaise,
                     'currency' => $earning->currency,
                     'payment_environment' => $earning->payment_environment,
-                    'metadata' => $metadata,
+                    'metadata' => [...$metadata, 'component' => 'creator_earning'],
                 ],
             );
+
+            if ($creatorGstPaise > 0) {
+                SellerLedgerEntry::query()->firstOrCreate(
+                    ['idempotency_key' => 'sale_earning:'.$earning->public_id.':creator_gst:release:pending'],
+                    [
+                        'seller_id' => $earning->seller_id,
+                        'sale_earning_id' => $earning->id,
+                        'entry_type' => 'creator_gst_release_pending_debit',
+                        'balance_bucket' => 'pending',
+                        'amount_paise' => -$creatorGstPaise,
+                        'currency' => $earning->currency,
+                        'payment_environment' => $earning->payment_environment,
+                        'metadata' => [...$metadata, 'component' => 'creator_gst'],
+                    ],
+                );
+
+                SellerLedgerEntry::query()->firstOrCreate(
+                    ['idempotency_key' => 'sale_earning:'.$earning->public_id.':creator_gst:release:available'],
+                    [
+                        'seller_id' => $earning->seller_id,
+                        'sale_earning_id' => $earning->id,
+                        'entry_type' => 'creator_gst_release_available_credit',
+                        'balance_bucket' => 'available',
+                        'amount_paise' => $creatorGstPaise,
+                        'currency' => $earning->currency,
+                        'payment_environment' => $earning->payment_environment,
+                        'metadata' => [...$metadata, 'component' => 'creator_gst'],
+                    ],
+                );
+            }
 
             ReferralReward::query()
                 ->where('sale_earning_id', $earning->id)
