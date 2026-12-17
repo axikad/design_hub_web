@@ -29,7 +29,7 @@ class TaxDocumentServiceTest extends TestCase
         $this->assertSame('invoice', $document->document_type);
         $this->assertNull($document->issuer_user_id);
         $this->assertSame('Textile Design Hub Private Limited', $document->issuer_snapshot['name']);
-        $this->assertSame('24AAAAA0000A1Z8', $document->issuer_snapshot['gstin']);
+        $this->assertSame('27AAAAA0000A1Z8', $document->issuer_snapshot['gstin']);
         $this->assertSame('997333', $document->item_snapshot['sac']);
         $this->assertSame('principal_reseller_v1', $document->payment_snapshot['pricingModelVersion']);
         $this->assertSame('intra_state', $document->tax_snapshot['supplyType']);
@@ -58,7 +58,7 @@ class TaxDocumentServiceTest extends TestCase
 
         $this->assertSame($failed->id, $issued->id);
         $this->assertSame('issued', $issued->status);
-        $this->assertSame('24AAAAA0000A1Z8', $issued->issuer_snapshot['gstin']);
+        $this->assertSame('27AAAAA0000A1Z8', $issued->issuer_snapshot['gstin']);
     }
 
     public function test_existing_historical_seller_invoice_is_preserved(): void
@@ -104,7 +104,7 @@ class TaxDocumentServiceTest extends TestCase
         SiteSetting::current()->update([
             'tdh_legal_name' => 'Textile Design Hub Private Limited',
             'tdh_trade_name' => 'Textile Design Hub',
-            'tdh_gstin' => '24AAAAA0000A1Z8',
+            'tdh_gstin' => '27AAAAA0000A1Z8',
             'tdh_tax_state_code' => '24',
             'tdh_tax_address_line_1' => '100 Textile Market',
             'tdh_tax_city' => 'Surat',
