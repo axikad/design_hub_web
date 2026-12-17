@@ -18,6 +18,7 @@
         .brand-mark { background: #050505; border-radius: 5px; color: #ffd21a; display: inline-block; font-family: DejaVu Sans, sans-serif; font-size: 22px; font-weight: bold; height: 38px; line-height: 38px; margin-right: 7px; text-align: center; vertical-align: middle; width: 38px; }
         .brand-name { display: inline-block; font-family: DejaVu Sans, sans-serif; font-size: 17px; font-weight: bold; line-height: 1; vertical-align: middle; }
         .brand-tagline { color: #666; display: block; font-size: 6.5px; font-weight: normal; letter-spacing: 1px; margin-top: 3px; text-transform: uppercase; }
+        .invoice-logo { display: block; max-height: 58px; max-width: 220px; }
         .box-table { border: 1px solid #222; table-layout: fixed; }
         .box-table > tbody > tr > td { border: 1px solid #222; padding: 4px 5px; width: 50%; }
         .section-title { font-size: 10px; }
@@ -82,10 +83,21 @@
     $paise = (int) $document->total_paise % 100;
     $amountWords = ucfirst($numberWords($rupees)).' rupees'.($paise ? ' and '.$numberWords($paise).' paise' : '').' only';
     $description = trim(($item['name'] ?? 'Digital textile design').' - Digital design licensing service');
+    $logoDataUri = null;
+    if (!empty($issuer['logoPath']) && \Illuminate\Support\Facades\Storage::disk('public')->exists($issuer['logoPath'])) {
+        $logoMime = \Illuminate\Support\Facades\Storage::disk('public')->mimeType($issuer['logoPath']) ?: 'image/png';
+        $logoDataUri = 'data:'.$logoMime.';base64,'.base64_encode(\Illuminate\Support\Facades\Storage::disk('public')->get($issuer['logoPath']));
+    }
 @endphp
 
 <table class="top"><tr>
-    <td class="brand-cell"><div class="brand"><span class="brand-mark">T</span><span class="brand-name">Textile Design Hub<span class="brand-tagline">Digital Textile Marketplace</span></span></div></td>
+    <td class="brand-cell">
+        @if($logoDataUri)
+            <img class="invoice-logo" src="{{ $logoDataUri }}" alt="{{ $issuer['tradeName'] ?? $issuer['name'] ?? 'Textile Design Hub' }}">
+        @else
+            <div class="brand"><span class="brand-mark">T</span><span class="brand-name">Textile Design Hub<span class="brand-tagline">Digital Textile Marketplace</span></span></div>
+        @endif
+    </td>
     <td class="title-cell">Tax Invoice</td>
     <td class="copy-cell">Original for Recipient</td>
 </tr></table>

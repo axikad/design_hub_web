@@ -181,6 +181,7 @@ class TaxDocumentService
             'udyamNumber' => $settings->tdh_udyam_number,
             'authorizedSignatory' => $settings->tdh_authorized_signatory,
             'footerNote' => $settings->tdh_invoice_footer_note,
+            'logoPath' => $settings->logo_path,
             'generatedBy' => 'Textile Design Hub',
         ];
     }
