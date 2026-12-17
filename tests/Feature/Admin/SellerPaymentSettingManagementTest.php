@@ -79,6 +79,8 @@ class SellerPaymentSettingManagementTest extends TestCase
         $this->assertSame('Textile Design Hub Private Limited', $settings->tdh_legal_name);
         $this->assertSame('24AAAAA0000A1Z8', $settings->tdh_gstin);
         $this->assertSame('997333', $settings->tdh_supply_sac);
+        $this->assertSame('accounts@designshub.org', $settings->tdh_invoice_email);
+        $this->assertSame('Dhaval G', $settings->tdh_authorized_signatory);
     }
 
     public function test_read_only_finance_admin_cannot_update_settings(): void
@@ -407,6 +409,12 @@ class SellerPaymentSettingManagementTest extends TestCase
             'tdhTaxCity' => 'Surat',
             'tdhTaxPostalCode' => '395010',
             'tdhSupplySac' => '997333',
+            'tdhInvoiceEmail' => 'accounts@designshub.org',
+            'tdhInvoiceWebsite' => 'https://designshub.org',
+            'tdhCin' => 'U12345GJ2026PTC123456',
+            'tdhUdyamNumber' => 'UDYAM-GJ-00-1234567',
+            'tdhAuthorizedSignatory' => 'Dhaval G',
+            'tdhInvoiceFooterNote' => 'Thank you for purchasing from Textile Design Hub.',
             'commissionGstEnabled' => false,
             'commissionGstPercent' => '0.00',
             ...$overrides,

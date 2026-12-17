@@ -48,6 +48,12 @@ type SellerPaymentSettings = {
     tdhTaxCity: string;
     tdhTaxPostalCode: string;
     tdhSupplySac: string;
+    tdhInvoiceEmail: string;
+    tdhInvoiceWebsite: string;
+    tdhCin: string;
+    tdhUdyamNumber: string;
+    tdhAuthorizedSignatory: string;
+    tdhInvoiceFooterNote: string;
     commissionGstEnabled: boolean;
     commissionGstPercent: string;
     settlementCycles: { startDay: number; endDay: number; settlementDay: number }[];
@@ -429,6 +435,12 @@ export default function SellerPaymentSettingsPage({
                                 <TextField id="tdhTaxCity" label="City" value={data.tdhTaxCity} onChange={(value) => setData('tdhTaxCity', value)} error={errors.tdhTaxCity} disabled={!canUpdate} />
                                 <TextField id="tdhTaxPostalCode" label="PIN code" value={data.tdhTaxPostalCode} onChange={(value) => setData('tdhTaxPostalCode', value.replace(/\D/g, '').slice(0, 6))} error={errors.tdhTaxPostalCode} disabled={!canUpdate} maxLength={6} />
                                 <TextField id="tdhSupplySac" label="Buyer invoice SAC" value={data.tdhSupplySac} onChange={(value) => setData('tdhSupplySac', value.replace(/\D/g, '').slice(0, 8))} error={errors.tdhSupplySac} disabled={!canUpdate} maxLength={8} />
+                                <TextField id="tdhInvoiceEmail" label="Invoice contact email (optional)" value={data.tdhInvoiceEmail} onChange={(value) => setData('tdhInvoiceEmail', value)} error={errors.tdhInvoiceEmail} disabled={!canUpdate} />
+                                <TextField id="tdhInvoiceWebsite" label="Website (optional)" value={data.tdhInvoiceWebsite} onChange={(value) => setData('tdhInvoiceWebsite', value)} error={errors.tdhInvoiceWebsite} disabled={!canUpdate} />
+                                <TextField id="tdhCin" label="CIN (optional)" value={data.tdhCin} onChange={(value) => setData('tdhCin', value.toUpperCase())} error={errors.tdhCin} disabled={!canUpdate} maxLength={40} />
+                                <TextField id="tdhUdyamNumber" label="UDYAM number (optional)" value={data.tdhUdyamNumber} onChange={(value) => setData('tdhUdyamNumber', value.toUpperCase())} error={errors.tdhUdyamNumber} disabled={!canUpdate} maxLength={40} />
+                                <TextField id="tdhAuthorizedSignatory" label="Authorized signatory (optional)" value={data.tdhAuthorizedSignatory} onChange={(value) => setData('tdhAuthorizedSignatory', value)} error={errors.tdhAuthorizedSignatory} disabled={!canUpdate} />
+                                <TextField id="tdhInvoiceFooterNote" label="Invoice footer note (optional)" value={data.tdhInvoiceFooterNote} onChange={(value) => setData('tdhInvoiceFooterNote', value)} error={errors.tdhInvoiceFooterNote} disabled={!canUpdate} />
                             </div>
                         </div>
                     </AdminFormPanel>

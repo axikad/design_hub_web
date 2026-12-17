@@ -110,6 +110,12 @@ class TaxDocumentServiceTest extends TestCase
             'tdh_tax_city' => 'Surat',
             'tdh_tax_postal_code' => '395010',
             'tdh_supply_sac' => '997333',
+            'tdh_invoice_email' => 'accounts@designshub.org',
+            'tdh_invoice_website' => 'https://designshub.org',
+            'tdh_cin' => 'U12345GJ2026PTC123456',
+            'tdh_udyam_number' => 'UDYAM-GJ-00-1234567',
+            'tdh_authorized_signatory' => 'Dhaval G',
+            'tdh_invoice_footer_note' => 'Thank you for purchasing from Textile Design Hub.',
         ]);
         SiteSetting::forgetCache();
     }

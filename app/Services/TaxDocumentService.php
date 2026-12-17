@@ -99,7 +99,8 @@ class TaxDocumentService
     {
         try {
             $this->assertReadyToIssue($document);
-            $binary = Pdf::loadView('pdf.tax-document', ['document' => $document])
+            $issuedAt = $document->issued_at ?? now();
+            $binary = Pdf::loadView('pdf.tax-document', ['document' => $document, 'issuedAt' => $issuedAt])
                 ->setPaper('a4')
                 ->output();
             $disk = 'local';
@@ -119,7 +120,7 @@ class TaxDocumentService
                 'pdf_path' => $path,
                 'pdf_sha256' => hash('sha256', $binary),
                 'generation_error' => null,
-                'issued_at' => $document->issued_at ?? now(),
+                'issued_at' => $issuedAt,
             ]);
         } catch (\Throwable $exception) {
             $document->update([
@@ -174,6 +175,12 @@ class TaxDocumentService
             'addressLine2' => $settings->tdh_tax_address_line_2,
             'city' => $settings->tdh_tax_city,
             'postalCode' => $settings->tdh_tax_postal_code,
+            'email' => $settings->tdh_invoice_email,
+            'website' => $settings->tdh_invoice_website,
+            'cin' => $settings->tdh_cin,
+            'udyamNumber' => $settings->tdh_udyam_number,
+            'authorizedSignatory' => $settings->tdh_authorized_signatory,
+            'footerNote' => $settings->tdh_invoice_footer_note,
             'generatedBy' => 'Textile Design Hub',
         ];
     }
