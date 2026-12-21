@@ -192,6 +192,31 @@ class ApiResponseContractTest extends TestCase
         ]);
     }
 
+    public function test_mobile_registration_rejects_its_own_mobile_number_as_referral_code(): void
+    {
+        $machine = Machine::query()->create([
+            'public_id' => 'self-referral-machine',
+            'name' => 'Self Referral Machine',
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        $this->postJson('/api/v1/auth/request-otp', [
+            'flow' => 'register',
+            'name' => 'Self Referral User',
+            'countryCode' => '+91',
+            'mobileNumber' => '9000000003',
+            'referralCode' => '9000000003',
+            'machineIds' => [$machine->public_id],
+        ])
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.referralCode.0', 'You cannot use your own mobile number as a referral code.');
+
+        $this->assertDatabaseMissing('otp_challenges', [
+            'phone_key' => '+919000000003',
+        ]);
+    }
+
     public function test_mobile_registration_uses_the_admin_configured_default_role(): void
     {
         $mobileRole = Role::query()->create([

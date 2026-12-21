@@ -32,6 +32,14 @@ class OtpService
             throw new \InvalidArgumentException('Enter a valid mobile number.');
         }
 
+        if ($flow === 'register' && filled($referralCode)) {
+            $registrantDigits = preg_replace('/\D+/', '', $mobileNumber) ?? '';
+            $referralDigits = preg_replace('/\D+/', '', (string) $referralCode) ?? '';
+            if ($registrantDigits !== '' && $registrantDigits === $referralDigits) {
+                throw new \InvalidArgumentException('You cannot use your own mobile number as a referral code.');
+            }
+        }
+
         $existingUser = User::query()->where('phone_key', $phoneKey)->first();
 
         if ($flow === 'register') {
