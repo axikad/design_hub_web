@@ -9,15 +9,15 @@
         body { margin: 0; color: #111; font-family: DejaVu Serif, serif; font-size: 10px; line-height: 1.12; }
         table { border-collapse: collapse; width: 100%; }
         td, th { vertical-align: top; }
-        .top { margin-bottom: 8px; table-layout: fixed; }
+        .top { margin-bottom: 5px; table-layout: fixed; }
         .top td { vertical-align: middle; }
-        .brand-cell { width: 34%; }
+        .brand-cell { text-align: center; width: 34%; }
         .title-cell { width: 32%; font-size: 18px; font-weight: bold; text-align: center; }
         .copy-cell { width: 34%; font-size: 13px; font-weight: bold; text-align: right; }
-        .brand { white-space: nowrap; }
+        .brand { display: inline-block; text-align: left; white-space: nowrap; }
         .brand-mark { background: #050505; border-radius: 5px; color: #ffd21a; display: inline-block; font-family: DejaVu Sans, sans-serif; font-size: 22px; font-weight: bold; height: 38px; line-height: 38px; margin-right: 7px; text-align: center; vertical-align: middle; width: 38px; }
-        .brand-name { display: inline-block; font-family: DejaVu Sans, sans-serif; font-size: 15px; font-weight: bold; line-height: 1; max-width: 180px; vertical-align: middle; white-space: normal; }
-        .brand-tagline { color: #666; display: block; font-size: 6.5px; font-weight: normal; letter-spacing: .8px; margin-top: 3px; text-transform: uppercase; }
+        .brand-name { display: inline-block; font-family: DejaVu Sans, sans-serif; font-size: 16px; font-weight: bold; line-height: 1; max-width: 175px; vertical-align: middle; white-space: normal; }
+        .brand-tagline { color: #666; display: block; font-size: 6px; font-weight: normal; letter-spacing: .65px; margin-top: 2px; text-transform: uppercase; }
         .box-table { border: 1px solid #222; table-layout: fixed; }
         .box-table > tbody > tr > td { border: 1px solid #222; padding: 4px 5px; width: 50%; }
         .section-title { font-size: 10px; }
