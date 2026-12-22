@@ -78,6 +78,7 @@ export default function SettlementEarningsIndex({
     const [environment, setEnvironment] = useState(filters.environment || 'all');
     const [currentTime, setCurrentTime] = useState(() => new Date(serverTime));
     const [processingEarning, setProcessingEarning] = useState<string | null>(null);
+    const [processingAll, setProcessingAll] = useState(false);
     const selectionKey = earnings.data.map((earning) => `${earning.id}:${earning.canProcessNow}`).join('|');
     const [selectedIds, setSelectedIds] = useState<Set<string>>(
         () => new Set(earnings.data.filter((earning) => earning.canProcessNow).map((earning) => earning.id)),
@@ -145,11 +146,24 @@ export default function SettlementEarningsIndex({
                     title="Settlement earnings"
                     description="See exactly which sales belong to each settlement cycle, when they become available, and what has already been released."
                     actions={
-                        <Button asChild variant="outline" className="rounded-xl">
-                            <Link href={route('admin.settings.seller-payments.edit')}>
-                                <Settings2 className="size-4" /> Manage cycles
-                            </Link>
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                            {paymentEnvironment === 'test' && canUpdate ? (
+                                <Button
+                                    type="button"
+                                    className="rounded-xl bg-indigo-600 hover:bg-indigo-700"
+                                    disabled={processingAll || summary.waitingCount === 0}
+                                    onClick={() => processAllSettlements(setProcessingAll)}
+                                >
+                                    {processingAll ? <LoaderCircle className="size-4 animate-spin" /> : <PlayCircle className="size-4" />}
+                                    Process all settlements
+                                </Button>
+                            ) : null}
+                            <Button asChild variant="outline" className="rounded-xl">
+                                <Link href={route('admin.settings.seller-payments.edit')}>
+                                    <Settings2 className="size-4" /> Manage cycles
+                                </Link>
+                            </Button>
+                        </div>
                     }
                 />
 
@@ -429,6 +443,16 @@ function processNow(earnings: SettlementEarning[], setProcessing: (id: string | 
         route('admin.settings.seller-payments.earnings.process-now', first.id),
         { earningIds: earnings.map((earning) => earning.id) },
         { preserveScroll: true, onFinish: () => setProcessing(null) },
+    );
+}
+
+function processAllSettlements(setProcessing: (processing: boolean) => void) {
+    if (!window.confirm('Process every pending test settlement for all creators now? Earnings will be grouped by creator and cycle, and no real money will be transferred.')) return;
+    setProcessing(true);
+    router.post(
+        route('admin.settings.seller-payments.earnings.process-all-now'),
+        {},
+        { preserveScroll: true, onFinish: () => setProcessing(false) },
     );
 }
 

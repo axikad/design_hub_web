@@ -249,6 +249,29 @@ class SellerPaymentSettingController extends Controller
         return back()->with('success', $message);
     }
 
+    public function processAllNow(
+        MarketplacePaymentSettings $paymentSettings,
+        SellerEarningReleaseService $releaseService,
+    ): RedirectResponse {
+        abort_if($paymentSettings->environment() !== 'test', 403, 'Bulk settlement processing is available only in test mode.');
+
+        $summary = $releaseService->releaseAllTestSettlements();
+        if ($summary['releasedCount'] === 0) {
+            return back()->with('warning', 'No pending test settlements were found.');
+        }
+
+        $message = "Released {$summary['releasedCount']} earning(s) across {$summary['groupCount']} creator settlement group(s). Issued {$summary['issuedCount']} document(s)";
+        if ($summary['withdrawalCount'] > 0) {
+            $message .= " and created {$summary['withdrawalCount']} automatic withdrawal request(s)";
+        }
+        $message .= '.';
+        if ($summary['failedCount'] > 0) {
+            $message .= " {$summary['failedCount']} group(s) need attention in Creator settlement documents.";
+        }
+
+        return back()->with($summary['failedCount'] > 0 ? 'warning' : 'success', $message);
+    }
+
     public function resetTestTransactions(
         Request $request,
         MarketplacePaymentSettings $paymentSettings,

@@ -68,6 +68,48 @@ class SellerEarningReleaseService
         return $released;
     }
 
+    /** @return array{groupCount: int, releasedCount: int, issuedCount: int, withdrawalCount: int, failedCount: int} */
+    public function releaseAllTestSettlements(): array
+    {
+        $groups = SaleEarning::query()
+            ->where('payment_environment', 'test')
+            ->where('status', 'pending')
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn (SaleEarning $earning) => $this->settlementDocuments->groupKey($earning));
+
+        $summary = [
+            'groupCount' => 0,
+            'releasedCount' => 0,
+            'issuedCount' => 0,
+            'withdrawalCount' => 0,
+            'failedCount' => 0,
+        ];
+
+        foreach ($groups as $earnings) {
+            try {
+                $result = $this->releaseSettlementGroup($earnings->first(), 'test', true);
+                if ($result['releasedCount'] === 0) {
+                    continue;
+                }
+
+                $summary['groupCount']++;
+                $summary['releasedCount'] += $result['releasedCount'];
+                $summary['issuedCount'] += $result['documentStatus'] === 'issued' ? 1 : 0;
+                $summary['withdrawalCount'] += $result['withdrawalCreated'] ? 1 : 0;
+                $summary['failedCount'] += $result['documentStatus'] === 'issued' ? 0 : 1;
+            } catch (\Throwable $exception) {
+                $summary['failedCount']++;
+                Log::error('Bulk test settlement group failed.', [
+                    'group_key' => $earnings->isEmpty() ? null : $this->settlementDocuments->groupKey($earnings->first()),
+                    'exception' => $exception,
+                ]);
+            }
+        }
+
+        return $summary;
+    }
+
     /** @return array{releasedCount: int, documentStatus: string|null, withdrawalCreated: bool} */
     /** @param array<int, string>|null $selectedEarningIds */
     public function releaseSettlementGroup(
@@ -114,9 +156,22 @@ class SellerEarningReleaseService
             return ['releasedCount' => 0, 'documentStatus' => null, 'withdrawalCreated' => false];
         }
 
-        $document = $this->settlementDocuments->generateForEarnings(
-            SaleEarning::query()->whereKey($releasedIds)->orderBy('id')->get(),
-        );
+        try {
+            $document = $this->settlementDocuments->generateForEarnings(
+                SaleEarning::query()->whereKey($releasedIds)->orderBy('id')->get(),
+            );
+        } catch (\Throwable $exception) {
+            Log::error('Creator settlement document could not be generated for a released group.', [
+                'earning_ids' => $releasedIds,
+                'exception' => $exception,
+            ]);
+
+            return [
+                'releasedCount' => $released,
+                'documentStatus' => 'failed',
+                'withdrawalCreated' => false,
+            ];
+        }
         $withdrawalCreated = false;
         $seller = User::query()->find($seed->seller_id);
         if ($document->status === 'issued' && $seller?->usesAutomaticSettlement()) {

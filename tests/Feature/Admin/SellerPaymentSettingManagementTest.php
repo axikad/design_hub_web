@@ -298,6 +298,26 @@ class SellerPaymentSettingManagementTest extends TestCase
         $this->assertDatabaseCount('withdrawals', 0);
     }
 
+    public function test_super_admin_can_bulk_process_all_pending_test_settlements(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $firstSeller = User::factory()->create(['seller_settlement_mode' => 'manual']);
+        $secondSeller = User::factory()->create(['seller_settlement_mode' => 'manual']);
+        SellerProfile::query()->create(['user_id' => $firstSeller->id, 'kyc_status' => 'verified', 'gst_registered' => false]);
+        SellerProfile::query()->create(['user_id' => $secondSeller->id, 'kyc_status' => 'verified', 'gst_registered' => false]);
+        $first = $this->createPendingEarning($firstSeller);
+        $second = $this->createPendingEarning($secondSeller);
+
+        $this->actingAs($admin)
+            ->post(route('admin.settings.seller-payments.earnings.process-all-now'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('sale_earnings', ['id' => $first->id, 'status' => 'available']);
+        $this->assertDatabaseHas('sale_earnings', ['id' => $second->id, 'status' => 'available']);
+        $this->assertDatabaseCount('creator_settlement_documents', 2);
+        $this->assertDatabaseCount('creator_settlement_document_items', 2);
+    }
+
     public function test_super_admin_can_reset_only_test_financial_records_with_exact_confirmation(): void
     {
         Storage::fake('local');

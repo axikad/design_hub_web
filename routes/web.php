@@ -116,6 +116,9 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::get('admin/payout-change-requests/{payoutChangeRequest}/proof', [SellerPayoutChangeRequestAdminController::class, 'preview'])->middleware('permission:seller_kyc.read')->name('admin.payout-change-requests.proof');
     Route::put('admin/payout-change-requests/{payoutChangeRequest}/approve', [SellerPayoutChangeRequestAdminController::class, 'approve'])->middleware('permission:seller_kyc.update')->name('admin.payout-change-requests.approve');
     Route::put('admin/payout-change-requests/{payoutChangeRequest}/reject', [SellerPayoutChangeRequestAdminController::class, 'reject'])->middleware('permission:seller_kyc.update')->name('admin.payout-change-requests.reject');
+    Route::post('admin/settings/seller-payments/earnings/process-all-now', [SellerPaymentSettingController::class, 'processAllNow'])
+        ->middleware('permission:seller_payments.update')
+        ->name('admin.settings.seller-payments.earnings.process-all-now');
     Route::post('admin/settings/seller-payments/earnings/{earning:public_id}/process-now', [SellerPaymentSettingController::class, 'processNow'])
         ->middleware('permission:seller_payments.update')
         ->name('admin.settings.seller-payments.earnings.process-now');
