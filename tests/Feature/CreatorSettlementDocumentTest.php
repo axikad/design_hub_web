@@ -38,7 +38,7 @@ class CreatorSettlementDocumentTest extends TestCase
         $document = app(CreatorSettlementDocumentService::class)->generateForEarning($earning);
 
         $this->assertSame('creator_settlement_statement', $document->document_type);
-        $this->assertSame('pending_review', $document->status);
+        $this->assertSame('issued', $document->status);
         $this->assertStringStartsWith('TEST/TDH/', $document->document_number);
         $this->assertStringStartsWith('creator-settlements/test/', $document->pdf_path);
         $this->assertStringContainsString(
@@ -126,7 +126,7 @@ class CreatorSettlementDocumentTest extends TestCase
         $this->assertSame(720, $document->cgst_paise);
         $this->assertSame(720, $document->sgst_paise);
         $this->assertSame(9440, $document->total_paise);
-        $this->assertSame('pending_review', $document->status);
+        $this->assertSame('issued', $document->status);
         Storage::disk('local')->assertExists($document->pdf_path);
     }
 
@@ -145,7 +145,7 @@ class CreatorSettlementDocumentTest extends TestCase
             ->assertNotFound();
     }
 
-    public function test_linked_withdrawal_cannot_be_approved_before_its_document(): void
+    public function test_issued_document_needs_no_separate_approval_but_a_failed_document_blocks_payout(): void
     {
         Storage::fake('local');
         $seller = User::factory()->create();
@@ -167,16 +167,21 @@ class CreatorSettlementDocumentTest extends TestCase
         ]);
         $document->update(['withdrawal_id' => $withdrawal->id]);
 
+        $approved = app(SellerWithdrawalService::class)->approve($withdrawal, $admin, 'Payout approved.');
+        $this->assertSame('approved', $approved->status);
+
+        $secondWithdrawal = $withdrawal->replicate(['public_id', 'approved_at', 'approved_by']);
+        $secondWithdrawal->status = 'requested';
+        $secondWithdrawal->idempotency_key = 'failed-settlement-document-test';
+        $secondWithdrawal->save();
+        $document->update(['withdrawal_id' => $secondWithdrawal->id, 'status' => 'failed']);
+
         try {
-            app(SellerWithdrawalService::class)->approve($withdrawal, $admin, 'Reviewed.');
-            $this->fail('An unapproved settlement document should block withdrawal approval.');
+            app(SellerWithdrawalService::class)->approve($secondWithdrawal, $admin, 'Reviewed.');
+            $this->fail('A failed settlement document should block withdrawal approval.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('withdrawal', $exception->errors());
         }
-
-        app(CreatorSettlementDocumentService::class)->approve($document, $admin, 'Document approved.');
-        $approved = app(SellerWithdrawalService::class)->approve($withdrawal, $admin, 'Payout approved.');
-        $this->assertSame('approved', $approved->status);
     }
 
     private function earning(User $seller, bool $gst, ?CreatorInvoiceAuthorization $authorization = null): SaleEarning

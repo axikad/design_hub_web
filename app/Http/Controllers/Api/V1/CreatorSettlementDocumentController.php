@@ -21,7 +21,7 @@ class CreatorSettlementDocumentController extends Controller
         $documents = CreatorSettlementDocument::query()
             ->where('seller_id', $request->user()->id)
             ->where('payment_environment', $this->paymentSettings->environment())
-            ->where('status', 'approved')
+            ->whereIn('status', ['issued', 'approved'])
             ->latest('period_end')
             ->latest('id')
             ->paginate(Pagination::perPage($request));
@@ -75,7 +75,7 @@ class CreatorSettlementDocumentController extends Controller
         $model = CreatorSettlementDocument::query()
             ->where('public_id', $document)
             ->where('payment_environment', $this->paymentSettings->environment())
-            ->where('status', 'approved')
+            ->whereIn('status', ['issued', 'approved'])
             ->firstOrFail();
         abort_unless($model->isDownloadable(), 404);
         $binary = Storage::disk($model->pdf_disk)->get($model->pdf_path);
@@ -94,7 +94,7 @@ class CreatorSettlementDocumentController extends Controller
             ->where('public_id', $documentId)
             ->where('seller_id', $request->user()->id)
             ->where('payment_environment', $this->paymentSettings->environment())
-            ->where('status', 'approved')
+            ->whereIn('status', ['issued', 'approved'])
             ->firstOrFail();
     }
 

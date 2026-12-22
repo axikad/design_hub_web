@@ -131,6 +131,25 @@ class CreatorSettlementDocumentService
         return $this->render($document);
     }
 
+    /** @return array{0: Carbon, 1: Carbon} */
+    public function settlementPeriod(SaleEarning $earning): array
+    {
+        return $this->period($earning);
+    }
+
+    public function groupKey(SaleEarning $earning): string
+    {
+        [$start, $end] = $this->period($earning);
+
+        return implode(':', [
+            $earning->seller_id,
+            $earning->payment_environment,
+            $earning->creator_gst_registered ? 'gst' : 'non-gst',
+            $start->toDateString(),
+            $end->toDateString(),
+        ]);
+    }
+
     public function render(CreatorSettlementDocument $document): CreatorSettlementDocument
     {
         try {
@@ -151,7 +170,7 @@ class CreatorSettlementDocumentService
                 throw new \RuntimeException('The creator settlement PDF could not be written to private storage.');
             }
             $document->update([
-                'status' => 'pending_review',
+                'status' => 'issued',
                 'pdf_disk' => $disk,
                 'pdf_path' => $path,
                 'pdf_sha256' => hash('sha256', $binary),
@@ -175,7 +194,7 @@ class CreatorSettlementDocumentService
 
     public function approve(CreatorSettlementDocument $document, User $admin, string $note): CreatorSettlementDocument
     {
-        if ($document->status === 'approved') {
+        if (in_array($document->status, ['issued', 'approved'], true)) {
             return $document;
         }
         if ($document->status !== 'pending_review' || ! $document->isDownloadable()) {

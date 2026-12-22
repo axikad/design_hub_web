@@ -9,7 +9,6 @@ use App\Models\SiteSetting;
 use App\Services\BuyerBillingService;
 use App\Services\MarketplacePaymentSettings;
 use App\Services\SellerEarningReleaseService;
-use App\Services\SellerWithdrawalService;
 use App\Services\TestFinancialResetService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -218,7 +217,6 @@ class SellerPaymentSettingController extends Controller
         SaleEarning $earning,
         MarketplacePaymentSettings $paymentSettings,
         SellerEarningReleaseService $releaseService,
-        SellerWithdrawalService $withdrawalService,
     ): RedirectResponse {
         $environment = $paymentSettings->environment();
 
@@ -228,37 +226,19 @@ class SellerPaymentSettingController extends Controller
             return back()->with('warning', 'This earning is no longer waiting for settlement.');
         }
 
-        $payoutCreated = false;
-        $released = DB::transaction(function () use ($earning, $releaseService, $withdrawalService, &$payoutCreated): bool {
-            $lockedEarning = SaleEarning::query()->whereKey($earning->id)->lockForUpdate()->firstOrFail();
-            if ($lockedEarning->status !== 'pending') {
-                return false;
-            }
+        $result = $releaseService->releaseSettlementGroup($earning, 'test', true);
 
-            $lockedEarning->update(['available_at' => now()]);
-            $released = $releaseService->release($lockedEarning->id, 'test');
-
-            if (! $released) {
-                return false;
-            }
-
-            $seller = $lockedEarning->seller()->firstOrFail();
-            if ($seller->usesAutomaticSettlement()) {
-                $payoutCreated = $withdrawalService->createAutomatic($seller, $lockedEarning->public_id) !== null;
-            }
-
-            return true;
-        });
-
-        if (! $released) {
-            return back()->with('warning', 'The earning could not be processed because its status changed.');
+        if ($result['releasedCount'] === 0) {
+            return back()->with('warning', 'No waiting earnings were found in this creator settlement cycle.');
         }
 
-        $message = $earning->seller?->usesAutomaticSettlement()
-            ? ($payoutCreated
-                ? 'Test earning released and an automatic withdrawal request was created for admin review.'
-                : 'Test earning released. No automatic withdrawal request was created; check KYC and whether seller payouts are enabled.')
-            : 'Test earning moved from waiting settlement to the seller available balance.';
+        $documentMessage = $result['documentStatus'] === 'issued'
+            ? 'One settlement document was issued automatically.'
+            : 'The settlement document needs attention in Creator settlement documents.';
+        $message = "{$result['releasedCount']} test earning(s) in this creator cycle were released. {$documentMessage}";
+        if ($result['withdrawalCreated']) {
+            $message .= ' One combined automatic withdrawal request was created.';
+        }
 
         return back()->with('success', $message);
     }

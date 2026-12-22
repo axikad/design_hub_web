@@ -198,7 +198,7 @@ export default function WithdrawalShow({ withdrawal }: { withdrawal: Withdrawal 
                 {withdrawal.settlementDocuments.length > 0 ? (
                     <AdminFormPanel
                         title="Creator settlement documents"
-                        description="Every linked document must be approved before this payout can be approved."
+                        description="Settlement documents are issued automatically. Only a failed document blocks payout approval."
                         icon={Files}
                     >
                         <div className="space-y-3">
@@ -213,7 +213,7 @@ export default function WithdrawalShow({ withdrawal }: { withdrawal: Withdrawal 
                                         <p className="mt-1 text-xs text-slate-500">{label(document.type)}</p>
                                     </div>
                                     <div className="text-right">
-                                        <AdminStatusBadge tone={document.status === 'approved' ? 'success' : document.status === 'failed' ? 'danger' : 'warning'}>
+                                        <AdminStatusBadge tone={['issued', 'approved'].includes(document.status) ? 'success' : document.status === 'failed' ? 'danger' : 'warning'}>
                                             {label(document.status)}
                                         </AdminStatusBadge>
                                         <p className="mt-1 text-sm font-bold">{money(document.totalPaise, withdrawal.currency)}</p>

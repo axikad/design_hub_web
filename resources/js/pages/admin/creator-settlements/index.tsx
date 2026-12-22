@@ -41,7 +41,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 const money = (paise: number, currency: string) => new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(paise / 100);
 const label = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 const tone = (status: string): 'success' | 'warning' | 'danger' | 'info' | 'neutral' =>
-    status === 'approved' ? 'success' : status === 'failed' ? 'danger' : status === 'pending_review' ? 'warning' : 'info';
+    ['issued', 'approved'].includes(status) ? 'success' : status === 'failed' ? 'danger' : status === 'pending_review' ? 'warning' : 'info';
 
 export default function CreatorSettlementIndex({ documents, filters, statusOptions }: Props) {
     const [search, setSearch] = useState(filters.search);
@@ -64,7 +64,7 @@ export default function CreatorSettlementIndex({ documents, filters, statusOptio
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Creator settlement documents" />
             <div className="space-y-6 p-4 md:p-6">
-                <AdminPageHeader title="Creator settlement documents" description="Review creator tax invoices and non-GST settlement statements generated from immutable earnings." />
+                <AdminPageHeader title="Creator settlement documents" description="View auto-issued creator tax invoices and non-GST settlement statements. Failed documents remain here for attention." />
                 <form onSubmit={submit}>
                     <AdminFilterBar actions={<><Button type="button" variant="ghost" className="rounded-xl" onClick={reset}><RotateCcw className="size-4" /> Reset</Button><Button type="submit" className="rounded-xl bg-indigo-600 hover:bg-indigo-700"><Search className="size-4" /> Apply</Button></>}>
                         <AdminSearchInput value={search} onChange={(event) => setSearch(event.target.value)} onClear={() => setSearch('')} placeholder="Search document or creator..." />

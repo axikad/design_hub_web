@@ -6,6 +6,7 @@ use App\Models\ReferralReward;
 use App\Models\SaleEarning;
 use App\Models\SellerLedgerEntry;
 use App\Models\User;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -28,20 +29,15 @@ class SellerEarningReleaseService
             ->pluck('id');
 
         $released = 0;
-
-        foreach ($earningIds as $earningId) {
-            if ($this->release((int) $earningId, $environment)) {
-                $released++;
-                $earning = SaleEarning::query()->find($earningId);
-                $seller = $earning === null ? null : User::query()->find($earning->seller_id);
-                if ($seller?->usesAutomaticSettlement()) {
-                    $this->withdrawals->createAutomatic(
-                        $seller,
-                        $earning->public_id,
-                    );
-                }
-            }
-        }
+        SaleEarning::query()
+            ->whereKey($earningIds)
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn (SaleEarning $earning) => $this->settlementDocuments->groupKey($earning))
+            ->each(function (Collection $earnings) use ($environment, &$released): void {
+                $result = $this->releaseSettlementGroup($earnings->first(), $environment);
+                $released += $result['releasedCount'];
+            });
 
         if ($environment === app(MarketplacePaymentSettings::class)->environment()) {
             User::query()
@@ -51,6 +47,16 @@ class SellerEarningReleaseService
                 ->limit($limit)
                 ->get()
                 ->each(function (User $seller) use ($environment): void {
+                    $hasUnissuedCreatorEarning = SaleEarning::query()
+                        ->where('seller_id', $seller->id)
+                        ->where('payment_environment', $environment)
+                        ->where('status', 'available')
+                        ->whereDoesntHave('settlementDocumentItem.document', fn ($query) => $query->whereIn('status', ['issued', 'approved']))
+                        ->exists();
+                    if ($hasUnissuedCreatorEarning) {
+                        return;
+                    }
+
                     $lastLedgerId = SellerLedgerEntry::query()
                         ->where('seller_id', $seller->id)
                         ->where('payment_environment', $environment)
@@ -62,7 +68,54 @@ class SellerEarningReleaseService
         return $released;
     }
 
-    public function release(int $earningId, string $environment): bool
+    /** @return array{releasedCount: int, documentStatus: string|null, withdrawalCreated: bool} */
+    public function releaseSettlementGroup(SaleEarning $seed, string $environment, bool $bypassSchedule = false): array
+    {
+        [$periodStart, $periodEnd] = $this->settlementDocuments->settlementPeriod($seed);
+        $query = SaleEarning::query()
+            ->where('seller_id', $seed->seller_id)
+            ->where('payment_environment', $environment)
+            ->where('creator_gst_registered', (bool) $seed->creator_gst_registered)
+            ->where('status', 'pending')
+            ->whereBetween('created_at', [$periodStart->copy()->utc(), $periodEnd->copy()->utc()]);
+
+        if (! $bypassSchedule) {
+            $query->whereNotNull('available_at')->where('available_at', '<=', now());
+        }
+
+        $earnings = $query->orderBy('id')->get();
+        if ($earnings->isEmpty()) {
+            return ['releasedCount' => 0, 'documentStatus' => null, 'withdrawalCreated' => false];
+        }
+
+        if ($bypassSchedule) {
+            SaleEarning::query()->whereKey($earnings->modelKeys())->update(['available_at' => now()]);
+        }
+
+        $released = 0;
+        foreach ($earnings as $earning) {
+            $released += $this->release($earning->id, $environment, false) ? 1 : 0;
+        }
+
+        if ($released === 0) {
+            return ['releasedCount' => 0, 'documentStatus' => null, 'withdrawalCreated' => false];
+        }
+
+        $document = $this->settlementDocuments->generateForEarning($earnings->first()->refresh());
+        $withdrawalCreated = false;
+        $seller = User::query()->find($seed->seller_id);
+        if ($document->status === 'issued' && $seller?->usesAutomaticSettlement()) {
+            $withdrawalCreated = $this->withdrawals->createAutomatic($seller, 'settlement-'.$document->public_id) !== null;
+        }
+
+        return [
+            'releasedCount' => $released,
+            'documentStatus' => $document->status,
+            'withdrawalCreated' => $withdrawalCreated,
+        ];
+    }
+
+    public function release(int $earningId, string $environment, bool $generateDocument = true): bool
     {
         $released = DB::transaction(function () use ($earningId, $environment): bool {
             $earning = SaleEarning::query()
@@ -199,7 +252,7 @@ class SellerEarningReleaseService
             return true;
         });
 
-        if ($released) {
+        if ($released && $generateDocument) {
             try {
                 $earning = SaleEarning::query()->find($earningId);
                 if ($earning !== null) {

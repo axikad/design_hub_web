@@ -232,9 +232,9 @@ class SellerWithdrawalService
                 ]);
             }
 
-            if ($locked->settlementDocuments()->where('status', '!=', 'approved')->exists()) {
+            if ($locked->settlementDocuments()->whereNotIn('status', ['issued', 'approved'])->exists()) {
                 throw ValidationException::withMessages([
-                    'withdrawal' => ['Approve every linked creator settlement document before approving this payout.'],
+                    'withdrawal' => ['Resolve every failed creator settlement document before approving this payout.'],
                 ]);
             }
 
@@ -349,7 +349,7 @@ class SellerWithdrawalService
             ->where('seller_id', $withdrawal->seller_id)
             ->where('payment_environment', $withdrawal->payment_environment)
             ->whereNull('withdrawal_id')
-            ->whereIn('status', ['pending_review', 'approved'])
+            ->whereIn('status', ['issued', 'pending_review', 'approved', 'failed'])
             ->orderBy('period_end')
             ->orderBy('id')
             ->lockForUpdate()

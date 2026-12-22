@@ -228,7 +228,7 @@ export default function SettlementEarningsIndex({
                     <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
                         <FlaskConical className="mt-0.5 size-5 shrink-0" />
                         <p>
-                            <strong>Test mode:</strong> Process now uses the real release flow, but no real money is transferred.
+                            <strong>Test mode:</strong> Process creator cycle releases every waiting sale for the same creator and cycle, then issues one combined document. No real money is transferred.
                         </p>
                     </div>
                 ) : null}
@@ -319,7 +319,7 @@ export default function SettlementEarningsIndex({
                                                 ) : (
                                                     <PlayCircle className="size-4" />
                                                 )}
-                                                Process now
+                                                Process creator cycle
                                             </Button>
                                         ) : null}
                                     </div>
@@ -398,7 +398,7 @@ function InfoBlock({ label, value, detail, icon: Icon }: { label: string; value:
 }
 
 function processNow(earning: SettlementEarning, setProcessing: (id: string | null) => void) {
-    if (!window.confirm('Process this test earning now? This bypasses its scheduled date.')) return;
+    if (!window.confirm('Process every waiting test earning for this creator and settlement cycle now? One combined settlement document will be issued.')) return;
     setProcessing(earning.id);
     router.post(
         route('admin.settings.seller-payments.earnings.process-now', earning.id),

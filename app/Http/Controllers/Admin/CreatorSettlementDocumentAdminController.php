@@ -37,7 +37,7 @@ class CreatorSettlementDocumentAdminController extends Controller
         return Inertia::render('admin/creator-settlements/index', [
             'documents' => $documents,
             'filters' => compact('search', 'status', 'environment'),
-            'statusOptions' => ['generating', 'pending_review', 'approved', 'failed'],
+            'statusOptions' => ['generating', 'issued', 'pending_review', 'approved', 'failed'],
         ]);
     }
 

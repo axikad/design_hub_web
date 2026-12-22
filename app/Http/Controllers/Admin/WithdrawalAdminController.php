@@ -110,7 +110,7 @@ class WithdrawalAdminController extends Controller
                 ])->values(),
                 'actions' => [
                     'canApprove' => $model->status === 'requested'
-                        && $model->settlementDocuments->every(fn ($document) => $document->status === 'approved'),
+                        && $model->settlementDocuments->every(fn ($document) => in_array($document->status, ['issued', 'approved'], true)),
                     'canReject' => in_array($model->status, ['requested', 'approved'], true),
                     'canCompleteSimulated' => $model->status === 'approved'
                         && $model->payment_environment === 'test'

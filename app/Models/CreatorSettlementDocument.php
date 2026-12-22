@@ -73,6 +73,6 @@ class CreatorSettlementDocument extends Model
 
     public function isDownloadable(): bool
     {
-        return in_array($this->status, ['pending_review', 'approved'], true) && filled($this->pdf_path);
+        return in_array($this->status, ['issued', 'pending_review', 'approved'], true) && filled($this->pdf_path);
     }
 }

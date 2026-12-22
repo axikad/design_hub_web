@@ -190,6 +190,9 @@ class SellerPaymentSettingManagementTest extends TestCase
         $admin = User::factory()->superAdmin()->create();
         $seller = User::factory()->create(['name' => 'Cycle Seller', 'seller_settlement_mode' => 'manual']);
         $earning = $this->createPendingEarning($seller);
+        $earning->update(['calculation_snapshot' => ['settlement' => [
+            'type' => 'monthly_cycle', 'start_day' => 5, 'end_day' => 10, 'settlement_day' => 12, 'timezone' => 'Asia/Kolkata',
+        ]]]);
 
         $this->actingAs($admin)
             ->get(route('admin.settlement-earnings.index'))
@@ -212,6 +215,9 @@ class SellerPaymentSettingManagementTest extends TestCase
         $admin = User::factory()->superAdmin()->create();
         $seller = User::factory()->create();
         $matching = $this->createPendingEarning($seller);
+        $matching->update(['calculation_snapshot' => ['settlement' => [
+            'type' => 'monthly_cycle', 'start_day' => 5, 'end_day' => 10, 'settlement_day' => 12, 'timezone' => 'Asia/Kolkata',
+        ]]]);
         $legacy = $this->createPendingEarning($seller);
         $legacy->update(['calculation_snapshot' => ['settlement' => ['type' => 'legacy_hold', 'earning_hold_days' => 7]]]);
 
@@ -247,6 +253,7 @@ class SellerPaymentSettingManagementTest extends TestCase
             'verified_at' => now(),
         ]);
         $earning = $this->createPendingEarning($seller);
+        $secondEarning = $this->createPendingEarning($seller);
         SiteSetting::current()->update(['seller_payouts_enabled' => true]);
         SiteSetting::forgetCache();
 
@@ -257,16 +264,19 @@ class SellerPaymentSettingManagementTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertDatabaseHas('sale_earnings', ['id' => $earning->id, 'status' => 'available']);
+        $this->assertDatabaseHas('sale_earnings', ['id' => $secondEarning->id, 'status' => 'available']);
         $this->assertDatabaseHas('withdrawals', [
             'seller_id' => $seller->id,
-            'amount_paise' => 7500,
+            'amount_paise' => 15000,
             'request_source' => 'automatic',
             'payout_mode' => 'simulated',
             'status' => 'requested',
         ]);
         $this->assertSame(0, (int) SellerLedgerEntry::query()->where('seller_id', $seller->id)->where('balance_bucket', 'available')->sum('amount_paise'));
-        $this->assertSame(7500, (int) SellerLedgerEntry::query()->where('seller_id', $seller->id)->where('balance_bucket', 'reserved')->sum('amount_paise'));
+        $this->assertSame(15000, (int) SellerLedgerEntry::query()->where('seller_id', $seller->id)->where('balance_bucket', 'reserved')->sum('amount_paise'));
         $this->assertSame(0, (int) SellerLedgerEntry::query()->where('seller_id', $seller->id)->where('balance_bucket', 'paid')->sum('amount_paise'));
+        $this->assertDatabaseCount('creator_settlement_documents', 1);
+        $this->assertDatabaseCount('creator_settlement_document_items', 2);
     }
 
     public function test_process_now_is_never_available_in_live_mode(): void
@@ -372,6 +382,7 @@ class SellerPaymentSettingManagementTest extends TestCase
     private function createPendingEarning(User $seller, string $environment = 'test'): SaleEarning
     {
         $buyer = User::factory()->create();
+        $saleDay = now(config('designhub.marketplace_timezone', 'Asia/Kolkata'))->day;
         $earning = SaleEarning::query()->create([
             'seller_id' => $seller->id,
             'buyer_id' => $buyer->id,
@@ -387,6 +398,9 @@ class SellerPaymentSettingManagementTest extends TestCase
             'commission_basis_points' => 2500,
             'commission_paise' => 2500,
             'seller_gross_paise' => 7500,
+            'creator_supply_paise' => 7500,
+            'creator_gst_registered' => false,
+            'creator_gst_paise' => 0,
             'commission_gst_paise' => 0,
             'tds_paise' => 0,
             'gst_tcs_paise' => 0,
@@ -398,9 +412,9 @@ class SellerPaymentSettingManagementTest extends TestCase
             'calculation_snapshot' => [
                 'settlement' => [
                     'type' => 'monthly_cycle',
-                    'start_day' => 5,
-                    'end_day' => 10,
-                    'settlement_day' => 12,
+                    'start_day' => $saleDay,
+                    'end_day' => $saleDay,
+                    'settlement_day' => min($saleDay + 1, now()->daysInMonth),
                     'timezone' => 'Asia/Kolkata',
                 ],
             ],
