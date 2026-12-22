@@ -8,6 +8,7 @@ use App\Models\FolderPurchase;
 use App\Models\Purchase;
 use App\Models\TaxDocument;
 use App\Services\DesignPresenter;
+use App\Services\MarketplacePaymentSettings;
 use App\Services\TaxDocumentService;
 use App\Support\CatalogFilePreview;
 use App\Support\FolderFilePreview;
@@ -26,6 +27,7 @@ class PurchaseAdminController extends Controller
     public function __construct(
         private readonly DesignPresenter $presenter,
         private readonly TaxDocumentService $taxDocuments,
+        private readonly MarketplacePaymentSettings $paymentSettings,
     ) {}
 
     public function index(Request $request): Response
@@ -35,6 +37,7 @@ class PurchaseAdminController extends Controller
         $type = in_array((string) $request->string('type'), ['design', 'folder', 'catalog'], true)
             ? (string) $request->string('type')
             : '';
+        $environment = $this->paymentSettings->environment();
 
         $designPurchases = DB::table('purchases as purchases')
             ->leftJoin('users as users', 'users.id', '=', 'purchases.buyer_id')
@@ -44,6 +47,7 @@ class PurchaseAdminController extends Controller
                 $join->on('invoices.purchase_id', '=', 'purchases.id')
                     ->where('invoices.purchase_type', '=', 'design');
             })
+            ->where('purchases.payment_environment', $environment)
             ->selectRaw("'design' as item_type")
             ->addSelect($this->purchaseColumns('purchases', 'users', 'items', 'orders', 'title'));
 
@@ -55,6 +59,7 @@ class PurchaseAdminController extends Controller
                 $join->on('invoices.purchase_id', '=', 'purchases.id')
                     ->where('invoices.purchase_type', '=', 'folder');
             })
+            ->where('purchases.payment_environment', $environment)
             ->selectRaw("'folder' as item_type")
             ->addSelect($this->purchaseColumns('purchases', 'users', 'items', 'orders', 'name'));
 
@@ -66,6 +71,7 @@ class PurchaseAdminController extends Controller
                 $join->on('invoices.purchase_id', '=', 'purchases.id')
                     ->where('invoices.purchase_type', '=', 'catalog');
             })
+            ->where('purchases.payment_environment', $environment)
             ->selectRaw("'catalog' as item_type")
             ->addSelect($this->purchaseColumns('purchases', 'users', 'items', 'orders', 'name'));
 
@@ -217,7 +223,11 @@ class PurchaseAdminController extends Controller
 
     public function downloadInvoice(string $document): StreamedResponse
     {
-        $invoice = TaxDocument::query()->where('public_id', $document)->where('status', 'issued')->firstOrFail();
+        $invoice = TaxDocument::query()
+            ->where('public_id', $document)
+            ->where('payment_environment', $this->paymentSettings->environment())
+            ->where('status', 'issued')
+            ->firstOrFail();
         abort_unless(filled($invoice->pdf_disk) && filled($invoice->pdf_path), 404);
         abort_unless(Storage::disk($invoice->pdf_disk)->exists($invoice->pdf_path), 404);
         $binary = Storage::disk($invoice->pdf_disk)->get($invoice->pdf_path);
@@ -257,16 +267,23 @@ class PurchaseAdminController extends Controller
 
     private function findPurchase(string $publicId): Model
     {
+        $environment = $this->paymentSettings->environment();
         if (str_starts_with($publicId, 'folder_purchase_')) {
-            return FolderPurchase::query()->where('public_id', $publicId)->firstOrFail();
+            return FolderPurchase::query()
+                ->where('public_id', $publicId)
+                ->where('payment_environment', $environment)
+                ->firstOrFail();
         }
 
         if (str_starts_with($publicId, 'catalog_purchase_')) {
-            return CatalogPurchase::query()->where('public_id', $publicId)->firstOrFail();
+            return CatalogPurchase::query()
+                ->where('public_id', $publicId)
+                ->where('payment_environment', $environment)
+                ->firstOrFail();
         }
 
-        return Purchase::query()->where('public_id', $publicId)->first()
-            ?? FolderPurchase::query()->where('public_id', $publicId)->first()
-            ?? CatalogPurchase::query()->where('public_id', $publicId)->firstOrFail();
+        return Purchase::query()->where('public_id', $publicId)->where('payment_environment', $environment)->first()
+            ?? FolderPurchase::query()->where('public_id', $publicId)->where('payment_environment', $environment)->first()
+            ?? CatalogPurchase::query()->where('public_id', $publicId)->where('payment_environment', $environment)->firstOrFail();
     }
 }

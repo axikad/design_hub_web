@@ -47,8 +47,14 @@ return [
         'timeout_seconds' => (int) env('DESIGNHUB_MACHINE_SCREEN_TIMEOUT', 60),
     ],
 
-    'razorpay_key_id' => env('RAZORPAY_KEY_ID'),
-    'razorpay_key_secret' => env('RAZORPAY_KEY_SECRET'),
-    'razorpay_webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET'),
+    'razorpay_key_id' => strtolower((string) env('PAYMENT_MODE', 'test')) === 'live'
+        ? env('RAZORPAY_LIVE_KEY_ID')
+        : env('RAZORPAY_TEST_KEY_ID', env('RAZORPAY_KEY_ID')),
+    'razorpay_key_secret' => strtolower((string) env('PAYMENT_MODE', 'test')) === 'live'
+        ? env('RAZORPAY_LIVE_KEY_SECRET')
+        : env('RAZORPAY_TEST_KEY_SECRET', env('RAZORPAY_KEY_SECRET')),
+    'razorpay_webhook_secret' => strtolower((string) env('PAYMENT_MODE', 'test')) === 'live'
+        ? env('RAZORPAY_LIVE_WEBHOOK_SECRET')
+        : env('RAZORPAY_TEST_WEBHOOK_SECRET', env('RAZORPAY_WEBHOOK_SECRET')),
     'payment_environment' => env('PAYMENT_MODE', 'test'),
 ];

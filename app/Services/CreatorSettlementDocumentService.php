@@ -61,7 +61,13 @@ class CreatorSettlementDocumentService
                 return $existing;
             }
 
-            $number = $this->numbers->next($documentType, 'creator', $earning->seller_id, $periodEnd);
+            $number = $this->numbers->next(
+                $documentType,
+                'creator',
+                $earning->seller_id,
+                $earning->payment_environment,
+                $periodEnd,
+            );
             $subtotal = (int) $earnings->sum('creator_supply_paise');
             $cgst = (int) $earnings->sum('creator_cgst_paise');
             $sgst = (int) $earnings->sum('creator_sgst_paise');
@@ -136,7 +142,8 @@ class CreatorSettlementDocumentService
             ])->setPaper('a4')->output();
             $disk = 'local';
             $path = sprintf(
-                'creator-settlements/%s/%s.pdf',
+                'creator-settlements/%s/%s/%s.pdf',
+                $document->payment_environment,
                 $document->financial_year,
                 str_replace(['/', '\\'], '-', $document->document_number),
             );

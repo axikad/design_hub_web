@@ -283,6 +283,11 @@ class PaymentController extends Controller
 
     public function webhook(Request $request)
     {
+        try {
+            $this->paymentSettings->assertRazorpayKeyMatchesEnvironment();
+        } catch (\RuntimeException $exception) {
+            return ApiResponse::error($exception->getMessage(), 'webhook_unavailable', 503);
+        }
         $secret = config('designhub.razorpay_webhook_secret');
         if (! filled($secret)) {
             return ApiResponse::error('Webhook secret is not configured.', 'webhook_unavailable', 503);

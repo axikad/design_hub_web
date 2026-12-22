@@ -9,7 +9,7 @@ use Illuminate\Support\Str;
 class TaxDocument extends Model
 {
     protected $fillable = [
-        'public_id', 'document_type', 'issuer_type', 'document_number', 'financial_year',
+        'public_id', 'document_type', 'issuer_type', 'document_number', 'financial_year', 'payment_environment',
         'purchase_type', 'purchase_id', 'payment_order_id', 'buyer_id', 'issuer_user_id',
         'currency', 'issuer_snapshot', 'recipient_snapshot', 'item_snapshot', 'tax_snapshot',
         'payment_snapshot', 'subtotal_paise', 'cgst_paise', 'sgst_paise', 'igst_paise',
@@ -62,6 +62,8 @@ class TaxDocument extends Model
         return [
             'id' => $this->public_id,
             'number' => $this->document_number,
+            'paymentEnvironment' => $this->payment_environment,
+            'isTestMode' => $this->payment_environment === 'test',
             'status' => $this->status,
             'issuedAt' => $this->issued_at?->utc()->toIso8601String(),
             'downloadAvailable' => $this->status === 'issued' && filled($this->pdf_path),

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Models\CreatorSettlementDocument;
+use App\Services\MarketplacePaymentSettings;
 use App\Support\ApiResponse;
 use App\Support\Pagination;
 use Illuminate\Http\Request;
@@ -13,10 +14,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CreatorSettlementDocumentController extends Controller
 {
+    public function __construct(private readonly MarketplacePaymentSettings $paymentSettings) {}
+
     public function index(Request $request)
     {
         $documents = CreatorSettlementDocument::query()
             ->where('seller_id', $request->user()->id)
+            ->where('payment_environment', $this->paymentSettings->environment())
             ->where('status', 'approved')
             ->latest('period_end')
             ->latest('id')
@@ -70,6 +74,7 @@ class CreatorSettlementDocumentController extends Controller
     {
         $model = CreatorSettlementDocument::query()
             ->where('public_id', $document)
+            ->where('payment_environment', $this->paymentSettings->environment())
             ->where('status', 'approved')
             ->firstOrFail();
         abort_unless($model->isDownloadable(), 404);
@@ -88,6 +93,7 @@ class CreatorSettlementDocumentController extends Controller
         return CreatorSettlementDocument::query()
             ->where('public_id', $documentId)
             ->where('seller_id', $request->user()->id)
+            ->where('payment_environment', $this->paymentSettings->environment())
             ->where('status', 'approved')
             ->firstOrFail();
     }

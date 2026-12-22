@@ -16,6 +16,8 @@ class TaxDocumentResource extends JsonResource
             'supplierName' => $this->issuer_snapshot['tradeName'] ?? $this->issuer_snapshot['name'] ?? null,
             'documentNumber' => $this->document_number,
             'financialYear' => $this->financial_year,
+            'paymentEnvironment' => $this->payment_environment,
+            'isTestMode' => $this->payment_environment === 'test',
             'purchaseType' => $this->purchase_type,
             'purchaseId' => $this->payment_snapshot['purchaseId'] ?? null,
             'item' => $this->item_snapshot,

@@ -25,6 +25,7 @@
         .signature td { border: 0; width: 50%; }
         .signature img { height: 55px; max-width: 180px; object-fit: contain; }
         .footer { border-top: 1px solid #d1d5db; color: #6b7280; font-size: 8px; margin-top: 26px; padding-top: 8px; }
+        .test-banner { background: #fff3cd; border: 2px solid #b45309; color: #92400e; font-size: 12px; font-weight: bold; margin-bottom: 12px; padding: 7px; text-align: center; }
     </style>
 </head>
 <body>
@@ -36,6 +37,10 @@
     $money = fn (int $paise) => number_format($paise / 100, 2);
     $gstRate = ((int) ($tax['gstBasisPoints'] ?? 0)) / 100;
 @endphp
+
+@if($document->payment_environment === 'test')
+    <div class="test-banner">TEST DOCUMENT — NOT FOR TAX OR ACCOUNTING USE</div>
+@endif
 
 <table class="header"><tr>
     <td><div class="name">{{ $issuer['tradeName'] ?? $issuer['name'] ?? 'Creator' }}</div><div class="muted">Creator settlement document generated through Textile Design Hub</div></td>

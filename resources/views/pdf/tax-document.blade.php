@@ -49,6 +49,7 @@
         .signature-space { height: 52px; }
         .signature-label { font-size: 9px; }
         .small { font-size: 8px; }
+        .test-banner { background: #fff3cd; border: 2px solid #b45309; color: #92400e; font-family: DejaVu Sans, sans-serif; font-size: 12px; font-weight: bold; margin-bottom: 8px; padding: 6px; text-align: center; }
     </style>
 </head>
 <body>
@@ -58,6 +59,7 @@
     $item = $document->item_snapshot ?? [];
     $tax = $document->tax_snapshot ?? [];
     $payment = $document->payment_snapshot ?? [];
+    $environment = $document->payment_environment ?? ($payment['environment'] ?? 'test');
     $issued = $issuedAt ?? $document->issued_at ?? now();
     $taxRate = ((int) ($tax['gstBasisPoints'] ?? 0)) / 100;
     $halfTaxRate = $taxRate / 2;
@@ -83,6 +85,10 @@
     $amountWords = ucfirst($numberWords($rupees)).' rupees'.($paise ? ' and '.$numberWords($paise).' paise' : '').' only';
     $description = trim(($item['name'] ?? 'Digital textile design').' - Digital design licensing service');
 @endphp
+
+@if($environment === 'test')
+    <div class="test-banner">TEST DOCUMENT — NOT FOR TAX OR ACCOUNTING USE</div>
+@endif
 
 <table class="top"><tr>
     <td class="brand-cell"><div class="brand"><span class="brand-mark">T</span><span class="brand-name">Textile Design Hub<span class="brand-tagline">Digital Textile Marketplace</span></span></div></td>

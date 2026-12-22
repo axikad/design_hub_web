@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\TaxDocumentResource;
 use App\Models\TaxDocument;
+use App\Services\MarketplacePaymentSettings;
 use App\Support\ApiResponse;
 use App\Support\Pagination;
 use Illuminate\Http\Request;
@@ -14,10 +15,13 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TaxDocumentController extends Controller
 {
+    public function __construct(private readonly MarketplacePaymentSettings $paymentSettings) {}
+
     public function index(Request $request)
     {
         $documents = TaxDocument::query()
             ->where('buyer_id', $request->user()->id)
+            ->where('payment_environment', $this->paymentSettings->environment())
             ->whereIn('status', ['generating', 'issued', 'failed'])
             ->latest('issued_at')
             ->latest('id')
@@ -65,6 +69,7 @@ class TaxDocumentController extends Controller
     {
         $invoice = TaxDocument::query()
             ->where('public_id', $document)
+            ->where('payment_environment', $this->paymentSettings->environment())
             ->where('status', 'issued')
             ->firstOrFail();
         abort_unless(filled($invoice->pdf_disk) && filled($invoice->pdf_path), 404);
@@ -85,6 +90,7 @@ class TaxDocumentController extends Controller
         return TaxDocument::query()
             ->where('public_id', $documentId)
             ->where('buyer_id', $request->user()->id)
+            ->where('payment_environment', $this->paymentSettings->environment())
             ->firstOrFail();
     }
 }

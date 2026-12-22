@@ -244,13 +244,16 @@ class RazorpayPaymentService
             ]);
 
             $purchase = Purchase::query()->firstOrCreate(
-                ['buyer_id' => $buyer->id, 'design_id' => $design->id],
+                [
+                    'buyer_id' => $buyer->id,
+                    'design_id' => $design->id,
+                    'payment_environment' => $paymentOrder->payment_environment,
+                ],
                 [
                     'payment_order_id' => $paymentOrder->id,
                     'razorpay_payment_id' => $paymentId,
                     'amount_paise' => $paymentOrder->amount_paise,
                     'currency' => $paymentOrder->currency,
-                    'payment_environment' => $paymentOrder->payment_environment,
                     'status' => 'paid',
                     'purchased_at' => now(),
                 ],
@@ -315,6 +318,7 @@ class RazorpayPaymentService
 
     private function client(): Api
     {
+        $this->settings->assertRazorpayKeyMatchesEnvironment();
         if (! $this->isConfigured()) {
             throw new \RuntimeException('Razorpay is not configured on the server.');
         }

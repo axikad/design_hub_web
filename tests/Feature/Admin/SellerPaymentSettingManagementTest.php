@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Models\CreatorSettlementDocument;
 use App\Models\Permission;
 use App\Models\Role;
 use App\Models\SaleEarning;
@@ -11,6 +12,7 @@ use App\Models\SellerProfile;
 use App\Models\SiteSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -284,10 +286,42 @@ class SellerPaymentSettingManagementTest extends TestCase
 
     public function test_super_admin_can_reset_only_test_financial_records_with_exact_confirmation(): void
     {
+        Storage::fake('local');
         $admin = User::factory()->superAdmin()->create();
         $seller = User::factory()->create();
         $testEarning = $this->createPendingEarning($seller, 'test');
         $liveEarning = $this->createPendingEarning($seller, 'live');
+        $pdfPath = 'creator-settlements/2026-27/reset-test.pdf';
+        Storage::disk('local')->put($pdfPath, 'test settlement PDF');
+        $settlementDocument = CreatorSettlementDocument::query()->create([
+            'seller_id' => $seller->id,
+            'document_type' => 'creator_settlement_statement',
+            'document_number' => 'TDH/RESET/2026-27/000001',
+            'financial_year' => '2026-27',
+            'period_start' => now()->startOfMonth(),
+            'period_end' => now()->endOfMonth(),
+            'currency' => 'INR',
+            'payment_environment' => 'test',
+            'issuer_snapshot_encrypted' => ['name' => $seller->name],
+            'recipient_snapshot_encrypted' => ['name' => 'Textile Design Hub'],
+            'tax_snapshot' => [],
+            'subtotal_paise' => 7500,
+            'total_paise' => 7500,
+            'status' => 'pending_review',
+            'pdf_disk' => 'local',
+            'pdf_path' => $pdfPath,
+            'pdf_sha256' => hash('sha256', 'test settlement PDF'),
+            'generated_at' => now(),
+        ]);
+        $settlementDocument->items()->create([
+            'sale_earning_id' => $testEarning->id,
+            'item_type' => 'design',
+            'item_public_id' => $testEarning->item_public_id,
+            'item_name' => $testEarning->item_name,
+            'supply_paise' => 7500,
+            'total_paise' => 7500,
+            'earning_snapshot' => [],
+        ]);
 
         $this->actingAs($admin)
             ->delete(route('admin.settings.seller-payments.test-transactions.destroy'), [
@@ -297,6 +331,9 @@ class SellerPaymentSettingManagementTest extends TestCase
             ->assertSessionHas('success');
 
         $this->assertDatabaseMissing('sale_earnings', ['id' => $testEarning->id]);
+        $this->assertDatabaseMissing('creator_settlement_documents', ['id' => $settlementDocument->id]);
+        $this->assertDatabaseMissing('creator_settlement_document_items', ['sale_earning_id' => $testEarning->id]);
+        Storage::disk('local')->assertMissing($pdfPath);
         $this->assertDatabaseMissing('seller_ledger_entries', ['sale_earning_id' => $testEarning->id]);
         $this->assertDatabaseHas('sale_earnings', ['id' => $liveEarning->id, 'payment_environment' => 'live']);
         $this->assertDatabaseHas('seller_ledger_entries', ['sale_earning_id' => $liveEarning->id, 'payment_environment' => 'live']);

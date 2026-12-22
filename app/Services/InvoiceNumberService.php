@@ -8,14 +8,23 @@ use Illuminate\Support\Facades\DB;
 class InvoiceNumberService
 {
     /** @return array{number: string, financialYear: string} */
-    public function next(string $documentType, string $issuerType, ?int $issuerUserId, ?\DateTimeInterface $date = null): array
-    {
+    public function next(
+        string $documentType,
+        string $issuerType,
+        ?int $issuerUserId,
+        string $environment,
+        ?\DateTimeInterface $date = null,
+    ): array {
+        if (! in_array($environment, ['test', 'live'], true)) {
+            throw new \InvalidArgumentException('Invoice environment must be test or live.');
+        }
         $financialYear = $this->financialYear($date);
         $issuerId = $issuerUserId ?? 0;
 
         DB::table('tax_document_sequences')->insertOrIgnore([
             'document_type' => $documentType,
             'financial_year' => $financialYear,
+            'payment_environment' => $environment,
             'issuer_type' => $issuerType,
             'issuer_user_id' => $issuerId,
             'last_number' => 0,
@@ -26,6 +35,7 @@ class InvoiceNumberService
         $sequence = DB::table('tax_document_sequences')
             ->where('document_type', $documentType)
             ->where('financial_year', $financialYear)
+            ->where('payment_environment', $environment)
             ->where('issuer_type', $issuerType)
             ->where('issuer_user_id', $issuerId)
             ->lockForUpdate()
@@ -44,7 +54,7 @@ class InvoiceNumberService
         };
         if ($issuerType === 'platform') {
             return [
-                'number' => sprintf('TDH/%s/%s/%06d', $type, $financialYear, $next),
+                'number' => $this->prefix($environment).sprintf('TDH/%s/%s/%06d', $type, $financialYear, $next),
                 'financialYear' => $financialYear,
             ];
         }
@@ -52,9 +62,14 @@ class InvoiceNumberService
         $issuer = $issuerId > 0 ? $issuerId : 0;
 
         return [
-            'number' => sprintf('TDH/%d/%s/%s/%06d', $issuer, $type, $financialYear, $next),
+            'number' => $this->prefix($environment).sprintf('TDH/%d/%s/%s/%06d', $issuer, $type, $financialYear, $next),
             'financialYear' => $financialYear,
         ];
+    }
+
+    private function prefix(string $environment): string
+    {
+        return $environment === 'test' ? 'TEST/' : '';
     }
 
     public function financialYear(?\DateTimeInterface $date = null): string

@@ -245,13 +245,16 @@ class RazorpayCatalogPaymentService
             ]);
 
             $purchase = CatalogPurchase::query()->firstOrCreate(
-                ['buyer_id' => $buyer->id, 'catalog_id' => $catalog->id],
+                [
+                    'buyer_id' => $buyer->id,
+                    'catalog_id' => $catalog->id,
+                    'payment_environment' => $paymentOrder->payment_environment,
+                ],
                 [
                     'catalog_payment_order_id' => $paymentOrder->id,
                     'razorpay_payment_id' => $paymentId,
                     'amount_paise' => $paymentOrder->amount_paise,
                     'currency' => $paymentOrder->currency,
-                    'payment_environment' => $paymentOrder->payment_environment,
                     'status' => 'paid',
                     'purchased_at' => now(),
                 ],
@@ -316,6 +319,7 @@ class RazorpayCatalogPaymentService
 
     private function client(): Api
     {
+        $this->settings->assertRazorpayKeyMatchesEnvironment();
         if (! $this->isConfigured()) {
             throw new \RuntimeException('Razorpay is not configured on the server.');
         }

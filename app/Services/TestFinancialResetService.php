@@ -35,19 +35,12 @@ class TestFinancialResetService
                 ->pluck('id');
 
             $testDocuments = DB::table('tax_documents')
-                ->where(function ($query) use ($purchaseIds): void {
-                    $query->whereRaw('1 = 0');
-                    foreach ($purchaseIds as $purchaseType => $ids) {
-                        if ($ids->isEmpty()) {
-                            continue;
-                        }
-
-                        $query->orWhere(function ($typedQuery) use ($purchaseType, $ids): void {
-                            $typedQuery->where('purchase_type', $purchaseType)->whereIn('purchase_id', $ids);
-                        });
-                    }
-                })
+                ->where('payment_environment', 'test')
                 ->get(['id', 'pdf_disk', 'pdf_path']);
+            $creatorSettlementDocuments = DB::table('creator_settlement_documents')
+                ->where('payment_environment', 'test')
+                ->get(['id', 'pdf_disk', 'pdf_path']);
+            $creatorSettlementDocumentIds = $creatorSettlementDocuments->pluck('id');
 
             $counts = [];
             $counts['ledgerEntries'] = DB::table('seller_ledger_entries')
@@ -70,6 +63,14 @@ class TestFinancialResetService
             $counts['withdrawalHistories'] = $withdrawalIds->isEmpty()
                 ? 0
                 : DB::table('withdrawal_status_histories')->whereIn('withdrawal_id', $withdrawalIds)->delete();
+            $counts['creatorSettlementDocumentItems'] = $creatorSettlementDocumentIds->isEmpty()
+                ? 0
+                : DB::table('creator_settlement_document_items')
+                    ->whereIn('creator_settlement_document_id', $creatorSettlementDocumentIds)
+                    ->delete();
+            $counts['creatorSettlementDocuments'] = $creatorSettlementDocumentIds->isEmpty()
+                ? 0
+                : DB::table('creator_settlement_documents')->whereIn('id', $creatorSettlementDocumentIds)->delete();
             $counts['earnings'] = $earningIds->isEmpty()
                 ? 0
                 : DB::table('sale_earnings')->whereIn('id', $earningIds)->delete();
@@ -86,7 +87,7 @@ class TestFinancialResetService
                 + DB::table('folder_payment_orders')->where('payment_environment', 'test')->delete()
                 + DB::table('catalog_payment_orders')->where('payment_environment', 'test')->delete();
 
-            return [$counts, $testDocuments];
+            return [$counts, $testDocuments->concat($creatorSettlementDocuments)];
         });
 
         foreach ($storedDocuments as $document) {

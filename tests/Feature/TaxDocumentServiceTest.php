@@ -8,6 +8,8 @@ use App\Models\Purchase;
 use App\Models\SiteSetting;
 use App\Models\TaxDocument;
 use App\Models\User;
+use App\Services\InvoiceNumberService;
+use App\Services\MarketplacePaymentSettings;
 use App\Services\TaxDocumentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -39,8 +41,54 @@ class TaxDocumentServiceTest extends TestCase
         $this->assertSame(0, $document->igst_paise);
         $this->assertSame(11800, $document->total_paise);
         $this->assertSame('issued', $document->status);
-        $this->assertMatchesRegularExpression('#^TDH/INV/\d{4}-\d{2}/\d{6}$#', $document->document_number);
+        $this->assertSame('test', $document->payment_environment);
+        $this->assertMatchesRegularExpression('#^TEST/TDH/INV/\d{4}-\d{2}/\d{6}$#', $document->document_number);
+        $this->assertStringStartsWith('tax-documents/test/', $document->pdf_path);
+        $this->assertStringContainsString(
+            'TEST DOCUMENT — NOT FOR TAX OR ACCOUNTING USE',
+            view('pdf.tax-document', ['document' => $document, 'issuedAt' => $document->issued_at])->render(),
+        );
         Storage::disk('local')->assertExists($document->pdf_path);
+    }
+
+    public function test_test_and_live_invoice_sequences_are_independent(): void
+    {
+        $numbers = app(InvoiceNumberService::class);
+        $test = $numbers->next('invoice', 'platform', null, 'test', now());
+        $live = $numbers->next('invoice', 'platform', null, 'live', now());
+
+        $this->assertMatchesRegularExpression('#^TEST/TDH/INV/\d{4}-\d{2}/000001$#', $test['number']);
+        $this->assertMatchesRegularExpression('#^TDH/INV/\d{4}-\d{2}/000001$#', $live['number']);
+        $this->assertDatabaseCount('tax_document_sequences', 2);
+    }
+
+    public function test_same_buyer_can_purchase_the_same_design_once_per_environment(): void
+    {
+        [$testPurchase] = $this->purchaseFixture();
+
+        $livePurchase = Purchase::query()->create([
+            'buyer_id' => $testPurchase->buyer_id,
+            'design_id' => $testPurchase->design_id,
+            'razorpay_payment_id' => 'pay_live_environment_test',
+            'amount_paise' => 11800,
+            'currency' => 'INR',
+            'payment_environment' => 'live',
+            'status' => 'paid',
+            'purchased_at' => now(),
+        ]);
+
+        $this->assertSame('test', $testPurchase->payment_environment);
+        $this->assertSame('live', $livePurchase->payment_environment);
+        $this->assertDatabaseCount('purchases', 2);
+    }
+
+    public function test_razorpay_key_must_match_the_active_environment(): void
+    {
+        config()->set('designhub.payment_environment', 'live');
+        config()->set('designhub.razorpay_key_id', 'rzp_test_wrong_environment');
+
+        $this->expectException(\RuntimeException::class);
+        app(MarketplacePaymentSettings::class)->assertRazorpayKeyMatchesEnvironment();
     }
 
     public function test_incomplete_profile_marks_invoice_failed_and_can_be_retried_after_configuration(): void
@@ -72,6 +120,7 @@ class TaxDocumentServiceTest extends TestCase
             'issuer_type' => 'seller',
             'document_number' => 'TDH/1/BOS/2026-27/000001',
             'financial_year' => '2026-27',
+            'payment_environment' => 'test',
             'purchase_type' => 'design',
             'purchase_id' => $purchase->id,
             'payment_order_id' => $purchase->payment_order_id,

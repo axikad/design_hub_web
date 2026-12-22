@@ -154,6 +154,10 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 
 ### I. Rollout and production verification
 
+- [x] Separate test and live invoice/settlement numbering series.
+- [x] Add an explicit test-document watermark and environment-specific private PDF paths.
+- [x] Isolate buyer invoice APIs and purchase uniqueness by payment environment.
+- [x] Add Razorpay test/live credential selection and key-prefix protection.
 - [ ] Complete test-mode examples for GST and non-GST creators.
 - [ ] Reconcile calculation examples with the CA.
 - [ ] Verify admin permissions and audit trails.

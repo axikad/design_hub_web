@@ -24,6 +24,18 @@ class MarketplacePaymentSettings
         return $this->environment() === 'live';
     }
 
+    public function assertRazorpayKeyMatchesEnvironment(): void
+    {
+        $keyId = trim((string) config('designhub.razorpay_key_id'));
+        if ($keyId === '') {
+            throw new RuntimeException('Razorpay credentials are not configured for the active payment environment.');
+        }
+        $expectedPrefix = $this->environment() === 'live' ? 'rzp_live_' : 'rzp_test_';
+        if (! str_starts_with($keyId, $expectedPrefix)) {
+            throw new RuntimeException("The active Razorpay key must start with {$expectedPrefix}.");
+        }
+    }
+
     public function commissionBasisPoints(?User $seller = null): int
     {
         return $this->tdhMarginBasisPoints();

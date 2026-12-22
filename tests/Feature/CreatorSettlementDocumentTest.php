@@ -39,6 +39,15 @@ class CreatorSettlementDocumentTest extends TestCase
 
         $this->assertSame('creator_settlement_statement', $document->document_type);
         $this->assertSame('pending_review', $document->status);
+        $this->assertStringStartsWith('TEST/TDH/', $document->document_number);
+        $this->assertStringStartsWith('creator-settlements/test/', $document->pdf_path);
+        $this->assertStringContainsString(
+            'TEST DOCUMENT — NOT FOR TAX OR ACCOUNTING USE',
+            view('pdf.creator-settlement-document', [
+                'document' => $document->load('items'),
+                'signatureDataUri' => null,
+            ])->render(),
+        );
         $this->assertSame(8000, $document->subtotal_paise);
         $this->assertSame(8000, $document->total_paise);
         $this->assertCount(1, $document->items);

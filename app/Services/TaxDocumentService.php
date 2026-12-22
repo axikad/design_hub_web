@@ -28,6 +28,7 @@ class TaxDocumentService
             $existing = TaxDocument::query()
                 ->where('purchase_type', $purchaseType)
                 ->where('purchase_id', $purchase->id)
+                ->where('payment_environment', $purchase->payment_environment)
                 ->lockForUpdate()
                 ->first();
 
@@ -35,7 +36,13 @@ class TaxDocumentService
                 return $existing;
             }
 
-            $number = $this->numbers->next($documentType, 'platform', null, $purchase->purchased_at);
+            $number = $this->numbers->next(
+                $documentType,
+                'platform',
+                null,
+                $purchase->payment_environment,
+                $purchase->purchased_at,
+            );
             $buyerBilling = $paymentOrder?->buyer_billing_snapshot ?? [];
 
             return TaxDocument::query()->create([
@@ -43,6 +50,7 @@ class TaxDocumentService
                 'issuer_type' => 'platform',
                 'document_number' => $number['number'],
                 'financial_year' => $number['financialYear'],
+                'payment_environment' => $purchase->payment_environment,
                 'purchase_type' => $purchaseType,
                 'purchase_id' => $purchase->id,
                 'payment_order_id' => $paymentOrder?->id,
@@ -105,7 +113,8 @@ class TaxDocumentService
                 ->output();
             $disk = 'local';
             $path = sprintf(
-                'tax-documents/%s/%s.pdf',
+                'tax-documents/%s/%s/%s.pdf',
+                $document->payment_environment,
                 $document->financial_year,
                 str_replace(['/', '\\'], '-', $document->document_number),
             );
