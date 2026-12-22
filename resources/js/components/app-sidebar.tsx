@@ -26,6 +26,7 @@ import {
     TableProperties,
     UsersRound,
     WalletCards,
+    Flag,
 } from 'lucide-react';
 import AppLogo from './app-logo';
 
@@ -41,6 +42,12 @@ const workspaceNavItems: NavItem[] = [
         url: '/admin/designs',
         icon: Palette,
         permission: 'designs.read',
+    },
+    {
+        title: 'Design reports',
+        url: '/admin/design-reports',
+        icon: Flag,
+        permission: 'design_reports.read',
     },
     {
         title: 'Folders',

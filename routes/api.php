@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\ContactUsController;
 use App\Http\Controllers\Api\V1\CreatorSettlementDocumentController;
 use App\Http\Controllers\Api\V1\DesignController;
 use App\Http\Controllers\Api\V1\DesignImageSearchController;
+use App\Http\Controllers\Api\V1\DesignReportController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\FolderController;
 use App\Http\Controllers\Api\V1\HomeController;
@@ -115,6 +116,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         Route::delete('designs/{designId}', [DesignController::class, 'destroy']);
         Route::post('designs/{designId}/download', [DesignController::class, 'download']);
         Route::post('designs/{designId}/images/{imageIndex}/download', [DesignController::class, 'downloadImage']);
+        Route::post('designs/{designId}/reports', [DesignReportController::class, 'store'])
+            ->middleware('throttle:design-reports')
+            ->name('designs.reports.store');
 
         Route::post('folders', [FolderController::class, 'store'])->name('folders.store');
         Route::post('folders/{folderId}/download', [FolderController::class, 'download']);

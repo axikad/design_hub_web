@@ -108,6 +108,11 @@ class Design extends Model
         return $this->hasMany(DesignImageFingerprint::class)->orderBy('image_index');
     }
 
+    public function reports(): HasMany
+    {
+        return $this->hasMany(DesignReport::class);
+    }
+
     public function scopeListed($query)
     {
         return $query->whereNull('deleted_at');

@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DesignAdminController;
 use App\Http\Controllers\Admin\DesignFileInspectorController;
 use App\Http\Controllers\Admin\DesignFileTypeAdminController;
+use App\Http\Controllers\Admin\DesignReportAdminController;
 use App\Http\Controllers\Admin\FolderAdminController;
 use App\Http\Controllers\Admin\GstinVerifierController;
 use App\Http\Controllers\Admin\MachineAdminController;
@@ -78,6 +79,13 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::put('admin/notifications/templates/{notificationTemplate}', [NotificationAdminController::class, 'updateTemplate'])
         ->middleware('permission:branding.update')
         ->name('admin.notifications.templates.update');
+
+    Route::get('admin/design-reports', [DesignReportAdminController::class, 'index'])
+        ->middleware('permission:design_reports.read')
+        ->name('admin.design-reports.index');
+    Route::patch('admin/design-reports/{designReport}', [DesignReportAdminController::class, 'update'])
+        ->middleware('permission:design_reports.manage')
+        ->name('admin.design-reports.update');
 
     Route::get('admin/settings/seller-payments', [SellerPaymentSettingController::class, 'edit'])
         ->middleware('permission:seller_payments.read')
