@@ -166,6 +166,11 @@ class User extends Authenticatable
         return $this->hasMany(Withdrawal::class, 'seller_id');
     }
 
+    public function creatorSettlementDocuments(): HasMany
+    {
+        return $this->hasMany(CreatorSettlementDocument::class, 'seller_id');
+    }
+
     public function machines(): BelongsToMany
     {
         return $this->belongsToMany(Machine::class)

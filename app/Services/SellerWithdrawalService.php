@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\CreatorSettlementDocument;
 use App\Models\SellerLedgerEntry;
 use App\Models\User;
 use App\Models\Withdrawal;
@@ -104,6 +105,7 @@ class SellerWithdrawalService
             $this->ledger($withdrawal, 'withdrawal_reserve_available_debit', 'available', -$amountPaise);
             $this->ledger($withdrawal, 'withdrawal_reserve_reserved_credit', 'reserved', $amountPaise);
             $this->history($withdrawal, null, 'requested', $seller, 'Withdrawal requested by seller.');
+            $this->attachSettlementDocuments($withdrawal);
 
             return ['withdrawal' => $withdrawal, 'created' => true];
         }, 3);
@@ -167,6 +169,7 @@ class SellerWithdrawalService
             $this->ledger($withdrawal, 'withdrawal_reserve_available_debit', 'available', -$amountPaise);
             $this->ledger($withdrawal, 'withdrawal_reserve_reserved_credit', 'reserved', $amountPaise);
             $this->history($withdrawal, null, 'requested', null, 'Automatic withdrawal request created by the scheduler.');
+            $this->attachSettlementDocuments($withdrawal);
 
             return $withdrawal->fresh();
         }, 3);
@@ -226,6 +229,12 @@ class SellerWithdrawalService
             if ($locked->status !== 'requested') {
                 throw ValidationException::withMessages([
                     'withdrawal' => ['Only a requested withdrawal can be approved.'],
+                ]);
+            }
+
+            if ($locked->settlementDocuments()->where('status', '!=', 'approved')->exists()) {
+                throw ValidationException::withMessages([
+                    'withdrawal' => ['Approve every linked creator settlement document before approving this payout.'],
                 ]);
             }
 
@@ -332,6 +341,27 @@ class SellerWithdrawalService
                 'metadata' => ['withdrawalId' => $withdrawal->public_id],
             ],
         );
+    }
+
+    private function attachSettlementDocuments(Withdrawal $withdrawal): void
+    {
+        $documents = CreatorSettlementDocument::query()
+            ->where('seller_id', $withdrawal->seller_id)
+            ->where('payment_environment', $withdrawal->payment_environment)
+            ->whereNull('withdrawal_id')
+            ->whereIn('status', ['pending_review', 'approved'])
+            ->orderBy('period_end')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        if ($documents->isEmpty() || (int) $documents->sum('total_paise') > $withdrawal->amount_paise) {
+            return;
+        }
+
+        CreatorSettlementDocument::query()
+            ->whereKey($documents->modelKeys())
+            ->update(['withdrawal_id' => $withdrawal->id, 'updated_at' => now()]);
     }
 
     private function history(

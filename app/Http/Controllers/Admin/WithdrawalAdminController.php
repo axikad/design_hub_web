@@ -51,6 +51,7 @@ class WithdrawalAdminController extends Controller
             'approvedBy:id,public_id,name',
             'histories' => fn ($query) => $query->with('actor:id,public_id,name')->oldest('id'),
             'ledgerEntries' => fn ($query) => $query->oldest('id'),
+            'settlementDocuments' => fn ($query) => $query->oldest('period_end'),
         ]);
 
         $balances = SellerLedgerEntry::query()
@@ -100,8 +101,16 @@ class WithdrawalAdminController extends Controller
                     'amountPaise' => $entry->amount_paise,
                     'createdAt' => $entry->created_at->toIso8601String(),
                 ])->values(),
+                'settlementDocuments' => $model->settlementDocuments->map(fn ($document) => [
+                    'id' => $document->public_id,
+                    'number' => $document->document_number,
+                    'type' => $document->document_type,
+                    'status' => $document->status,
+                    'totalPaise' => $document->total_paise,
+                ])->values(),
                 'actions' => [
-                    'canApprove' => $model->status === 'requested',
+                    'canApprove' => $model->status === 'requested'
+                        && $model->settlementDocuments->every(fn ($document) => $document->status === 'approved'),
                     'canReject' => in_array($model->status, ['requested', 'approved'], true),
                     'canCompleteSimulated' => $model->status === 'approved'
                         && $model->payment_environment === 'test'

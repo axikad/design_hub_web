@@ -7,10 +7,14 @@ use App\Models\SaleEarning;
 use App\Models\SellerLedgerEntry;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class SellerEarningReleaseService
 {
-    public function __construct(private readonly SellerWithdrawalService $withdrawals) {}
+    public function __construct(
+        private readonly SellerWithdrawalService $withdrawals,
+        private readonly CreatorSettlementDocumentService $settlementDocuments,
+    ) {}
 
     public function releaseEligible(string $environment, int $limit = 500): int
     {
@@ -60,7 +64,7 @@ class SellerEarningReleaseService
 
     public function release(int $earningId, string $environment): bool
     {
-        return DB::transaction(function () use ($earningId, $environment): bool {
+        $released = DB::transaction(function () use ($earningId, $environment): bool {
             $earning = SaleEarning::query()
                 ->whereKey($earningId)
                 ->where('payment_environment', $environment)
@@ -194,5 +198,21 @@ class SellerEarningReleaseService
 
             return true;
         });
+
+        if ($released) {
+            try {
+                $earning = SaleEarning::query()->find($earningId);
+                if ($earning !== null) {
+                    $this->settlementDocuments->generateForEarning($earning);
+                }
+            } catch (\Throwable $exception) {
+                Log::warning('Creator settlement document was not generated after earning release.', [
+                    'sale_earning_id' => $earningId,
+                    'exception' => $exception,
+                ]);
+            }
+        }
+
+        return $released;
     }
 }

@@ -11,6 +11,7 @@ import {
     ContactRound,
     Cpu,
     FileSearch,
+    Files,
     FileText,
     FileType2,
     FolderTree,
@@ -154,6 +155,12 @@ const administrationNavItems: NavItem[] = [
         title: 'Settlement earnings',
         url: '/admin/settlement-earnings',
         icon: TableProperties,
+        permission: 'seller_payments.read',
+    },
+    {
+        title: 'Settlement documents',
+        url: '/admin/creator-settlements',
+        icon: Files,
         permission: 'seller_payments.read',
     },
     {

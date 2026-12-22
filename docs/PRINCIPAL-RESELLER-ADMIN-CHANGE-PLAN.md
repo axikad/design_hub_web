@@ -130,17 +130,17 @@ Do not build parallel `legacy_commission` and `principal_reseller_v1` engines. R
 - [x] Separate creator base earning from creator GST.
 - [ ] Preserve referral rewards as deductions from TDH margin only.
 - [x] Add creator GST-registration and state snapshots to sale earnings.
-- [ ] Add creator settlement-document tables and models.
-- [ ] Group eligible earnings into a settlement period.
-- [ ] Generate creator-to-TDH tax invoices for GST creators.
-- [ ] Generate settlement statements for non-GST creators.
-- [ ] Apply the stored signature only under the approved authorization.
-- [ ] Generate private, locked PDFs with SHA-256 hashes.
-- [ ] Link every settlement document to its included earnings.
-- [ ] Add admin review and approval actions.
-- [ ] Link the finalized settlement document to payout processing.
+- [x] Add creator settlement-document tables and models.
+- [x] Group eligible earnings into a settlement period.
+- [x] Generate creator-to-TDH tax invoices for GST creators.
+- [x] Generate settlement statements for non-GST creators.
+- [x] Apply the stored signature only under the approved authorization.
+- [x] Generate private, locked PDFs with SHA-256 hashes.
+- [x] Link every settlement document to its included earnings.
+- [x] Add admin review and approval actions.
+- [x] Link the finalized settlement document to payout processing.
 - [ ] Add refund, reversal and credit-note handling.
-- [ ] Add invoice-number uniqueness and immutability tests.
+- [x] Add invoice-number uniqueness and immutability tests.
 
 ### H. Folder and catalog parity
 
@@ -655,7 +655,7 @@ Recommended rollout:
 - [x] Replace the existing design, folder and catalog calculations with one shared principal-reseller engine.
 - [x] Add new Add Design pricing preview and listing terms.
 - [x] Change buyer invoice issuer to TDH.
-- [ ] Add creator settlement invoice/statement generation.
+- [x] Add creator settlement invoice/statement generation.
 - [ ] Add complete tests for the new model.
 - [ ] Reconcile test-mode examples with the CA.
 - [ ] Enable live payments only after the complete flow is verified.

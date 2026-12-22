@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\CatalogPackageController;
 use App\Http\Controllers\Api\V1\ContactUsController;
+use App\Http\Controllers\Api\V1\CreatorSettlementDocumentController;
 use App\Http\Controllers\Api\V1\DesignController;
 use App\Http\Controllers\Api\V1\DesignImageSearchController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
@@ -50,6 +51,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         ->middleware('signed');
     Route::get('files/invoices/{document}', [TaxDocumentController::class, 'stream'])
         ->name('files.invoices')
+        ->middleware('signed');
+    Route::get('files/creator-settlements/{document}', [CreatorSettlementDocumentController::class, 'stream'])
+        ->name('files.creator-settlements')
         ->middleware('signed');
 
     Route::middleware('optional.sanctum')->group(function () {
@@ -135,6 +139,9 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->middleware('permission:earnings.view_own');
         Route::get('seller/transactions', [SellerWalletController::class, 'transactions'])
             ->middleware('permission:ledger.view_own');
+        Route::get('seller/settlement-documents', [CreatorSettlementDocumentController::class, 'index']);
+        Route::get('seller/settlement-documents/{documentId}', [CreatorSettlementDocumentController::class, 'show']);
+        Route::post('seller/settlement-documents/{documentId}/download', [CreatorSettlementDocumentController::class, 'download']);
         Route::get('seller/withdrawals', [SellerWithdrawalController::class, 'index'])
             ->middleware('permission:withdrawals.view_own');
         Route::post('seller/withdrawals', [SellerWithdrawalController::class, 'store'])

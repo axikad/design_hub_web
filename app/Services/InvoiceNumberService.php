@@ -37,7 +37,11 @@ class InvoiceNumberService
             'updated_at' => now(),
         ]);
 
-        $type = $documentType === 'bill_of_supply' ? 'BOS' : 'INV';
+        $type = match ($documentType) {
+            'bill_of_supply' => 'BOS',
+            'creator_settlement_statement' => 'STMT',
+            default => 'INV',
+        };
         if ($issuerType === 'platform') {
             return [
                 'number' => sprintf('TDH/%s/%s/%06d', $type, $financialYear, $next),

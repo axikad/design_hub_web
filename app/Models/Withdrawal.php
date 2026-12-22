@@ -79,4 +79,9 @@ class Withdrawal extends Model
     {
         return $this->hasMany(SellerLedgerEntry::class);
     }
+
+    public function settlementDocuments(): HasMany
+    {
+        return $this->hasMany(CreatorSettlementDocument::class);
+    }
 }

@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\CatalogAdminController;
 use App\Http\Controllers\Admin\CategoryAdminController;
 use App\Http\Controllers\Admin\ContactUsSettingController;
 use App\Http\Controllers\Admin\ContentPageAdminController;
+use App\Http\Controllers\Admin\CreatorSettlementDocumentAdminController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DesignAdminController;
 use App\Http\Controllers\Admin\DesignFileInspectorController;
@@ -90,6 +91,21 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::get('admin/settlement-earnings', [SettlementEarningController::class, 'index'])
         ->middleware('permission:seller_payments.read')
         ->name('admin.settlement-earnings.index');
+    Route::get('admin/creator-settlements', [CreatorSettlementDocumentAdminController::class, 'index'])
+        ->middleware('permission:seller_payments.read')
+        ->name('admin.creator-settlements.index');
+    Route::get('admin/creator-settlements/{document}', [CreatorSettlementDocumentAdminController::class, 'show'])
+        ->middleware('permission:seller_payments.read')
+        ->name('admin.creator-settlements.show');
+    Route::get('admin/creator-settlements/{document}/download', [CreatorSettlementDocumentAdminController::class, 'download'])
+        ->middleware('permission:seller_payments.read')
+        ->name('admin.creator-settlements.download');
+    Route::post('admin/creator-settlements/{document}/approve', [CreatorSettlementDocumentAdminController::class, 'approve'])
+        ->middleware('permission:seller_payments.update')
+        ->name('admin.creator-settlements.approve');
+    Route::post('admin/creator-settlements/{document}/retry', [CreatorSettlementDocumentAdminController::class, 'retry'])
+        ->middleware('permission:seller_payments.update')
+        ->name('admin.creator-settlements.retry');
     Route::get('admin/seller-kyc', [SellerKycAdminController::class, 'index'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.index');
     Route::get('admin/seller-kyc/documents/{document}/preview', [SellerKycAdminController::class, 'previewDocument'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.documents.preview');
     Route::get('admin/seller-kyc/documents/{document}/download', [SellerKycAdminController::class, 'downloadDocument'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.documents.download');

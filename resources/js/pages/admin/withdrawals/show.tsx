@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { ArrowLeft, BadgeCheck, CircleDollarSign, Clock3, History, Landmark, ListChecks, XCircle } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, CircleDollarSign, Clock3, Files, History, Landmark, ListChecks, XCircle } from 'lucide-react';
 import { type FormEvent } from 'react';
 
 type StatusHistory = {
@@ -47,6 +47,7 @@ type Withdrawal = {
     balances: { pendingPaise: number; availablePaise: number; reservedPaise: number; paidPaise: number };
     history: StatusHistory[];
     ledgerEntries: LedgerEntry[];
+    settlementDocuments: { id: string; number: string; type: string; status: string; totalPaise: number }[];
     actions: { canApprove: boolean; canReject: boolean; canCompleteSimulated: boolean };
 };
 
@@ -193,6 +194,35 @@ export default function WithdrawalShow({ withdrawal }: { withdrawal: Withdrawal 
                         </div>
                     </AdminFormPanel>
                 </div>
+
+                {withdrawal.settlementDocuments.length > 0 ? (
+                    <AdminFormPanel
+                        title="Creator settlement documents"
+                        description="Every linked document must be approved before this payout can be approved."
+                        icon={Files}
+                    >
+                        <div className="space-y-3">
+                            {withdrawal.settlementDocuments.map((document) => (
+                                <Link
+                                    key={document.id}
+                                    href={route('admin.creator-settlements.show', document.id)}
+                                    className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-4 transition-colors hover:border-indigo-300 hover:bg-indigo-50/40 dark:border-slate-700 dark:hover:bg-indigo-950/20"
+                                >
+                                    <div>
+                                        <p className="text-sm font-semibold text-slate-900 dark:text-white">{document.number}</p>
+                                        <p className="mt-1 text-xs text-slate-500">{label(document.type)}</p>
+                                    </div>
+                                    <div className="text-right">
+                                        <AdminStatusBadge tone={document.status === 'approved' ? 'success' : document.status === 'failed' ? 'danger' : 'warning'}>
+                                            {label(document.status)}
+                                        </AdminStatusBadge>
+                                        <p className="mt-1 text-sm font-bold">{money(document.totalPaise, withdrawal.currency)}</p>
+                                    </div>
+                                </Link>
+                            ))}
+                        </div>
+                    </AdminFormPanel>
+                ) : null}
 
                 {canManage && (withdrawal.actions.canApprove || withdrawal.actions.canReject || withdrawal.actions.canCompleteSimulated) ? (
                     <AdminFormPanel
