@@ -26,22 +26,46 @@ class CreatorSettlementDocumentService
         [$periodStart, $periodEnd] = $this->period($earning);
         $documentType = $earning->creator_gst_registered ? 'creator_tax_invoice' : 'creator_settlement_statement';
 
-        $document = CreatorSettlementDocument::query()
-            ->where('seller_id', $earning->seller_id)
-            ->where('payment_environment', $earning->payment_environment)
-            ->where('document_type', $documentType)
-            ->whereDate('period_start', $periodStart)
-            ->whereDate('period_end', $periodEnd)
-            ->first();
-
-        if ($document !== null) {
-            return $document->isDownloadable() ? $document : $this->render($document);
-        }
-
         $earnings = $this->eligibleEarnings($earning, $periodStart, $periodEnd, $documentType);
         if ($earnings->isEmpty()) {
-            throw ValidationException::withMessages(['earnings' => 'No eligible creator earnings were found for this settlement period.']);
+            $existing = $earning->settlementDocumentItem?->document;
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            throw ValidationException::withMessages(['earnings' => 'No unprocessed creator earnings were found for this settlement period.']);
         }
+
+        return $this->generateForEarnings($earnings);
+    }
+
+    /** @param Collection<int, SaleEarning> $earnings */
+    public function generateForEarnings(Collection $earnings): CreatorSettlementDocument
+    {
+        if ($earnings->isEmpty()) {
+            throw ValidationException::withMessages(['earnings' => 'Select at least one released creator earning.']);
+        }
+
+        $earnings->each->loadMissing('seller.sellerProfile.currentInvoiceAuthorization');
+        $earning = $earnings->first();
+        $groupKey = $this->groupKey($earning);
+        if ($earnings->contains(fn (SaleEarning $item) => $this->groupKey($item) !== $groupKey)) {
+            throw ValidationException::withMessages(['earnings' => 'Selected earnings must belong to the same creator and settlement cycle.']);
+        }
+
+        $earnings = SaleEarning::query()
+            ->whereKey($earnings->pluck('id'))
+            ->whereNotIn('status', ['pending', 'refunded', 'reversed', 'held'])
+            ->whereDoesntHave('settlementDocumentItem')
+            ->orderBy('id')
+            ->get();
+        if ($earnings->isEmpty()) {
+            throw ValidationException::withMessages(['earnings' => 'The selected earnings were already added to a settlement document.']);
+        }
+
+        $earning = $earnings->first()->loadMissing('seller.sellerProfile.currentInvoiceAuthorization');
+        [$periodStart, $periodEnd] = $this->period($earning);
+        $documentType = $earning->creator_gst_registered ? 'creator_tax_invoice' : 'creator_settlement_statement';
 
         $authorization = $documentType === 'creator_tax_invoice'
             ? $this->authorizationFor($earnings->first())
@@ -49,17 +73,14 @@ class CreatorSettlementDocumentService
         $settings = SiteSetting::current();
 
         $document = DB::transaction(function () use ($earning, $earnings, $authorization, $settings, $documentType, $periodStart, $periodEnd): CreatorSettlementDocument {
-            $existing = CreatorSettlementDocument::query()
+            $scope = CreatorSettlementDocument::query()
                 ->where('seller_id', $earning->seller_id)
                 ->where('payment_environment', $earning->payment_environment)
                 ->where('document_type', $documentType)
                 ->whereDate('period_start', $periodStart)
                 ->whereDate('period_end', $periodEnd)
-                ->lockForUpdate()
-                ->first();
-            if ($existing !== null) {
-                return $existing;
-            }
+                ->lockForUpdate();
+            $batchNumber = ((int) $scope->get(['batch_number'])->max('batch_number')) + 1;
 
             $number = $this->numbers->next(
                 $documentType,
@@ -81,6 +102,7 @@ class CreatorSettlementDocumentService
                 'financial_year' => $number['financialYear'],
                 'period_start' => $periodStart,
                 'period_end' => $periodEnd,
+                'batch_number' => $batchNumber,
                 'currency' => $earning->currency,
                 'payment_environment' => $earning->payment_environment,
                 'issuer_snapshot_encrypted' => $this->creatorSnapshot($earning->seller, $authorization),

@@ -5,18 +5,20 @@ import { AdminStatusBadge } from '@/components/admin/admin-status-badge';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { PaginationLinks } from '@/components/admin/pagination-links';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { CalendarClock, CheckCircle2, Clock3, FlaskConical, LoaderCircle, PlayCircle, RotateCcw, Search, Settings2, WalletCards } from 'lucide-react';
-import { type FormEventHandler, useEffect, useState } from 'react';
+import { type FormEventHandler, useEffect, useMemo, useState } from 'react';
 
 type SettlementEarning = {
     id: string;
     itemName: string;
     itemType: string;
-    seller: { name: string; settlementMode: 'manual' | 'automatic' };
+    seller: { id: string; name: string; settlementMode: 'manual' | 'automatic' };
+    groupKey: string;
     buyerPaidPaise: number;
     commissionPaise: number;
     creatorSupplyPaise: number;
@@ -76,11 +78,32 @@ export default function SettlementEarningsIndex({
     const [environment, setEnvironment] = useState(filters.environment || 'all');
     const [currentTime, setCurrentTime] = useState(() => new Date(serverTime));
     const [processingEarning, setProcessingEarning] = useState<string | null>(null);
+    const selectionKey = earnings.data.map((earning) => `${earning.id}:${earning.canProcessNow}`).join('|');
+    const [selectedIds, setSelectedIds] = useState<Set<string>>(
+        () => new Set(earnings.data.filter((earning) => earning.canProcessNow).map((earning) => earning.id)),
+    );
+    const creatorGroups = useMemo(() => {
+        const groups = new Map<string, SettlementEarning[]>();
+        earnings.data.forEach((earning) => groups.set(earning.groupKey, [...(groups.get(earning.groupKey) ?? []), earning]));
+        return [...groups.entries()].map(([key, records]) => ({ key, records, seller: records[0].seller }));
+    }, [earnings.data]);
 
     useEffect(() => {
         const timer = window.setInterval(() => setCurrentTime((value) => new Date(value.getTime() + 1000)), 1000);
         return () => window.clearInterval(timer);
     }, []);
+
+    useEffect(() => {
+        setSelectedIds(new Set(earnings.data.filter((earning) => earning.canProcessNow).map((earning) => earning.id)));
+    }, [selectionKey]);
+
+    const toggleRecord = (id: string, checked: boolean) => {
+        setSelectedIds((current) => {
+            const next = new Set(current);
+            checked ? next.add(id) : next.delete(id);
+            return next;
+        });
+    };
 
     const visit = (overrides: Partial<Props['filters']> = {}) => {
         const next = {
@@ -243,89 +266,90 @@ export default function SettlementEarningsIndex({
                     </div>
                 ) : (
                     <div className="space-y-3">
-                        {earnings.data.map((earning) => (
-                            <article
-                                key={earning.id}
-                                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-colors hover:border-indigo-200 md:p-5 dark:border-slate-800 dark:bg-slate-900 dark:hover:border-indigo-900"
-                            >
-                                <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
-                                    <div className="min-w-0 xl:w-[24%]">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <h2 className="truncate font-bold text-slate-950 dark:text-white">{earning.itemName}</h2>
-                                            <AdminStatusBadge tone={statusTone(earning.status)}>{statusLabel(earning.status)}</AdminStatusBadge>
-                                        </div>
-                                        <p className="mt-1 text-xs text-slate-500">
-                                            {earning.itemType} · sold {formatDateTime(earning.createdAt, marketplaceTimezone)}
-                                        </p>
-                                        <p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200">{earning.seller.name}</p>
-                                        <p className="text-xs text-slate-500 capitalize">
-                                            {earning.seller.settlementMode} settlement · {earning.paymentEnvironment}
-                                        </p>
-                                    </div>
-
-                                    <InfoBlock
-                                        label="Applied cycle"
-                                        value={cycleLabel(earning)}
-                                        detail="Saved when buyer paid"
-                                        icon={CalendarClock}
-                                    />
-                                    <InfoBlock
-                                        label={earning.status === 'pending' ? 'Scheduled for' : 'Released on'}
-                                        value={formatDateTime(earning.availableAt, marketplaceTimezone)}
-                                        detail={marketplaceTimezone}
-                                        icon={earning.status === 'pending' ? Clock3 : CheckCircle2}
-                                    />
-
-                                    <div className="rounded-xl bg-slate-50 p-3 xl:w-[20%] dark:bg-slate-950/60">
-                                        <p className="text-xs font-medium text-slate-500">Money breakdown</p>
-                                        <div className="mt-2 space-y-1 text-xs">
-                                            <p className="flex justify-between gap-3">
-                                                <span>Buyer paid</span>
-                                                <strong>{formatMoney(earning.buyerPaidPaise)}</strong>
-                                            </p>
-                                            <p className="flex justify-between gap-3">
-                                                <span>Creator supply</span>
-                                                <strong>{formatMoney(earning.creatorSupplyPaise)}</strong>
-                                            </p>
-                                            {earning.creatorGstPaise > 0 ? (
-                                                <p className="flex justify-between gap-3 text-emerald-600">
-                                                    <span>Creator GST</span>
-                                                    <strong>+{formatMoney(earning.creatorGstPaise)}</strong>
-                                                </p>
+                        {creatorGroups.map((group) => {
+                            const eligible = group.records.filter((earning) => earning.canProcessNow);
+                            const checked = eligible.filter((earning) => selectedIds.has(earning.id));
+                            const allChecked = eligible.length > 0 && checked.length === eligible.length;
+                            return (
+                                <section key={group.key} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                                    <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-950/60">
+                                        <div className="flex items-center gap-3">
+                                            {eligible.length > 0 ? (
+                                                <Checkbox
+                                                    checked={allChecked ? true : checked.length > 0 ? 'indeterminate' : false}
+                                                    onCheckedChange={(value) => {
+                                                        const shouldCheck = value === true;
+                                                        eligible.forEach((earning) => toggleRecord(earning.id, shouldCheck));
+                                                    }}
+                                                    aria-label={`Select all earnings for ${group.seller.name}`}
+                                                />
                                             ) : null}
-                                            <p className="flex justify-between gap-3 text-slate-500">
-                                                <span>TDH margin ({earning.commissionPercent}%)</span>
-                                                <strong>{formatMoney(earning.commissionPaise)}</strong>
-                                            </p>
-                                            <p className="flex justify-between gap-3 border-t border-slate-200 pt-1 font-bold text-emerald-600 dark:border-slate-800">
-                                                <span>Creator payout</span>
-                                                <span>{formatMoney(earning.sellerNetPaise)}</span>
-                                            </p>
+                                            <div>
+                                                <h2 className="font-bold text-slate-950 dark:text-white">{group.seller.name}</h2>
+                                                <p className="text-xs text-slate-500 capitalize">
+                                                    {group.seller.settlementMode} settlement · {group.records.length} record{group.records.length === 1 ? '' : 's'}
+                                                </p>
+                                            </div>
                                         </div>
-                                    </div>
-
-                                    <div className="xl:ml-auto">
-                                        {canUpdate && earning.canProcessNow ? (
+                                        {canUpdate && eligible.length > 0 ? (
                                             <Button
                                                 type="button"
                                                 size="sm"
-                                                variant="outline"
-                                                className="w-full rounded-xl xl:w-auto"
-                                                disabled={processingEarning !== null}
-                                                onClick={() => processNow(earning, setProcessingEarning)}
+                                                className="rounded-xl"
+                                                disabled={processingEarning !== null || checked.length === 0}
+                                                onClick={() => processNow(checked, setProcessingEarning)}
                                             >
-                                                {processingEarning === earning.id ? (
-                                                    <LoaderCircle className="size-4 animate-spin" />
-                                                ) : (
-                                                    <PlayCircle className="size-4" />
-                                                )}
-                                                Process creator cycle
+                                                {processingEarning === group.key ? <LoaderCircle className="size-4 animate-spin" /> : <PlayCircle className="size-4" />}
+                                                Process settlement ({checked.length})
                                             </Button>
                                         ) : null}
                                     </div>
-                                </div>
-                            </article>
-                        ))}
+
+                                    <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                                        {group.records.map((earning) => (
+                                            <article key={earning.id} className="p-4 transition-colors hover:bg-slate-50/70 md:p-5 dark:hover:bg-slate-950/30">
+                                                <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
+                                                    <div className="flex min-w-0 gap-3 xl:w-[24%]">
+                                                        {earning.canProcessNow ? (
+                                                            <Checkbox
+                                                                checked={selectedIds.has(earning.id)}
+                                                                onCheckedChange={(value) => toggleRecord(earning.id, value === true)}
+                                                                aria-label={`Select ${earning.itemName}`}
+                                                            />
+                                                        ) : <div className="w-5 shrink-0" />}
+                                                        <div className="min-w-0">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <h3 className="truncate font-bold text-slate-950 dark:text-white">{earning.itemName}</h3>
+                                                                <AdminStatusBadge tone={statusTone(earning.status)}>{statusLabel(earning.status)}</AdminStatusBadge>
+                                                            </div>
+                                                            <p className="mt-1 text-xs text-slate-500">{earning.itemType} · sold {formatDateTime(earning.createdAt, marketplaceTimezone)}</p>
+                                                        </div>
+                                                    </div>
+
+                                                    <InfoBlock label="Applied cycle" value={cycleLabel(earning)} detail="Saved when buyer paid" icon={CalendarClock} />
+                                                    <InfoBlock
+                                                        label={earning.status === 'pending' ? 'Scheduled for' : 'Released on'}
+                                                        value={formatDateTime(earning.availableAt, marketplaceTimezone)}
+                                                        detail={marketplaceTimezone}
+                                                        icon={earning.status === 'pending' ? Clock3 : CheckCircle2}
+                                                    />
+
+                                                    <div className="rounded-xl bg-slate-50 p-3 xl:ml-auto xl:w-[24%] dark:bg-slate-950/60">
+                                                        <p className="text-xs font-medium text-slate-500">Money breakdown</p>
+                                                        <div className="mt-2 space-y-1 text-xs">
+                                                            <p className="flex justify-between gap-3"><span>Buyer paid</span><strong>{formatMoney(earning.buyerPaidPaise)}</strong></p>
+                                                            <p className="flex justify-between gap-3"><span>Creator supply</span><strong>{formatMoney(earning.creatorSupplyPaise)}</strong></p>
+                                                            {earning.creatorGstPaise > 0 ? <p className="flex justify-between gap-3 text-emerald-600"><span>Creator GST</span><strong>+{formatMoney(earning.creatorGstPaise)}</strong></p> : null}
+                                                            <p className="flex justify-between gap-3 border-t border-slate-200 pt-1 font-bold text-emerald-600 dark:border-slate-800"><span>Creator payout</span><span>{formatMoney(earning.sellerNetPaise)}</span></p>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </article>
+                                        ))}
+                                    </div>
+                                </section>
+                            );
+                        })}
                         <div className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
                             <PaginationLinks paginator={earnings} />
                         </div>
@@ -397,12 +421,13 @@ function InfoBlock({ label, value, detail, icon: Icon }: { label: string; value:
     );
 }
 
-function processNow(earning: SettlementEarning, setProcessing: (id: string | null) => void) {
-    if (!window.confirm('Process every waiting test earning for this creator and settlement cycle now? One combined settlement document will be issued.')) return;
-    setProcessing(earning.id);
+function processNow(earnings: SettlementEarning[], setProcessing: (id: string | null) => void) {
+    const first = earnings[0];
+    if (!first || !window.confirm(`Process ${earnings.length} selected test earning(s) for ${first.seller.name}? One combined settlement document will be issued.`)) return;
+    setProcessing(first.groupKey);
     router.post(
-        route('admin.settings.seller-payments.earnings.process-now', earning.id),
-        {},
+        route('admin.settings.seller-payments.earnings.process-now', first.id),
+        { earningIds: earnings.map((earning) => earning.id) },
         { preserveScroll: true, onFinish: () => setProcessing(null) },
     );
 }

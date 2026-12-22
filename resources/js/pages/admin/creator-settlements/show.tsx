@@ -10,7 +10,7 @@ import { type FormEvent } from 'react';
 
 type Item = { earningId: string; itemType: string; itemId: string; itemName: string; sac: string | null; supplyPaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number; totalPaise: number };
 type Document = {
-    id: string; number: string; type: string; seller: { name: string; mobile: string } | null; periodStart: string; periodEnd: string;
+    id: string; number: string; type: string; seller: { name: string; mobile: string } | null; periodStart: string; periodEnd: string; batchNumber: number;
     currency: string; paymentEnvironment: string; subtotalPaise: number; cgstPaise: number; sgstPaise: number; igstPaise: number;
     totalPaise: number; status: string; issuer: Record<string, string | boolean | null>; recipient: Record<string, string | null>;
     generationError: string | null; reviewNote: string | null; generatedAt: string | null; approvedAt: string | null; approvedBy: string | null;
@@ -29,7 +29,7 @@ export default function CreatorSettlementShow({ document }: { document: Document
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={document.number} />
             <div className="space-y-6 p-4 md:p-6">
-                <AdminPageHeader title={document.number} description={`${label(document.type)} · ${document.periodStart} to ${document.periodEnd}`} actions={<div className="flex gap-2">{document.downloadAvailable ? <Button asChild variant="outline"><a href={route('admin.creator-settlements.download', document.id)}><Download className="size-4" /> Download PDF</a></Button> : null}<Button asChild variant="outline"><Link href={route('admin.creator-settlements.index')}>Back</Link></Button></div>} />
+                <AdminPageHeader title={document.number} description={`${label(document.type)} · ${document.periodStart} to ${document.periodEnd} · Batch ${document.batchNumber}`} actions={<div className="flex gap-2">{document.downloadAvailable ? <Button asChild variant="outline"><a href={route('admin.creator-settlements.download', document.id)}><Download className="size-4" /> Download PDF</a></Button> : null}<Button asChild variant="outline"><Link href={route('admin.creator-settlements.index')}>Back</Link></Button></div>} />
                 <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
                     <div className="space-y-6">
                         <section className="rounded-2xl border bg-white p-5 shadow-sm dark:bg-slate-900"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-semibold">{document.seller?.name}</p><p className="text-xs text-slate-500">{document.seller?.mobile} · {document.paymentEnvironment}</p></div><AdminStatusBadge tone={['issued', 'approved'].includes(document.status) ? 'success' : document.status === 'failed' ? 'danger' : 'warning'}>{label(document.status)}</AdminStatusBadge></div></section>

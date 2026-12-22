@@ -108,6 +108,7 @@ class CreatorSettlementDocumentController extends Controller
             'financialYear' => $document->financial_year,
             'periodStart' => $document->period_start?->format('Y-m-d'),
             'periodEnd' => $document->period_end?->format('Y-m-d'),
+            'batchNumber' => $document->batch_number,
             'currency' => $document->currency,
             'paymentEnvironment' => $document->payment_environment,
             'subtotalPaise' => $document->subtotal_paise,

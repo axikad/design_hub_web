@@ -259,7 +259,9 @@ class SellerPaymentSettingManagementTest extends TestCase
 
         $this->actingAs($admin)
             ->from(route('admin.settings.seller-payments.edit'))
-            ->post(route('admin.settings.seller-payments.earnings.process-now', $earning->public_id))
+            ->post(route('admin.settings.seller-payments.earnings.process-now', $earning->public_id), [
+                'earningIds' => [$earning->public_id, $secondEarning->public_id],
+            ])
             ->assertRedirect(route('admin.settings.seller-payments.edit'))
             ->assertSessionHas('success');
 
@@ -287,7 +289,9 @@ class SellerPaymentSettingManagementTest extends TestCase
         $earning = $this->createPendingEarning($seller, 'live');
 
         $this->actingAs($admin)
-            ->post(route('admin.settings.seller-payments.earnings.process-now', $earning->public_id))
+            ->post(route('admin.settings.seller-payments.earnings.process-now', $earning->public_id), [
+                'earningIds' => [$earning->public_id],
+            ])
             ->assertForbidden();
 
         $this->assertDatabaseHas('sale_earnings', ['id' => $earning->id, 'status' => 'pending']);

@@ -69,8 +69,13 @@ class SellerEarningReleaseService
     }
 
     /** @return array{releasedCount: int, documentStatus: string|null, withdrawalCreated: bool} */
-    public function releaseSettlementGroup(SaleEarning $seed, string $environment, bool $bypassSchedule = false): array
-    {
+    /** @param array<int, string>|null $selectedEarningIds */
+    public function releaseSettlementGroup(
+        SaleEarning $seed,
+        string $environment,
+        bool $bypassSchedule = false,
+        ?array $selectedEarningIds = null,
+    ): array {
         [$periodStart, $periodEnd] = $this->settlementDocuments->settlementPeriod($seed);
         $query = SaleEarning::query()
             ->where('seller_id', $seed->seller_id)
@@ -78,6 +83,10 @@ class SellerEarningReleaseService
             ->where('creator_gst_registered', (bool) $seed->creator_gst_registered)
             ->where('status', 'pending')
             ->whereBetween('created_at', [$periodStart->copy()->utc(), $periodEnd->copy()->utc()]);
+
+        if ($selectedEarningIds !== null) {
+            $query->whereIn('public_id', $selectedEarningIds);
+        }
 
         if (! $bypassSchedule) {
             $query->whereNotNull('available_at')->where('available_at', '<=', now());
@@ -93,15 +102,21 @@ class SellerEarningReleaseService
         }
 
         $released = 0;
+        $releasedIds = [];
         foreach ($earnings as $earning) {
-            $released += $this->release($earning->id, $environment, false) ? 1 : 0;
+            if ($this->release($earning->id, $environment, false)) {
+                $released++;
+                $releasedIds[] = $earning->id;
+            }
         }
 
         if ($released === 0) {
             return ['releasedCount' => 0, 'documentStatus' => null, 'withdrawalCreated' => false];
         }
 
-        $document = $this->settlementDocuments->generateForEarning($earnings->first()->refresh());
+        $document = $this->settlementDocuments->generateForEarnings(
+            SaleEarning::query()->whereKey($releasedIds)->orderBy('id')->get(),
+        );
         $withdrawalCreated = false;
         $seller = User::query()->find($seed->seller_id);
         if ($document->status === 'issued' && $seller?->usesAutomaticSettlement()) {

@@ -11,7 +11,7 @@ class CreatorSettlementDocument extends Model
 {
     protected $fillable = [
         'public_id', 'seller_id', 'creator_invoice_authorization_id', 'withdrawal_id',
-        'document_type', 'document_number', 'financial_year', 'period_start', 'period_end',
+        'document_type', 'document_number', 'financial_year', 'period_start', 'period_end', 'batch_number',
         'currency', 'payment_environment', 'issuer_snapshot_encrypted', 'recipient_snapshot_encrypted',
         'tax_snapshot', 'subtotal_paise', 'cgst_paise', 'sgst_paise', 'igst_paise', 'total_paise',
         'status', 'pdf_disk', 'pdf_path', 'pdf_sha256', 'generation_error', 'generated_at',
@@ -23,6 +23,7 @@ class CreatorSettlementDocument extends Model
         return [
             'period_start' => 'date:Y-m-d',
             'period_end' => 'date:Y-m-d',
+            'batch_number' => 'integer',
             'issuer_snapshot_encrypted' => 'encrypted:array',
             'recipient_snapshot_encrypted' => 'encrypted:array',
             'tax_snapshot' => 'array',

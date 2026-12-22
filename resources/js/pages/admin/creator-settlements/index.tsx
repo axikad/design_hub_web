@@ -21,6 +21,7 @@ type DocumentRow = {
     seller: { id: string; name: string; mobile: string } | null;
     periodStart: string;
     periodEnd: string;
+    batchNumber: number;
     currency: string;
     paymentEnvironment: string;
     totalPaise: number;
@@ -80,7 +81,7 @@ export default function CreatorSettlementIndex({ documents, filters, statusOptio
                                 <tr key={document.id} className="hover:bg-indigo-50/40 dark:hover:bg-indigo-950/10">
                                     <td className="px-5 py-4"><p className="text-sm font-semibold">{document.number}</p><p className="mt-1 text-xs text-slate-400">{label(document.type)} · {document.paymentEnvironment}</p></td>
                                     <td className="px-5 py-4"><p className="text-sm font-semibold">{document.seller?.name ?? 'Deleted creator'}</p><p className="mt-1 text-xs text-slate-400">{document.seller?.mobile}</p></td>
-                                    <td className="px-5 py-4 text-sm text-slate-500">{document.periodStart} – {document.periodEnd}</td>
+                                    <td className="px-5 py-4 text-sm text-slate-500">{document.periodStart} – {document.periodEnd}<span className="ml-2 text-xs">Batch {document.batchNumber}</span></td>
                                     <td className="px-5 py-4 text-sm">{document.itemsCount}</td>
                                     <td className="px-5 py-4 text-sm font-bold">{money(document.totalPaise, document.currency)}</td>
                                     <td className="px-5 py-4"><AdminStatusBadge tone={tone(document.status)}>{label(document.status)}</AdminStatusBadge></td>

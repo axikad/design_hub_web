@@ -80,6 +80,31 @@ class CreatorSettlementDocumentTest extends TestCase
         $this->assertSame(1, CreatorSettlementDocument::query()->count());
     }
 
+    public function test_selected_earnings_can_be_issued_as_separate_batches_in_the_same_period(): void
+    {
+        Storage::fake('local');
+        $seller = User::factory()->create(['name' => 'Selected Batch Creator']);
+        SellerProfile::query()->create([
+            'user_id' => $seller->id,
+            'legal_name' => 'Selected Batch Creator',
+            'gst_registered' => false,
+            'kyc_status' => 'verified',
+        ]);
+        $first = $this->earning($seller, false);
+        $second = $this->earning($seller, false);
+        $service = app(CreatorSettlementDocumentService::class);
+
+        $firstDocument = $service->generateForEarnings(collect([$first]));
+        $secondDocument = $service->generateForEarnings(collect([$second]));
+
+        $this->assertNotSame($firstDocument->id, $secondDocument->id);
+        $this->assertSame(1, $firstDocument->batch_number);
+        $this->assertSame(2, $secondDocument->batch_number);
+        $this->assertCount(1, $firstDocument->items);
+        $this->assertCount(1, $secondDocument->items);
+        $this->assertSame(2, CreatorSettlementDocument::query()->count());
+    }
+
     public function test_gst_creator_invoice_uses_the_approved_authorization_and_signature(): void
     {
         Storage::fake('local');

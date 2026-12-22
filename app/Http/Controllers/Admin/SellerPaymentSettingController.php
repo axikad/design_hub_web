@@ -214,6 +214,7 @@ class SellerPaymentSettingController extends Controller
     }
 
     public function processNow(
+        Request $request,
         SaleEarning $earning,
         MarketplacePaymentSettings $paymentSettings,
         SellerEarningReleaseService $releaseService,
@@ -226,7 +227,12 @@ class SellerPaymentSettingController extends Controller
             return back()->with('warning', 'This earning is no longer waiting for settlement.');
         }
 
-        $result = $releaseService->releaseSettlementGroup($earning, 'test', true);
+        $validated = $request->validate([
+            'earningIds' => ['required', 'array', 'min:1', 'max:500'],
+            'earningIds.*' => ['required', 'string', 'distinct'],
+        ]);
+
+        $result = $releaseService->releaseSettlementGroup($earning, 'test', true, $validated['earningIds']);
 
         if ($result['releasedCount'] === 0) {
             return back()->with('warning', 'No waiting earnings were found in this creator settlement cycle.');
