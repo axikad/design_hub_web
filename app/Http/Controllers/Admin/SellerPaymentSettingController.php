@@ -250,14 +250,20 @@ class SellerPaymentSettingController extends Controller
     }
 
     public function processAllNow(
+        Request $request,
         MarketplacePaymentSettings $paymentSettings,
         SellerEarningReleaseService $releaseService,
     ): RedirectResponse {
         abort_if($paymentSettings->environment() !== 'test', 403, 'Bulk settlement processing is available only in test mode.');
 
-        $summary = $releaseService->releaseAllTestSettlements();
+        $validated = $request->validate([
+            'cycle' => ['nullable', 'string', 'max:30'],
+            'search' => ['nullable', 'string', 'max:100'],
+        ]);
+        $cycle = $validated['cycle'] ?? 'all';
+        $summary = $releaseService->releaseAllTestSettlements($cycle, trim($validated['search'] ?? ''));
         if ($summary['releasedCount'] === 0) {
-            return back()->with('warning', 'No pending test settlements were found.');
+            return back()->with('warning', 'No pending test settlements matched the selected cycle and filters.');
         }
 
         $message = "Released {$summary['releasedCount']} earning(s) across {$summary['groupCount']} creator settlement group(s). Issued {$summary['issuedCount']} document(s)";

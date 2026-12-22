@@ -146,24 +146,11 @@ export default function SettlementEarningsIndex({
                     title="Settlement earnings"
                     description="See exactly which sales belong to each settlement cycle, when they become available, and what has already been released."
                     actions={
-                        <div className="flex flex-wrap gap-2">
-                            {paymentEnvironment === 'test' && canUpdate ? (
-                                <Button
-                                    type="button"
-                                    className="rounded-xl bg-indigo-600 hover:bg-indigo-700"
-                                    disabled={processingAll || summary.waitingCount === 0}
-                                    onClick={() => processAllSettlements(setProcessingAll)}
-                                >
-                                    {processingAll ? <LoaderCircle className="size-4 animate-spin" /> : <PlayCircle className="size-4" />}
-                                    Process all settlements
-                                </Button>
-                            ) : null}
-                            <Button asChild variant="outline" className="rounded-xl">
-                                <Link href={route('admin.settings.seller-payments.edit')}>
-                                    <Settings2 className="size-4" /> Manage cycles
-                                </Link>
-                            </Button>
-                        </div>
+                        <Button asChild variant="outline" className="rounded-xl">
+                            <Link href={route('admin.settings.seller-payments.edit')}>
+                                <Settings2 className="size-4" /> Manage cycles
+                            </Link>
+                        </Button>
                     }
                 />
 
@@ -260,6 +247,28 @@ export default function SettlementEarningsIndex({
                         </Select>
                     </AdminFilterBar>
                 </form>
+
+                {paymentEnvironment === 'test' && canUpdate && (filters.status === '' || filters.status === 'pending') ? (
+                    <div className="flex flex-col gap-3 rounded-2xl border border-indigo-200 bg-indigo-50 p-4 sm:flex-row sm:items-center sm:justify-between dark:border-indigo-900/60 dark:bg-indigo-950/30">
+                        <div>
+                            <p className="text-sm font-semibold text-indigo-950 dark:text-indigo-100">
+                                {filters.cycle === 'all' ? 'Process all filtered settlements' : 'Process settlements in this cycle'}
+                            </p>
+                            <p className="mt-1 text-xs text-indigo-700 dark:text-indigo-300">
+                                Uses the active cycle tab and applied search filter. Each creator and cycle remains a separate document.
+                            </p>
+                        </div>
+                        <Button
+                            type="button"
+                            className="shrink-0 rounded-xl bg-indigo-600 hover:bg-indigo-700"
+                            disabled={processingAll}
+                            onClick={() => processAllSettlements(filters, setProcessingAll)}
+                        >
+                            {processingAll ? <LoaderCircle className="size-4 animate-spin" /> : <PlayCircle className="size-4" />}
+                            {filters.cycle === 'all' ? 'Process filtered settlements' : 'Process this cycle'}
+                        </Button>
+                    </div>
+                ) : null}
 
                 {paymentEnvironment === 'test' ? (
                     <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
@@ -446,12 +455,13 @@ function processNow(earnings: SettlementEarning[], setProcessing: (id: string | 
     );
 }
 
-function processAllSettlements(setProcessing: (processing: boolean) => void) {
-    if (!window.confirm('Process every pending test settlement for all creators now? Earnings will be grouped by creator and cycle, and no real money will be transferred.')) return;
+function processAllSettlements(filters: Props['filters'], setProcessing: (processing: boolean) => void) {
+    const scope = filters.cycle === 'all' ? 'the current filtered view' : 'this settlement cycle';
+    if (!window.confirm(`Process every pending test settlement in ${scope}? Earnings remain grouped by creator and cycle, and no real money will be transferred.`)) return;
     setProcessing(true);
     router.post(
         route('admin.settings.seller-payments.earnings.process-all-now'),
-        {},
+        { cycle: filters.cycle, search: filters.search || undefined },
         { preserveScroll: true, onFinish: () => setProcessing(false) },
     );
 }

@@ -318,6 +318,34 @@ class SellerPaymentSettingManagementTest extends TestCase
         $this->assertDatabaseCount('creator_settlement_document_items', 2);
     }
 
+    public function test_bulk_processing_respects_the_selected_cycle(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $seller = User::factory()->create(['seller_settlement_mode' => 'manual']);
+        SellerProfile::query()->create(['user_id' => $seller->id, 'kyc_status' => 'verified', 'gst_registered' => false]);
+        $first = $this->createPendingEarning($seller);
+        $second = $this->createPendingEarning($seller);
+        $timezone = config('designhub.marketplace_timezone', 'Asia/Kolkata');
+
+        $first->timestamps = false;
+        $first->created_at = now($timezone)->day(5)->setTime(12, 0)->utc();
+        $first->calculation_snapshot = ['settlement' => ['type' => 'monthly_cycle', 'start_day' => 5, 'end_day' => 10, 'settlement_day' => 12]];
+        $first->saveQuietly();
+
+        $second->timestamps = false;
+        $second->created_at = now($timezone)->day(15)->setTime(12, 0)->utc();
+        $second->calculation_snapshot = ['settlement' => ['type' => 'monthly_cycle', 'start_day' => 11, 'end_day' => 20, 'settlement_day' => 22]];
+        $second->saveQuietly();
+
+        $this->actingAs($admin)
+            ->post(route('admin.settings.seller-payments.earnings.process-all-now'), ['cycle' => '5-10-12'])
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('sale_earnings', ['id' => $first->id, 'status' => 'available']);
+        $this->assertDatabaseHas('sale_earnings', ['id' => $second->id, 'status' => 'pending']);
+        $this->assertDatabaseCount('creator_settlement_documents', 1);
+    }
+
     public function test_super_admin_can_reset_only_test_financial_records_with_exact_confirmation(): void
     {
         Storage::fake('local');

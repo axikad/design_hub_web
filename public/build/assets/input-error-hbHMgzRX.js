@@ -1,0 +1,1 @@
+import{j as n}from"./app-Dz6DkJH3.js";import{a as o}from"./app-logo-icon-DkaCAe88.js";function a({message:r,className:t="",...e}){return r?n.jsx("p",{...e,className:o("text-sm text-red-600 dark:text-red-400",t),children:r}):null}export{a as I};

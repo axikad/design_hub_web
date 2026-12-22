@@ -69,11 +69,33 @@ class SellerEarningReleaseService
     }
 
     /** @return array{groupCount: int, releasedCount: int, issuedCount: int, withdrawalCount: int, failedCount: int} */
-    public function releaseAllTestSettlements(): array
+    public function releaseAllTestSettlements(string $cycle = 'all', string $search = ''): array
     {
-        $groups = SaleEarning::query()
+        $query = SaleEarning::query()
             ->where('payment_environment', 'test')
-            ->where('status', 'pending')
+            ->where('status', 'pending');
+
+        if ($search !== '') {
+            $query->where(function ($nested) use ($search): void {
+                $nested->where('public_id', 'like', "%{$search}%")
+                    ->orWhere('item_name', 'like', "%{$search}%")
+                    ->orWhereHas('seller', fn ($seller) => $seller->where('name', 'like', "%{$search}%"));
+            });
+        }
+
+        if ($cycle === 'legacy') {
+            $query->where(function ($legacy): void {
+                $legacy->whereNull('calculation_snapshot->settlement->type')
+                    ->orWhere('calculation_snapshot->settlement->type', '!=', 'monthly_cycle');
+            });
+        } elseif (preg_match('/^(\d{1,2})-(\d{1,2})-(\d{1,2})$/', $cycle, $matches) === 1) {
+            $query->where('calculation_snapshot->settlement->type', 'monthly_cycle')
+                ->where('calculation_snapshot->settlement->start_day', (int) $matches[1])
+                ->where('calculation_snapshot->settlement->end_day', (int) $matches[2])
+                ->where('calculation_snapshot->settlement->settlement_day', (int) $matches[3]);
+        }
+
+        $groups = $query
             ->orderBy('id')
             ->get()
             ->groupBy(fn (SaleEarning $earning) => $this->settlementDocuments->groupKey($earning));
