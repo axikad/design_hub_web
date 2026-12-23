@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\SiteSetting;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SiteConfigurationController extends Controller
 {
@@ -15,13 +17,26 @@ class SiteConfigurationController extends Controller
         $branding = $settings->toBranding();
 
         $branding['logoUrl'] = $this->absoluteUrl($branding['logoUrl']);
-        $branding['faviconUrl'] = $this->absoluteUrl($branding['faviconUrl']);
+        $branding['faviconUrl'] = route('api.v1.site-icon');
 
         return ApiResponse::data([
             'branding' => $branding,
             'seo' => $settings->toSeo(),
         ], message: 'Site configuration loaded successfully.')
             ->header('Cache-Control', 'public, max-age=300');
+    }
+
+    public function icon(): StreamedResponse
+    {
+        $settings = SiteSetting::current();
+        $path = $settings->favicon_path ?: $settings->logo_path;
+
+        abort_unless($path && Storage::disk('public')->exists($path), 404);
+
+        return Storage::disk('public')->response($path, null, [
+            'Cache-Control' => 'public, max-age=86400',
+            'Content-Disposition' => 'inline',
+        ]);
     }
 
     private function absoluteUrl(?string $path): ?string
