@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\V1\SellerPayoutChangeRequestController;
 use App\Http\Controllers\Api\V1\SellerPricingController;
 use App\Http\Controllers\Api\V1\SellerWalletController;
 use App\Http\Controllers\Api\V1\SellerWithdrawalController;
+use App\Http\Controllers\Api\V1\SiteConfigurationController;
 use App\Http\Controllers\Api\V1\TaxDocumentController;
 use App\Http\Controllers\Api\V1\UploadController;
 use App\Http\Controllers\Api\V1\UserController;
@@ -58,6 +59,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
         ->middleware('signed');
 
     Route::middleware('optional.sanctum')->group(function () {
+        Route::get('site-configuration', [SiteConfigurationController::class, 'show']);
         Route::get('contact-us', [ContactUsController::class, 'show']);
         Route::get('home', [HomeController::class, 'index'])->name('home');
         Route::get('catalog/categories', [CatalogController::class, 'categories']);

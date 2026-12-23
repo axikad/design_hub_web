@@ -21,6 +21,7 @@ class SiteSettingController extends Controller
         return Inertia::render('admin/settings/site', [
             'settings' => [
                 ...$settings->toBranding(),
+                ...collect($settings->toSeo())->mapWithKeys(fn ($value, $key) => ['seo'.ucfirst($key) => $value])->all(),
                 'defaultRegistrationRoleId' => $settings->default_registration_role_id,
                 'defaultMobileRegistrationRoleId' => $settings->default_mobile_registration_role_id
                     ?? Role::query()->where('slug', 'marketplace_user')->value('id'),
@@ -55,6 +56,10 @@ class SiteSettingController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:80'],
+            'tagline' => ['required', 'string', 'min:2', 'max:160'],
+            'seoTitle' => ['required', 'string', 'min:2', 'max:100'],
+            'seoDescription' => ['required', 'string', 'min:20', 'max:255'],
+            'seoKeywords' => ['nullable', 'string', 'max:1000'],
             'logo' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
             'favicon' => ['nullable', 'file', 'mimes:png,jpg,jpeg,ico,svg', 'max:1024'],
             'defaultRegistrationRoleId' => [
@@ -128,6 +133,10 @@ class SiteSettingController extends Controller
 
         $payload = [
             'name' => trim($validated['name']),
+            'tagline' => trim($validated['tagline']),
+            'seo_title' => trim($validated['seoTitle']),
+            'seo_description' => trim($validated['seoDescription']),
+            'seo_keywords' => trim((string) ($validated['seoKeywords'] ?? '')) ?: null,
             'default_registration_role_id' => $registrationRole->id,
             'default_mobile_registration_role_id' => $mobileRegistrationRole->id,
             'image_search_similarity' => $validated['imageSearchSimilarity'],

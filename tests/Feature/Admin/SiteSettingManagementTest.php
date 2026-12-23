@@ -43,6 +43,10 @@ class SiteSettingManagementTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.settings.site.update'), [
                 'name' => 'Textile Design Hub',
+                'tagline' => 'Digital Textile Marketplace',
+                'seoTitle' => 'Premium textile designs',
+                'seoDescription' => 'Discover premium textile and machine embroidery design files from verified creators.',
+                'seoKeywords' => 'textile designs, embroidery designs',
                 'defaultRegistrationRoleId' => $websiteRole->id,
                 'defaultMobileRegistrationRoleId' => $mobileRole->id,
                 'imageSearchSimilarity' => 85,
@@ -55,6 +59,7 @@ class SiteSettingManagementTest extends TestCase
                 'whatsappOtpTemplateName' => 'designhub_login_otp',
                 'whatsappOtpTemplateLanguage' => 'en_US',
                 'whatsappApiVersion' => 'v24.0',
+                'gstzenEnabled' => false,
             ])
             ->assertRedirect(route('admin.settings.site.edit'))
             ->assertSessionHasNoErrors();
@@ -66,6 +71,8 @@ class SiteSettingManagementTest extends TestCase
         $this->assertNotSame('5678', DB::table('site_settings')->where('id', $setting->id)->value('otp_test_code'));
         $this->assertSame('secret-business-token', $setting->whatsapp_access_token);
         $this->assertNotSame('secret-business-token', DB::table('site_settings')->where('id', $setting->id)->value('whatsapp_access_token'));
+        $this->assertSame('Digital Textile Marketplace', $setting->tagline);
+        $this->assertSame('Premium textile designs', $setting->seo_title);
 
         $this->actingAs($admin)
             ->get(route('admin.settings.site.edit'))

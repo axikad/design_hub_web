@@ -45,8 +45,12 @@ class SiteSetting extends Model
 
     protected $fillable = [
         'name',
+        'tagline',
         'logo_path',
         'favicon_path',
+        'seo_title',
+        'seo_description',
+        'seo_keywords',
         'default_registration_role_id',
         'default_mobile_registration_role_id',
         'image_search_similarity',
@@ -182,13 +186,24 @@ class SiteSetting extends Model
         return $this->belongsTo(Role::class, 'default_mobile_registration_role_id');
     }
 
-    /** @return array{name: string, logoUrl: string|null, faviconUrl: string|null} */
+    /** @return array{name: string, tagline: string, logoUrl: string|null, faviconUrl: string|null} */
     public function toBranding(): array
     {
         return [
             'name' => $this->name,
+            'tagline' => $this->tagline ?: 'Digital Textile Marketplace',
             'logoUrl' => $this->logoUrl(),
             'faviconUrl' => $this->faviconUrl(),
+        ];
+    }
+
+    /** @return array{title: string, description: string, keywords: string} */
+    public function toSeo(): array
+    {
+        return [
+            'title' => $this->seo_title ?: 'Textile Design Hub - Premium Machine Embroidery & Textile Design Marketplace',
+            'description' => $this->seo_description ?: 'Discover, buy and sell premium machine embroidery designs, saree borders, bridal motifs, and multi-format stitch files.',
+            'keywords' => $this->seo_keywords ?: 'textile designs, embroidery designs, machine embroidery, saree designs, stitch files',
         ];
     }
 }

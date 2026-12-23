@@ -8,13 +8,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
-import { BadgeCheck, Globe2, ImageIcon, KeyRound, LoaderCircle, MessageCircle, Save, ScanSearch, ShieldCheck, UserRoundCog } from 'lucide-react';
+import { BadgeCheck, Globe2, ImageIcon, KeyRound, LoaderCircle, MessageCircle, Save, ScanSearch, SearchCheck, ShieldCheck, UserRoundCog } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 type SiteSettings = {
     name: string;
+    tagline: string;
     logoUrl: string | null;
     faviconUrl: string | null;
+    seoTitle: string;
+    seoDescription: string;
+    seoKeywords: string;
     defaultRegistrationRoleId: number | null;
     defaultMobileRegistrationRoleId: number | null;
     imageSearchSimilarity: number;
@@ -41,6 +45,10 @@ const inputClass = 'h-11 rounded-xl border-slate-200 focus-visible:border-indigo
 export default function AdminSiteSettings({ settings, registrationRoles, mobileRegistrationRoles }: Props) {
     const form = useForm({
         name: settings.name,
+        tagline: settings.tagline,
+        seoTitle: settings.seoTitle,
+        seoDescription: settings.seoDescription,
+        seoKeywords: settings.seoKeywords,
         logo: null as File | null,
         favicon: null as File | null,
         defaultRegistrationRoleId: settings.defaultRegistrationRoleId?.toString() ?? '',
@@ -68,20 +76,83 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Site settings" />
             <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-6">
-                <AdminPageHeader title="Site settings" description="Manage the admin panel name, sidebar logo, and browser favicon." />
+                <AdminPageHeader title="Site settings" description="Manage the website branding, search metadata, registration, and integrations." />
                 <form onSubmit={submit} className="space-y-5">
-                    <AdminFormPanel title="Brand identity" description="This name is displayed throughout the admin interface." icon={Globe2}>
-                        <div className="grid gap-2">
-                            <Label htmlFor="name">Website name</Label>
-                            <Input
-                                id="name"
-                                value={data.name}
-                                onChange={(event) => setData('name', event.target.value)}
-                                required
-                                maxLength={80}
-                                className={inputClass}
-                            />
-                            <InputError message={errors.name} />
+                    <AdminFormPanel title="Brand identity" description="Displayed beside the logo on the public website and in the admin interface." icon={Globe2}>
+                        <div className="grid gap-5 sm:grid-cols-2">
+                            <div className="grid gap-2">
+                                <Label htmlFor="name">Website name</Label>
+                                <Input
+                                    id="name"
+                                    value={data.name}
+                                    onChange={(event) => setData('name', event.target.value)}
+                                    required
+                                    maxLength={80}
+                                    className={inputClass}
+                                />
+                                <InputError message={errors.name} />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="tagline">Tagline</Label>
+                                <Input
+                                    id="tagline"
+                                    value={data.tagline}
+                                    onChange={(event) => setData('tagline', event.target.value)}
+                                    required
+                                    maxLength={160}
+                                    className={inputClass}
+                                />
+                                <InputError message={errors.tagline} />
+                            </div>
+                        </div>
+                    </AdminFormPanel>
+
+                    <AdminFormPanel
+                        title="Search engine optimization"
+                        description="Set the default title and summary shown by search engines and social platforms. Individual pages still add their page name."
+                        icon={SearchCheck}
+                    >
+                        <div className="grid gap-5">
+                            <div className="grid gap-2">
+                                <Label htmlFor="seoTitle">Default SEO title</Label>
+                                <Input
+                                    id="seoTitle"
+                                    value={data.seoTitle}
+                                    onChange={(event) => setData('seoTitle', event.target.value)}
+                                    required
+                                    maxLength={100}
+                                    className={inputClass}
+                                />
+                                <p className="text-xs leading-5 text-slate-500">Used for the home page and social link previews.</p>
+                                <InputError message={errors.seoTitle} />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="seoDescription">SEO description</Label>
+                                <textarea
+                                    id="seoDescription"
+                                    value={data.seoDescription}
+                                    onChange={(event) => setData('seoDescription', event.target.value)}
+                                    required
+                                    maxLength={255}
+                                    rows={3}
+                                    className="min-h-24 rounded-xl border border-slate-200 bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-indigo-500 focus-visible:ring-[3px] focus-visible:ring-indigo-500/20 dark:border-slate-700"
+                                />
+                                <p className="text-right text-xs text-slate-500">{data.seoDescription.length}/255</p>
+                                <InputError message={errors.seoDescription} />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="seoKeywords">SEO keywords</Label>
+                                <Input
+                                    id="seoKeywords"
+                                    value={data.seoKeywords}
+                                    onChange={(event) => setData('seoKeywords', event.target.value)}
+                                    maxLength={1000}
+                                    placeholder="textile designs, embroidery designs, stitch files"
+                                    className={inputClass}
+                                />
+                                <p className="text-xs leading-5 text-slate-500">Separate keywords with commas.</p>
+                                <InputError message={errors.seoKeywords} />
+                            </div>
                         </div>
                     </AdminFormPanel>
 
@@ -377,11 +448,11 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
                         </div>
                     </AdminFormPanel>
 
-                    <AdminFormPanel title="Brand images" description="Upload optimized images for the sidebar and browser tab." icon={ImageIcon}>
+                    <AdminFormPanel title="Brand images" description="Upload the logo used on the website and admin panel, plus the browser-tab icon." icon={ImageIcon}>
                         <div className="grid gap-6 sm:grid-cols-2">
                             <UploadField
                                 id="logo"
-                                label="Sidebar logo"
+                                label="Website logo"
                                 currentUrl={settings.logoUrl}
                                 previewClass="size-20 rounded-2xl"
                                 help="PNG, JPG, WebP or SVG. Maximum 2 MB."
