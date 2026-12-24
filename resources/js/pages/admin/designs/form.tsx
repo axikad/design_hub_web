@@ -14,7 +14,6 @@ import {
     ArrowLeft,
     CheckCircle2,
     FileArchive,
-    ImageIcon,
     Layers3,
     LoaderCircle,
     Plus,
@@ -172,7 +171,6 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         : uniqueCategories(initialMachine?.machineTypes.flatMap((type) => type.categories) ?? []);
     const initialCategory =
         initialCategories.find((category) => category.id === design?.categoryId) ?? (initialConfig?.category ? initialCategories[0] : undefined);
-    const initialType = initialCategory?.types[0];
     const initialFileTypes = fileTypes.filter((fileType) => fileType.machineIds.includes(initialMachine?.id ?? ''));
     const initialFileType = initialFileTypes.find((fileType) => fileType.id === design?.designFileTypeId) ?? initialFileTypes[0];
     const editing = Boolean(design?.id);
@@ -181,6 +179,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
     const [extractionError, setExtractionError] = useState<{ variantIndex: number; message: string } | null>(null);
     const [machineScreenReview, setMachineScreenReview] = useState<{ variantIndex: number; data: MachineScreenData } | null>(null);
     const initialSpecificationMode = design?.variants?.[0]?.specificationMode ?? defaultSpecificationMode(initialConfig);
+    const [emptySelectionMode, setEmptySelectionMode] = useState(initialSpecificationMode);
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Overview', href: '/dashboard' },
         { title: 'Designs', href: '/admin/designs' },
@@ -196,7 +195,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         sequenceType: design?.sequenceType?.toString() ?? '0',
         priceRupees: design?.priceRupees ?? '',
         variants: design?.variants?.length
-            ? design.variants.map((variant) => ({
+            ? design.variants.map<VariantInput>((variant) => ({
                   ...variant,
                   specificationMode: initialSpecificationMode,
                   customTypeName: variant.customTypeName ?? '',
@@ -210,14 +209,13 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                   height: variant.height.toString(),
                   width: variant.width.toString(),
               }))
-            : initialConfig?.designTypes && initialType
-              ? [emptyVariant(initialType.id, defaultSpecificationMode(initialConfig))]
-              : [],
+            : [],
         previewImages: [] as File[],
         stitchFiles: [] as File[],
     });
     const { data, setData, post, processing, errors } = form;
-    const [activeVariantIndex, setActiveVariantIndex] = useState(0);
+    const readingMachineScreen = extractingVariantIndex !== null;
+    const deselectedVariants = useRef(new Map<string, VariantInput>());
     const selectedMachine = catalog.find((machine) => machine.id === data.machineId) ?? catalog[0];
     const config = selectedMachine?.designFormConfig;
     const machineTypes = selectedMachine?.machineTypes ?? [];
@@ -226,34 +224,19 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         : uniqueCategories(machineTypes.flatMap((type) => type.categories));
     const types = categories.find((category) => category.id === data.categoryId)?.types ?? [];
     const availableFileTypes = fileTypes.filter((fileType) => fileType.machineIds.includes(data.machineId));
-    const specificationMode = data.variants[0]?.specificationMode ?? defaultSpecificationMode(config);
-
-    useEffect(() => {
-        if (!data.variants.length) {
-            setActiveVariantIndex(0);
-        } else if (activeVariantIndex >= data.variants.length) {
-            setActiveVariantIndex(data.variants.length - 1);
-        }
-    }, [activeVariantIndex, data.variants.length]);
-
-    useEffect(() => {
-        const firstVariantError = Object.keys(errors).find((key) => /^variants\.\d+\./.test(key));
-        if (!firstVariantError) return;
-        const errorIndex = Number(firstVariantError.split('.')[1]);
-        if (Number.isInteger(errorIndex) && errorIndex >= 0 && errorIndex < data.variants.length) {
-            setActiveVariantIndex(errorIndex);
-        }
-    }, [data.variants.length, errors]);
+    const specificationMode = data.variants[0]?.specificationMode ?? emptySelectionMode;
 
     const selectMachine = (machineId: string) => {
+        deselectedVariants.current.clear();
+        setExtractionError(null);
         const machine = catalog.find((item) => item.id === machineId);
         const machineConfig = machine?.designFormConfig;
+        setEmptySelectionMode(defaultSpecificationMode(machineConfig));
         const machineType = machineConfig?.machineType ? machine?.machineTypes[0] : undefined;
         const availableCategories = machineConfig?.machineType
             ? (machineType?.categories ?? [])
             : uniqueCategories(machine?.machineTypes.flatMap((type) => type.categories) ?? []);
         const category = machineConfig?.category ? availableCategories[0] : undefined;
-        const typeId = category?.types[0]?.id;
         const fileTypeId = fileTypes.find((fileType) => fileType.machineIds.includes(machineId))?.id ?? '';
         setData((current) => ({
             ...current,
@@ -261,63 +244,56 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
             title: machineConfig?.title ? current.title : '',
             machineTypeId: machineConfig?.machineType ? (machineType?.id ?? '') : '',
             categoryId: category?.id ?? '',
-            variants: machineConfig?.designTypes && typeId ? [emptyVariant(typeId, defaultSpecificationMode(machineConfig))] : [],
+            variants: [],
             designFileTypeId: machineConfig?.designFileType ? fileTypeId : '',
             sequenceType: machineConfig?.sequenceType ? current.sequenceType : '',
         }));
-        setActiveVariantIndex(0);
     };
     const selectMachineType = (machineTypeId: string) => {
+        deselectedVariants.current.clear();
+        setExtractionError(null);
+        setEmptySelectionMode(defaultSpecificationMode(config));
         const category = config?.category ? machineTypes.find((type) => type.id === machineTypeId)?.categories[0] : undefined;
-        const typeId = category?.types[0]?.id;
         setData((current) => ({
             ...current,
             machineTypeId,
             categoryId: category?.id ?? '',
-            variants: config?.designTypes && typeId ? [emptyVariant(typeId, defaultSpecificationMode(config))] : [],
+            variants: [],
         }));
-        setActiveVariantIndex(0);
     };
     const selectCategory = (categoryId: string) => {
-        const typeId = categories.find((category) => category.id === categoryId)?.types[0]?.id;
+        deselectedVariants.current.clear();
+        setExtractionError(null);
+        setEmptySelectionMode(defaultSpecificationMode(config));
         setData((current) => ({
             ...current,
             categoryId,
-            variants: typeId ? [emptyVariant(typeId, defaultSpecificationMode(config))] : [],
+            variants: [],
         }));
-        setActiveVariantIndex(0);
     };
     const toggleType = (typeId: string) => {
         const selectedIndex = data.variants.findIndex((variant) => variant.typeId === typeId);
-        if (selectedIndex >= 0 && selectedIndex !== activeVariantIndex) {
-            setActiveVariantIndex(selectedIndex);
-            return;
-        }
         if (selectedIndex >= 0) {
-            setData(
-                'variants',
-                data.variants.filter((_, index) => index !== selectedIndex),
-            );
-            setActiveVariantIndex(Math.max(0, selectedIndex - 1));
+            deselectedVariants.current.set(typeId, data.variants[selectedIndex]);
+            removeVariant(selectedIndex);
             return;
         }
-        setData('variants', [...data.variants, emptyVariant(typeId, specificationMode)]);
-        setActiveVariantIndex(data.variants.length);
+        const draft = deselectedVariants.current.get(typeId);
+        setData('variants', [...data.variants, draft?.specificationMode === specificationMode ? draft : emptyVariant(typeId, specificationMode)]);
+        form.clearErrors('variants');
     };
     const addCustomType = () => {
         setData('variants', [...data.variants, emptyCustomVariant(specificationMode)]);
-        setActiveVariantIndex(data.variants.length);
+        form.clearErrors('variants');
     };
     const removeVariant = (index: number) => {
+        if (data.variants.length === 1) setEmptySelectionMode(specificationMode);
         setData(
             'variants',
             data.variants.filter((_, variantIndex) => variantIndex !== index),
         );
-        setActiveVariantIndex((current) => {
-            if (current < index) return current;
-            if (current > index) return current - 1;
-            return Math.max(0, index - 1);
-        });
+        setExtractionError(null);
+        form.clearErrors('variants', ...(Object.keys(errors).filter((key) => key.startsWith('variants.')) as (keyof typeof data)[]));
     };
     const updateVariant = <K extends keyof VariantInput>(index: number, field: K, value: VariantInput[K]) => {
         setData(
@@ -422,6 +398,8 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
 
     const commitSpecificationMode = (mode: VariantInput['specificationMode']) => {
         setPendingSpecificationMode(null);
+        deselectedVariants.current.clear();
+        setEmptySelectionMode(mode);
 
         setData(
             'variants',
@@ -630,11 +608,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                         </AdminFormPanel>
                     ) : null}
 
-                    <AdminFormPanel
-                        title="Catalog classification"
-                        description="Selections are linked: Machine → Machine Type → Category → Design Type."
-                        icon={Layers3}
-                    >
+                    <AdminFormPanel title="Catalog classification" icon={Layers3}>
                         <div className="grid gap-5 sm:grid-cols-3">
                             <SelectField
                                 label="Machine"
@@ -642,6 +616,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                 onChange={selectMachine}
                                 options={catalog}
                                 error={errors.machineId}
+                                disabled={readingMachineScreen}
                                 required
                             />
                             {config?.machineType ? (
@@ -652,7 +627,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                     onChange={selectMachineType}
                                     options={machineTypes}
                                     error={errors.machineTypeId}
-                                    disabled={!machineTypes.length}
+                                    disabled={readingMachineScreen || !machineTypes.length}
                                     required={config.required.machineType}
                                 />
                             ) : null}
@@ -664,36 +639,118 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                     onChange={selectCategory}
                                     options={categories}
                                     error={errors.categoryId}
-                                    disabled={!categories.length}
+                                    disabled={readingMachineScreen || !categories.length}
                                     required={config.required.category}
                                 />
                             ) : null}
                         </div>
-                        {config?.designTypes ? (
-                            <div className="mt-5 grid gap-2">
+                        {!catalog.length ? <p className="mt-4 text-sm text-amber-700">Add active catalog options before creating designs.</p> : null}
+                    </AdminFormPanel>
+
+                    {config?.previewImages || config?.stitchFiles ? (
+                        <AdminFormPanel title="Images & files" icon={FileArchive}>
+                            <div className="grid gap-5 lg:grid-cols-2">
+                                {config?.previewImages ? (
+                                    <div className="min-w-0 space-y-2">
+                                        {design?.images?.length ? (
+                                            <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                                {design.images.map((image, index) => (
+                                                    <div key={`${image.name}-${index}`} className="min-w-0">
+                                                        <img
+                                                            src={image.thumbnailUri ?? image.uri}
+                                                            alt={image.name}
+                                                            className="h-28 w-full rounded-xl object-cover ring-1 ring-slate-200 dark:ring-slate-700"
+                                                        />
+                                                        <p className="mt-1 truncate text-xs text-slate-500" title={image.name}>
+                                                            {image.name}
+                                                        </p>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : null}
+                                        <Label htmlFor="previewImages">
+                                            Preview images {!editing && config.required.previewImages ? <RequiredMark /> : null}
+                                        </Label>
+                                        {editing ? <p className="text-xs text-slate-500">New images replace the current preview images.</p> : null}
+                                        <Input
+                                            id="previewImages"
+                                            type="file"
+                                            multiple
+                                            accept="image/jpeg,image/png,image/webp"
+                                            required={!editing && config.required.previewImages}
+                                            onChange={(event) => setData('previewImages', Array.from(event.target.files ?? []))}
+                                            className={inputClass}
+                                        />
+                                        {data.previewImages.length ? (
+                                            <ul className="mt-3 space-y-1 text-xs text-slate-500">
+                                                {data.previewImages.map((image, index) => (
+                                                    <li key={`${image.name}-${index}`} className="truncate">
+                                                        {image.name}
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                        ) : null}
+                                        <p className="mt-2 text-xs text-slate-500">Maximum 20 images, 5 MB per image.</p>
+                                        <InputError message={errors.previewImages} className="mt-2" />
+                                    </div>
+                                ) : null}
+                                {config?.stitchFiles ? (
+                                    <div className="min-w-0 space-y-2">
+                                        {editing && design?.files?.length ? (
+                                            <div className="mb-4 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/70">
+                                                <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">Current files</p>
+                                                <ul className="space-y-1 text-sm text-slate-700 dark:text-slate-200">
+                                                    {design.files.map((file, index) => (
+                                                        <li key={`${file.name}-${index}`}>{file.name}</li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        ) : null}
+                                        <Label htmlFor="stitchFiles">
+                                            Stitch files {!editing && config.required.stitchFiles ? <RequiredMark /> : null}
+                                        </Label>
+                                        {editing ? <p className="text-xs text-slate-500">New files replace the current stitch files.</p> : null}
+                                        <Input
+                                            id="stitchFiles"
+                                            type="file"
+                                            multiple
+                                            required={!editing && config.required.stitchFiles}
+                                            onChange={(event) => setData('stitchFiles', Array.from(event.target.files ?? []))}
+                                            className={inputClass}
+                                        />
+                                        <p className="mt-2 text-xs text-slate-500">Maximum 20 files.</p>
+                                        <InputError message={errors.stitchFiles} className="mt-2" />
+                                    </div>
+                                ) : null}
+                            </div>
+                        </AdminFormPanel>
+                    ) : null}
+
+                    {config?.designTypes ? (
+                        <AdminFormPanel title="Design types" icon={Layers3}>
+                            <fieldset className="grid gap-3" disabled={readingMachineScreen}>
                                 <div className="flex items-center justify-between gap-3">
-                                    <Label>Design types {config.required.designTypes ? <RequiredMark /> : null}</Label>
+                                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                                        Select all that apply {config.required.designTypes ? <RequiredMark /> : null}
+                                    </p>
                                     <Button type="button" variant="outline" size="sm" className="rounded-xl" onClick={addCustomType}>
                                         <Plus className="size-4" /> Add custom type
                                     </Button>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
                                     {types.map((type) => {
-                                        const selectedIndex = data.variants.findIndex((variant) => variant.typeId === type.id);
-                                        const selected = selectedIndex >= 0;
-                                        const active = selectedIndex === activeVariantIndex;
+                                        const selected = data.variants.some((variant) => variant.typeId === type.id);
 
                                         return (
                                             <button
                                                 key={type.id}
                                                 type="button"
+                                                aria-pressed={selected}
                                                 onClick={() => toggleType(type.id)}
                                                 className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
-                                                    active
+                                                    selected
                                                         ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
-                                                        : selected
-                                                          ? 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
-                                                          : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                                                        : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300'
                                                 }`}
                                             >
                                                 {type.name}
@@ -705,12 +762,9 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                             <button
                                                 key={`custom-tab-${index}`}
                                                 type="button"
-                                                onClick={() => (index === activeVariantIndex ? removeVariant(index) : setActiveVariantIndex(index))}
-                                                className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${
-                                                    index === activeVariantIndex
-                                                        ? 'border-indigo-600 bg-indigo-600 text-white shadow-sm'
-                                                        : 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300'
-                                                }`}
+                                                aria-pressed
+                                                onClick={() => removeVariant(index)}
+                                                className="rounded-full border border-indigo-600 bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition"
                                             >
                                                 {variant.customTypeName || `Custom type ${index + 1}`}
                                             </button>
@@ -718,10 +772,9 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                     )}
                                 </div>
                                 <InputError message={errors.variants} />
-                            </div>
-                        ) : null}
-                        {!catalog.length ? <p className="mt-4 text-sm text-amber-700">Add active catalog options before creating designs.</p> : null}
-                    </AdminFormPanel>
+                            </fieldset>
+                        </AdminFormPanel>
+                    ) : null}
 
                     {config?.designSpecifications && data.variants.length ? (
                         <>
@@ -733,6 +786,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                             role="switch"
                                             aria-checked={specificationMode === 'design_property'}
                                             aria-label="Use design property mode for all selected design types"
+                                            disabled={readingMachineScreen}
                                             onClick={() =>
                                                 requestSpecificationMode(specificationMode === 'design_property' ? 'technical' : 'design_property')
                                             }
@@ -751,9 +805,8 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                 description="Enter specifications and one image for every catalog or custom design type."
                                 icon={Layers3}
                             >
-                                <div>
+                                <fieldset className="grid gap-4" disabled={readingMachineScreen}>
                                     {data.variants.map((variant, index) => {
-                                        if (index !== activeVariantIndex) return null;
                                         const type = types.find((option) => option.id === variant.typeId);
                                         const isCustom = !variant.typeId;
                                         const fieldError = (field: keyof VariantInput) =>
@@ -761,7 +814,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
 
                                         return (
                                             <div
-                                                key={`${variant.typeId || 'custom'}-${index}`}
+                                                key={variant.typeId || `custom-${index}`}
                                                 className="rounded-2xl border border-slate-200 p-4 dark:border-slate-700"
                                             >
                                                 <div className="mb-4 flex items-center justify-between gap-3">
@@ -892,7 +945,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                             </div>
                                         );
                                     })}
-                                </div>
+                                </fieldset>
                             </AdminFormPanel>
                         </>
                     ) : null}
@@ -941,9 +994,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                 ) : null}
                                 {config?.pricing ? (
                                     <div className="grid gap-2">
-                                        <Label htmlFor="priceRupees">
-                                            Selling price (INR) {config.required.pricing ? <RequiredMark /> : null}
-                                        </Label>
+                                        <Label htmlFor="priceRupees">Selling price (INR) {config.required.pricing ? <RequiredMark /> : null}</Label>
                                         <Input
                                             id="priceRupees"
                                             type="number"
@@ -969,102 +1020,15 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                         </AdminFormPanel>
                     ) : null}
 
-                    {config?.previewImages || config?.stitchFiles ? (
-                        <div className="grid gap-5 lg:grid-cols-2">
-                            {config?.previewImages ? (
-                                <AdminFormPanel
-                                    title="Preview images"
-                                    description={
-                                        editing
-                                            ? 'Select new images only when you want to replace all current preview images.'
-                                            : 'Upload up to 20 marketplace preview images.'
-                                    }
-                                    icon={ImageIcon}
-                                >
-                                    {design?.images?.length ? (
-                                        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                                            {design.images.map((image, index) => (
-                                                <div key={`${image.name}-${index}`} className="min-w-0">
-                                                    <img
-                                                        src={image.thumbnailUri ?? image.uri}
-                                                        alt={image.name}
-                                                        className="h-28 w-full rounded-xl object-cover ring-1 ring-slate-200 dark:ring-slate-700"
-                                                    />
-                                                    <p className="mt-1 truncate text-xs text-slate-500" title={image.name}>
-                                                        {image.name}
-                                                    </p>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    ) : null}
-                                    <Label htmlFor="previewImages">
-                                        Preview images {!editing && config.required.previewImages ? <RequiredMark /> : null}
-                                    </Label>
-                                    <Input
-                                        id="previewImages"
-                                        type="file"
-                                        multiple
-                                        accept="image/jpeg,image/png,image/webp"
-                                        required={!editing && config.required.previewImages}
-                                        onChange={(event) => setData('previewImages', Array.from(event.target.files ?? []))}
-                                        className={inputClass}
-                                    />
-                                    {data.previewImages.length ? (
-                                        <ul className="mt-3 space-y-1 text-xs text-slate-500">
-                                            {data.previewImages.map((image, index) => (
-                                                <li key={`${image.name}-${index}`} className="truncate">
-                                                    {image.name}
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    ) : null}
-                                    <p className="mt-2 text-xs text-slate-500">Maximum 20 images, 5 MB per image.</p>
-                                    <InputError message={errors.previewImages} className="mt-2" />
-                                </AdminFormPanel>
-                            ) : null}
-                            {config?.stitchFiles ? (
-                                <AdminFormPanel
-                                    title="Stitch files"
-                                    description={
-                                        editing
-                                            ? 'Select new files only when you want to replace all current stitch files.'
-                                            : 'Upload up to 20 downloadable stitch files.'
-                                    }
-                                    icon={FileArchive}
-                                >
-                                    {editing && design?.files?.length ? (
-                                        <div className="mb-4 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/70">
-                                            <p className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">Current files</p>
-                                            <ul className="space-y-1 text-sm text-slate-700 dark:text-slate-200">
-                                                {design.files.map((file, index) => (
-                                                    <li key={`${file.name}-${index}`}>{file.name}</li>
-                                                ))}
-                                            </ul>
-                                        </div>
-                                    ) : null}
-                                    <Label htmlFor="stitchFiles">
-                                        Stitch files {!editing && config.required.stitchFiles ? <RequiredMark /> : null}
-                                    </Label>
-                                    <Input
-                                        id="stitchFiles"
-                                        type="file"
-                                        multiple
-                                        required={!editing && config.required.stitchFiles}
-                                        onChange={(event) => setData('stitchFiles', Array.from(event.target.files ?? []))}
-                                        className={inputClass}
-                                    />
-                                    <p className="mt-2 text-xs text-slate-500">Maximum 20 files.</p>
-                                    <InputError message={errors.stitchFiles} className="mt-2" />
-                                </AdminFormPanel>
-                            ) : null}
-                        </div>
-                    ) : null}
-
                     <div className="flex justify-end gap-3">
                         <Button variant="outline" asChild className="rounded-xl">
                             <Link href={route('admin.designs.index')}>Cancel</Link>
                         </Button>
-                        <Button type="submit" disabled={cannotSubmit} className="rounded-xl bg-indigo-600 px-5 font-semibold hover:bg-indigo-700">
+                        <Button
+                            type="submit"
+                            disabled={cannotSubmit || readingMachineScreen}
+                            className="rounded-xl bg-indigo-600 px-5 font-semibold hover:bg-indigo-700"
+                        >
                             {processing ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}
                             {processing ? 'Saving...' : editing ? 'Save changes' : 'Create design'}
                         </Button>
