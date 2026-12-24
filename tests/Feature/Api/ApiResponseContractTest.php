@@ -440,6 +440,7 @@ class ApiResponseContractTest extends TestCase
         $preview = $this->upload($user, 'public', 'previews/'.$user->public_id.'/multi.jpg', 'photo', 'multi.jpg');
         $sleeveImage = $this->upload($user, 'public', 'previews/'.$user->public_id.'/sleeve.jpg', 'photo', 'sleeve.jpg');
         $stitch = $this->upload($user, 'local', 'stitch/'.$user->public_id.'/multi.emb', 'stitch', 'multi.emb');
+        $secondStitch = $this->upload($user, 'local', 'stitch/'.$user->public_id.'/sleeve.emb', 'stitch', 'sleeve.emb');
         $uploads = app(UploadService::class);
         Sanctum::actingAs($user);
 
@@ -498,8 +499,16 @@ class ApiResponseContractTest extends TestCase
             'files' => [[
                 'name' => 'multi.emb',
                 'uri' => $uploads->publicUrl($stitch),
+            ], [
+                'name' => 'sleeve.emb',
+                'uri' => $uploads->publicUrl($secondStitch),
             ]],
         ];
+
+        $tooFewSpecifications = array_replace($payload, ['designTypes' => [$payload['designTypes'][0]]]);
+        $this->postJson('/api/v1/designs', $tooFewSpecifications)
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.designTypes.0', 'You attached 2 stitch files. Add 1 more design specification to continue.');
 
         $response = $this->postJson('/api/v1/designs', $payload)
             ->assertCreated()
@@ -521,6 +530,10 @@ class ApiResponseContractTest extends TestCase
             ->assertJsonMissingPath('data.designTypes.2.details.sequenceType');
 
         $designId = $response->json('data.id');
+        $this->patchJson('/api/v1/designs/'.$designId, $tooFewSpecifications)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('designTypes');
+
         $this->assertDatabaseCount('design_variants', 3);
         $this->assertDatabaseHas('design_variants', [
             'design_id' => Design::query()->where('public_id', $designId)->value('id'),
@@ -534,6 +547,7 @@ class ApiResponseContractTest extends TestCase
         ]);
 
         $payload['designTypes'] = [$payload['designTypes'][1]];
+        $payload['files'] = [$payload['files'][0]];
         $payload['designTypes'][0]['details']['nameOrNumber'] = 'Sleeve updated';
 
         $this->patchJson('/api/v1/designs/'.$designId, $payload)

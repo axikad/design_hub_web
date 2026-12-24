@@ -825,6 +825,16 @@ class DesignController extends Controller
             $details = [];
         }
 
+        $fileCount = count($files);
+        $missingCount = $fileCount - count($details);
+        if ($config['designSpecifications'] && $missingCount > 0) {
+            $fileLabel = Str::plural('stitch file', $fileCount);
+            $specifications = Str::plural('design specification', $missingCount);
+            throw ValidationException::withMessages([
+                'designTypes' => "You attached {$fileCount} {$fileLabel}. Add {$missingCount} more {$specifications} to continue.",
+            ]);
+        }
+
         $details = collect($details)->map(function (array $detail) {
             unset($detail['sequenceType']);
 

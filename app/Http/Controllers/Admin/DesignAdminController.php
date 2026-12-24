@@ -23,6 +23,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -558,6 +559,21 @@ class DesignAdminController extends Controller
 
         $validated = $request->validate($rules);
         $variantsInput = $config['designTypes'] ? ($validated['variants'] ?? []) : [];
+        if ($config['designSpecifications'] && $config['stitchFiles']) {
+            $fileCount = isset($validated['stitchFiles'])
+                ? count($validated['stitchFiles'])
+                : ($existingDesign === null ? 0 : count($this->existingStitchFiles($existingDesign)));
+
+            $missingCount = $fileCount - count($variantsInput);
+            if ($missingCount > 0) {
+                $files = Str::plural('stitch file', $fileCount);
+                $specifications = Str::plural('design specification', $missingCount);
+                throw ValidationException::withMessages([
+                    'variants' => "You attached {$fileCount} {$files}. Add {$missingCount} more {$specifications} to continue.",
+                ]);
+            }
+        }
+
         $pricePaise = $config['pricing'] ? (int) round(((float) ($validated['priceRupees'] ?? 0)) * 100) : 0;
 
         $catalogTypeIds = collect($variantsInput)

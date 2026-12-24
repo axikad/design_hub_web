@@ -35,7 +35,7 @@ class DesignManagementTest extends TestCase
 
         $this->actingAs($admin)->get('/admin/designs/create')->assertOk();
 
-        $this->actingAs($admin)->post('/admin/designs', [
+        $payload = [
             'ownerId' => $owner->public_id,
             'machineId' => $machine->public_id,
             'machineTypeId' => $machineType->public_id,
@@ -81,7 +81,18 @@ class DesignManagementTest extends TestCase
                 UploadedFile::fake()->create('original.emb', 6000, 'application/octet-stream'),
                 UploadedFile::fake()->create('alternate.dst', 100, 'application/octet-stream'),
             ],
-        ])->assertRedirect(route('admin.designs.index'));
+        ];
+
+        $this->actingAs($admin)->post('/admin/designs', array_replace($payload, [
+            'variants' => [$payload['variants'][0]],
+        ]))->assertSessionHasErrors([
+            'variants' => 'You attached 2 stitch files. Add 1 more design specification to continue.',
+        ]);
+        $this->assertDatabaseCount('designs', 0);
+
+        $this->actingAs($admin)->post('/admin/designs', $payload)
+            ->assertRedirect(route('admin.designs.index'))
+            ->assertSessionHasNoErrors();
 
         $this->assertDatabaseHas('designs', [
             'user_id' => $owner->id,
@@ -313,7 +324,7 @@ class DesignManagementTest extends TestCase
                 ->where('design.variants.0.imageName', 'old-pallu.jpg')
                 ->where('design.variants.0.imageUri', Storage::disk('public')->url('variant-images/'.$owner->public_id.'/old-pallu.jpg')));
 
-        $this->actingAs($admin)->put('/admin/designs/'.$design->public_id, [
+        $payload = [
             'ownerId' => $owner->public_id,
             'machineId' => $machine->public_id,
             'machineTypeId' => $machineType->public_id,
@@ -342,7 +353,26 @@ class DesignManagementTest extends TestCase
                 UploadedFile::fake()->create('new-border.dst', 100, 'application/octet-stream'),
                 UploadedFile::fake()->create('new-border.emb', 100, 'application/octet-stream'),
             ],
-        ])->assertRedirect(route('admin.designs.index'));
+        ];
+
+        $this->actingAs($admin)->put('/admin/designs/'.$design->public_id, $payload)
+            ->assertSessionHasErrors(['variants']);
+        $this->assertSame('old.emb', $design->fresh()->file_name);
+
+        $oneSpecification = $payload['variants'];
+        $payload['variants'][] = [
+            'customTypeName' => 'New sleeve',
+            'specificationMode' => 'technical',
+            'nameOrNumber' => 'Sleeve 102',
+            'stitchCount' => 6000,
+            'needle' => 6,
+            'area' => 18,
+            'height' => 4,
+            'width' => 7,
+        ];
+        $this->actingAs($admin)->put('/admin/designs/'.$design->public_id, $payload)
+            ->assertRedirect(route('admin.designs.index'))
+            ->assertSessionHasNoErrors();
 
         $this->assertDatabaseMissing('design_variants', [
             'design_id' => $design->id,
@@ -361,6 +391,12 @@ class DesignManagementTest extends TestCase
         $this->assertSame($design->images[0]['path'], $design->preview_path);
         $this->assertSame(['new-border.dst', 'new-border.emb'], collect($design->files)->pluck('name')->all());
         $this->assertSame('new-border.dst', $design->file_name);
+
+        $payload['variants'] = $oneSpecification;
+        unset($payload['stitchFiles'], $payload['previewImages']);
+        $this->actingAs($admin)->put('/admin/designs/'.$design->public_id, $payload)
+            ->assertSessionHasErrors(['variants']);
+        $this->assertCount(2, $design->fresh()->variants);
     }
 
     /** @return array{Machine, MachineType, DesignCategory, DesignType, DesignFileType} */

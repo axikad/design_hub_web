@@ -153,11 +153,6 @@ const emptyVariant = (typeId: string, specificationMode: VariantInput['specifica
     width: '0',
 });
 
-const emptyCustomVariant = (specificationMode: VariantInput['specificationMode']): VariantInput => ({
-    ...emptyVariant('', specificationMode),
-    customTypeName: '',
-});
-
 export default function AdminDesignForm({ design, owners, canChooseSeller, catalog, fileTypes, machineScreenExtractionEnabled }: Props) {
     const initialMachine =
         catalog.find((machine) => machine.id === design?.machineId || machine.machineTypes.some((type) => type.id === design?.machineTypeId)) ??
@@ -180,6 +175,8 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
     const [machineScreenReview, setMachineScreenReview] = useState<{ variantIndex: number; data: MachineScreenData } | null>(null);
     const initialSpecificationMode = design?.variants?.[0]?.specificationMode ?? defaultSpecificationMode(initialConfig);
     const [emptySelectionMode, setEmptySelectionMode] = useState(initialSpecificationMode);
+    const [customTypeDraft, setCustomTypeDraft] = useState<string | null>(null);
+    const [customTypeError, setCustomTypeError] = useState('');
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Overview', href: '/dashboard' },
         { title: 'Designs', href: '/admin/designs' },
@@ -226,7 +223,13 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
     const availableFileTypes = fileTypes.filter((fileType) => fileType.machineIds.includes(data.machineId));
     const specificationMode = data.variants[0]?.specificationMode ?? emptySelectionMode;
 
+    const closeCustomType = () => {
+        setCustomTypeDraft(null);
+        setCustomTypeError('');
+    };
+
     const selectMachine = (machineId: string) => {
+        closeCustomType();
         deselectedVariants.current.clear();
         setExtractionError(null);
         const machine = catalog.find((item) => item.id === machineId);
@@ -250,6 +253,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         }));
     };
     const selectMachineType = (machineTypeId: string) => {
+        closeCustomType();
         deselectedVariants.current.clear();
         setExtractionError(null);
         setEmptySelectionMode(defaultSpecificationMode(config));
@@ -262,6 +266,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         }));
     };
     const selectCategory = (categoryId: string) => {
+        closeCustomType();
         deselectedVariants.current.clear();
         setExtractionError(null);
         setEmptySelectionMode(defaultSpecificationMode(config));
@@ -283,8 +288,25 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         form.clearErrors('variants');
     };
     const addCustomType = () => {
-        setData('variants', [...data.variants, emptyCustomVariant(specificationMode)]);
+        if (customTypeDraft === null) return;
+        const name = customTypeDraft.trim().replace(/\s+/g, ' ');
+        if (!name) {
+            setCustomTypeError('Enter a design type name.');
+            return;
+        }
+
+        const normalizedName = name.toLowerCase();
+        const alreadyExists =
+            types.some((type) => type.name.trim().toLowerCase() === normalizedName) ||
+            data.variants.some((variant) => variant.customTypeName.trim().replace(/\s+/g, ' ').toLowerCase() === normalizedName);
+        if (alreadyExists) {
+            setCustomTypeError('This design type name already exists. Enter a different name.');
+            return;
+        }
+
+        setData('variants', [...data.variants, { ...emptyVariant('', specificationMode), customTypeName: name }]);
         form.clearErrors('variants');
+        closeCustomType();
     };
     const removeVariant = (index: number) => {
         if (data.variants.length === 1) setEmptySelectionMode(specificationMode);
@@ -418,8 +440,16 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
             })),
         );
     };
+    const stitchFileCount = data.stitchFiles.length || (design?.files?.length ?? 0);
+    const missingSpecificationCount = stitchFileCount - data.variants.length;
+    const specificationCountError =
+        config?.designSpecifications && config.stitchFiles && missingSpecificationCount > 0
+            ? `You attached ${stitchFileCount} stitch file${stitchFileCount === 1 ? '' : 's'}. Add ${missingSpecificationCount} more design specification${missingSpecificationCount === 1 ? '' : 's'} to continue.`
+            : undefined;
+
     const submit: FormEventHandler = (event) => {
         event.preventDefault();
+        if (specificationCountError || customTypeDraft !== null) return;
         if (editing && design?.id) {
             form.transform((payload) => ({ ...payload, _method: 'put' }));
             post(route('admin.designs.update', design.id), { forceFormData: true });
@@ -429,6 +459,8 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
     };
     const cannotSubmit =
         processing ||
+        customTypeDraft !== null ||
+        Boolean(specificationCountError) ||
         !owners.length ||
         !catalog.length ||
         Boolean(config?.required.title && !data.title.trim()) ||
@@ -715,7 +747,10 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                             type="file"
                                             multiple
                                             required={!editing && config.required.stitchFiles}
-                                            onChange={(event) => setData('stitchFiles', Array.from(event.target.files ?? []))}
+                                            onChange={(event) => {
+                                                setData('stitchFiles', Array.from(event.target.files ?? []));
+                                                form.clearErrors('variants', 'stitchFiles');
+                                            }}
                                             className={inputClass}
                                         />
                                         <p className="mt-2 text-xs text-slate-500">Maximum 20 files.</p>
@@ -733,10 +768,56 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                     <p className="text-sm text-slate-600 dark:text-slate-300">
                                         Select all that apply {config.required.designTypes ? <RequiredMark /> : null}
                                     </p>
-                                    <Button type="button" variant="outline" size="sm" className="rounded-xl" onClick={addCustomType}>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="rounded-xl"
+                                        aria-expanded={customTypeDraft !== null}
+                                        onClick={() => setCustomTypeDraft('')}
+                                        disabled={customTypeDraft !== null}
+                                    >
                                         <Plus className="size-4" /> Add custom type
                                     </Button>
                                 </div>
+                                {customTypeDraft !== null ? (
+                                    <div className="grid gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                                        <Label htmlFor="new-custom-type-name">Custom design type name</Label>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <Input
+                                                id="new-custom-type-name"
+                                                autoFocus
+                                                value={customTypeDraft}
+                                                placeholder="e.g. Sleeve Border"
+                                                maxLength={120}
+                                                aria-invalid={Boolean(customTypeError)}
+                                                aria-describedby={customTypeError ? 'new-custom-type-error' : undefined}
+                                                className={`${inputClass} w-full sm:flex-1`}
+                                                onChange={(event) => {
+                                                    setCustomTypeDraft(event.target.value);
+                                                    setCustomTypeError('');
+                                                }}
+                                                onKeyDown={(event) => {
+                                                    if (event.nativeEvent.isComposing) return;
+                                                    if (event.key === 'Enter') {
+                                                        event.preventDefault();
+                                                        addCustomType();
+                                                    } else if (event.key === 'Escape') {
+                                                        event.preventDefault();
+                                                        closeCustomType();
+                                                    }
+                                                }}
+                                            />
+                                            <Button type="button" size="sm" onClick={addCustomType}>
+                                                Add
+                                            </Button>
+                                            <Button type="button" size="sm" variant="ghost" onClick={closeCustomType}>
+                                                Cancel
+                                            </Button>
+                                        </div>
+                                        <InputError id="new-custom-type-error" role="alert" message={customTypeError} />
+                                    </div>
+                                ) : null}
                                 <div className="flex flex-wrap gap-2">
                                     {types.map((type) => {
                                         const selected = data.variants.some((variant) => variant.typeId === type.id);
@@ -771,7 +852,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                         ),
                                     )}
                                 </div>
-                                <InputError message={errors.variants} />
+                                <InputError message={specificationCountError ?? errors.variants} />
                             </fieldset>
                         </AdminFormPanel>
                     ) : null}
