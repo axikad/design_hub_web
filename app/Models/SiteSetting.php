@@ -63,6 +63,7 @@ class SiteSetting extends Model
         'whatsapp_otp_enabled',
         'whatsapp_kyc_enabled',
         'whatsapp_kyc_recipient',
+        'whatsapp_kyc_recipients',
         'whatsapp_kyc_template',
         'whatsapp_kyc_language',
         'whatsapp_access_token',
@@ -125,6 +126,7 @@ class SiteSetting extends Model
             'whatsapp_otp_enabled' => 'boolean',
             'whatsapp_kyc_enabled' => 'boolean',
             'whatsapp_kyc_recipient' => 'encrypted',
+            'whatsapp_kyc_recipients' => 'encrypted:array',
             'whatsapp_access_token' => 'encrypted',
             'gstzen_enabled' => 'boolean',
             'gstzen_api_token' => 'encrypted',
@@ -153,6 +155,14 @@ class SiteSetting extends Model
             'gst_tcs_enabled' => 'boolean',
             'gst_tcs_basis_points' => 'integer',
         ];
+    }
+
+    /** @return list<string> */
+    public function kycAlertRecipients(): array
+    {
+        // Existing installations have a single encrypted number until the first list save.
+        return $this->whatsapp_kyc_recipients
+            ?? (filled($this->whatsapp_kyc_recipient) ? [$this->whatsapp_kyc_recipient] : []);
     }
 
     public static function current(): self

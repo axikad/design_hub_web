@@ -10,11 +10,11 @@ use InvalidArgumentException;
 
 class WhatsAppTemplateService
 {
-    public function sendKycAlert(SiteSetting $settings): void
+    public function sendKycAlert(SiteSetting $settings, string $recipient): void
     {
         $this->send(
             $settings,
-            (string) $settings->whatsapp_kyc_recipient,
+            $recipient,
             $settings->whatsapp_kyc_template,
             $settings->whatsapp_kyc_language,
         );

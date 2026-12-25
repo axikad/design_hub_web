@@ -119,8 +119,16 @@ class SellerKycService
                 defer(function () {
                     try {
                         $settings = SiteSetting::current();
-                        if ($settings->whatsapp_kyc_enabled) {
-                            app(WhatsAppTemplateService::class)->sendKycAlert($settings);
+                        if (! $settings->whatsapp_kyc_enabled) {
+                            return;
+                        }
+                        $templates = app(WhatsAppTemplateService::class);
+                        foreach ($settings->kycAlertRecipients() as $recipient) {
+                            try {
+                                $templates->sendKycAlert($settings, $recipient);
+                            } catch (Throwable) {
+                                Log::warning('WhatsApp KYC review alert failed for a reviewer.');
+                            }
                         }
                     } catch (Throwable) {
                         Log::warning('WhatsApp KYC review alert could not be sent.');

@@ -30,19 +30,24 @@ class WhatsAppKycAlertTest extends TestCase
         $url = route('admin.settings.site.kyc-alerts');
         $data = [
             'enabled' => false,
-            'recipient' => '+919876543210',
+            'recipients' => ['+919876543210', '+919876543211'],
             'template' => 'tdh_kyc_review_alert',
             'language' => 'en',
         ];
         $this->actingAs(User::factory()->create())->post($url, $data)->assertForbidden();
         $this->actingAs(User::factory()->superAdmin()->create());
         $this->post($url, [...$data, 'enabled' => true])->assertSessionHasErrors('consent');
+        $this->post($url, [...$data, 'recipients' => ['+919876543210', '+919876543210']])->assertSessionHasErrors('recipients.1');
+        $this->post($url, [...$data, 'enabled' => true, 'consent' => true, 'recipients' => []])->assertSessionHasErrors('recipients');
         $this->post($url, $data)->assertSessionHasNoErrors();
         $settings = SiteSetting::current();
-        $this->assertNotSame($data['recipient'], $settings->getRawOriginal('whatsapp_kyc_recipient'));
+        $this->assertSame($data['recipients'], $settings->kycAlertRecipients());
+        $this->assertStringNotContainsString('9876543210', $settings->getRawOriginal('whatsapp_kyc_recipients'));
         $this->assertFalse($settings->whatsapp_kyc_enabled);
 
-        $this->post(route('admin.settings.site.kyc-alerts.test'), ['consent' => true])->assertSessionHasNoErrors();
+        $testUrl = route('admin.settings.site.kyc-alerts.test');
+        $this->post($testUrl, ['consent' => true, 'recipient' => '+919876543212'])->assertSessionHasErrors('recipient');
+        $this->post($testUrl, ['consent' => true, 'recipient' => '+919876543210'])->assertSessionHasNoErrors();
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request) => $request['to'] === '919876543210'
             && $request['template'] === ['name' => 'tdh_kyc_review_alert', 'language' => ['code' => 'en']]);
@@ -66,13 +71,19 @@ class WhatsAppKycAlertTest extends TestCase
     public function test_delivery_failure_does_not_undo_kyc_submission(): void
     {
         $this->withoutDefer();
-        Http::fake(['graph.facebook.com/*' => Http::response(['error' => ['code' => 190]], 401)]);
-        SiteSetting::current()->update(['whatsapp_kyc_enabled' => true, 'whatsapp_kyc_recipient' => '+919876543210']);
+        Http::fake(fn (Request $request) => $request['to'] === '919876543210'
+            ? Http::response(['error' => ['code' => 190]], 401)
+            : Http::response(['messages' => [['id' => 'wamid.second']]]));
+        SiteSetting::current()->update([
+            'whatsapp_kyc_enabled' => true,
+            'whatsapp_kyc_recipients' => ['+919876543210', '+919876543211'],
+        ]);
         $seller = User::factory()->create();
         $this->completeProfile($seller);
         $this->actingAs($seller, 'sanctum')->postJson('/api/v1/seller/kyc/submit')->assertOk();
         $this->assertDatabaseHas('seller_profiles', ['user_id' => $seller->id, 'kyc_status' => 'under_review']);
-        Http::assertSentCount(1);
+        Http::assertSentCount(2);
+        Http::assertSent(fn (Request $request) => $request['to'] === '919876543211');
     }
 
     private function completeProfile(User $seller): void

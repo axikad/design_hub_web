@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
-import { BadgeCheck, Globe2, ImageIcon, KeyRound, LoaderCircle, MessageCircle, Save, ScanSearch, SearchCheck, ShieldCheck, UserRoundCog } from 'lucide-react';
+import { BadgeCheck, Globe2, ImageIcon, KeyRound, LoaderCircle, MessageCircle, Plus, Save, Send, ScanSearch, SearchCheck, ShieldCheck, Trash2, UserRoundCog } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 type SiteSettings = {
@@ -37,7 +37,7 @@ type SiteSettings = {
 type RegistrationRole = { id: number; name: string; slug: string };
 type KycAlerts = {
     enabled: boolean;
-    recipient: string;
+    recipients: string[];
     template: string;
     language: string;
     senderReady: boolean;
@@ -495,35 +495,102 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
 }
 
 function KycAlertSettings({ settings }: { settings: KycAlerts }) {
-    const form = useForm({
+    const form = useForm<{ enabled: boolean; recipients: string[]; template: string; language: string; consent: boolean }>({
         enabled: settings.enabled,
-        recipient: settings.recipient,
+        recipients: settings.recipients,
         template: settings.template,
         language: settings.language,
         consent: false,
     });
-    const test = useForm({ consent: true });
     const { data, errors, setData } = form;
-    const busy = form.processing || test.processing;
-    const changed = data.recipient !== settings.recipient || data.template !== settings.template || data.language !== settings.language;
+    const rowErrors: Record<string, string | undefined> = errors;
+    const templateChanged = data.template !== settings.template || data.language !== settings.language;
+    const canTest = settings.senderReady && data.consent && !templateChanged && !form.processing;
+
+    function updateNumbers(numbers: string[]) {
+        form.clearErrors();
+        setData('recipients', numbers);
+        if (!numbers.length) setData('enabled', false);
+    }
 
     return (
-        <AdminFormPanel title="WhatsApp KYC alerts" description="Notify one reviewer when a seller submits KYC. Alerts use the WhatsApp sender configured below." icon={MessageCircle}>
-            <form className="space-y-4" onSubmit={(event) => {
-                event.preventDefault();
-                form.post(route('admin.settings.site.kyc-alerts'), { preserveScroll: true });
-            }}>
-                <label className="flex items-center gap-3 text-sm font-medium">
-                    <input type="checkbox" role="switch" checked={data.enabled} onChange={(event) => setData('enabled', event.target.checked)} />
-                    Send alerts for new KYC submissions
+        <AdminFormPanel
+            title="WhatsApp KYC alerts"
+            description="Each reviewer receives a separate message when a seller submits KYC."
+            icon={MessageCircle}
+        >
+            <form
+                className="space-y-5"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    form.post(route('admin.settings.site.kyc-alerts'), { preserveScroll: true });
+                }}
+            >
+                <label className="flex items-center justify-between gap-3 rounded-xl border p-4 text-sm font-medium">
+                    <span>Automatic alerts for new KYC submissions</span>
+                    <input
+                        type="checkbox"
+                        role="switch"
+                        className="size-5 accent-indigo-600"
+                        checked={data.enabled}
+                        onChange={(event) => setData('enabled', event.target.checked)}
+                    />
                 </label>
-                {!settings.senderReady && <p className="text-sm text-amber-700 dark:text-amber-300">Save the WhatsApp business token and phone number ID below first.</p>}
+                {!settings.senderReady && (
+                    <p className="text-sm text-amber-700 dark:text-amber-300">Save the WhatsApp business token and phone number ID below first.</p>
+                )}
+
+                <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-semibold">Reviewers ({data.recipients.length}/20)</h3>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={form.processing || data.recipients.length >= 20}
+                            onClick={() => updateNumbers([...data.recipients, ''])}
+                        >
+                            <Plus /> Add number
+                        </Button>
+                    </div>
+                    {!data.recipients.length && (
+                        <p className="text-muted-foreground text-sm">Add a reviewer’s WhatsApp number with its country code.</p>
+                    )}
+                    {data.recipients.map((number, index) => (
+                        <div key={index} className="rounded-xl border p-3">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Input
+                                    className="min-w-44 flex-1"
+                                    type="tel"
+                                    aria-label={`Reviewer ${index + 1} WhatsApp number`}
+                                    placeholder="+919876543210"
+                                    value={number}
+                                    required
+                                    onChange={(event) => updateNumbers(data.recipients.map((value, i) => (i === index ? event.target.value : value)))}
+                                />
+                                <ReviewerTest
+                                    key={number}
+                                    number={number}
+                                    enabled={canTest && settings.recipients.includes(number) && data.recipients.indexOf(number) === index}
+                                />
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={`Remove reviewer ${index + 1}`}
+                                    disabled={form.processing}
+                                    onClick={() => updateNumbers(data.recipients.filter((_, i) => i !== index))}
+                                >
+                                    <Trash2 className="text-rose-600" />
+                                </Button>
+                            </div>
+                            <InputError className="mt-1" message={rowErrors[`recipients.${index}`]} />
+                        </div>
+                    ))}
+                    <InputError message={errors.recipients} />
+                </div>
+
                 <div className="grid gap-4 sm:grid-cols-2">
-                    <Label className="grid gap-2">
-                        Reviewer’s WhatsApp number
-                        <Input type="tel" placeholder="+919876543210" value={data.recipient} onChange={(event) => setData('recipient', event.target.value)} required={data.enabled} />
-                        <InputError message={errors.recipient} />
-                    </Label>
                     <Label className="grid gap-2">
                         Approved template name
                         <Input value={data.template} onChange={(event) => setData('template', event.target.value)} required />
@@ -534,26 +601,51 @@ function KycAlertSettings({ settings }: { settings: KycAlerts }) {
                         <Input value={data.language} onChange={(event) => setData('language', event.target.value)} required />
                         <InputError message={errors.language} />
                     </Label>
-                    <div className="space-y-2 text-sm">
-                        <p className="font-medium">Review button URL for Meta</p>
-                        <a className="break-all text-indigo-600 dark:text-indigo-300" href={settings.reviewUrl}>{settings.reviewUrl}</a>
-                    </div>
+                </div>
+                <div className="text-sm">
+                    <p className="font-medium">Review button URL for Meta</p>
+                    <a className="break-all text-indigo-600 dark:text-indigo-300" href={settings.reviewUrl}>
+                        {settings.reviewUrl}
+                    </a>
                 </div>
                 <label className="flex items-center gap-3 text-sm">
-                    <input type="checkbox" checked={data.consent} onChange={(event) => setData('consent', event.target.checked)} required={data.enabled} />
-                    The reviewer agreed to receive KYC alerts on WhatsApp.
+                    <input
+                        type="checkbox"
+                        className="size-4 accent-indigo-600"
+                        checked={data.consent}
+                        onChange={(event) => setData('consent', event.target.checked)}
+                        required={data.enabled}
+                    />
+                    All listed reviewers agreed to receive WhatsApp KYC alerts.
                 </label>
-                <InputError message={errors.consent || test.errors.consent} />
+                <InputError message={errors.consent} />
                 <div className="flex flex-wrap items-center gap-3">
-                    <Button type="submit" disabled={busy}>Save KYC alerts</Button>
-                    <Button type="button" variant="outline" disabled={busy || changed || !settings.senderReady || !settings.recipient || !data.consent}
-                        onClick={() => test.post(route('admin.settings.site.kyc-alerts.test'), { preserveScroll: true })}>
-                        {test.processing ? 'Sending…' : 'Send test'}
+                    <Button type="submit" disabled={form.processing}>
+                        Save KYC alerts
                     </Button>
-                    <span className="text-xs text-muted-foreground">Save the number and template before testing. Tests work with automatic alerts off.</span>
+                    <span className="text-muted-foreground text-xs">
+                        Save new numbers and confirm consent to test each reviewer. Tests work with automatic alerts off.
+                    </span>
                 </div>
             </form>
         </AdminFormPanel>
+    );
+}
+
+function ReviewerTest({ number, enabled }: { number: string; enabled: boolean }) {
+    const test = useForm({ recipient: number, consent: true });
+    return (
+        <div className="space-y-1">
+            <Button
+                type="button"
+                variant="outline"
+                disabled={!enabled || test.processing}
+                onClick={() => test.post(route('admin.settings.site.kyc-alerts.test'), { preserveScroll: true })}
+            >
+                <Send /> {test.processing ? 'Sending…' : 'Send test'}
+            </Button>
+            <InputError message={test.errors.recipient || test.errors.consent} />
+        </div>
     );
 }
 

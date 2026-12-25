@@ -23,7 +23,7 @@ class SiteSettingController extends Controller
         return Inertia::render('admin/settings/site', [
             'kycAlerts' => $request->user()->isSuperAdmin() ? [
                 'enabled' => $settings->whatsapp_kyc_enabled,
-                'recipient' => $settings->whatsapp_kyc_recipient ?? '',
+                'recipients' => $settings->kycAlertRecipients(),
                 'template' => $settings->whatsapp_kyc_template,
                 'language' => $settings->whatsapp_kyc_language,
                 'senderReady' => filled($settings->whatsapp_access_token) && filled($settings->whatsapp_phone_number_id),
@@ -67,18 +67,27 @@ class SiteSettingController extends Controller
         abort_unless($request->user()->isSuperAdmin(), 403);
         $input = $request->validate([
             'enabled' => ['required', 'boolean'],
-            'recipient' => ['required_if:enabled,true', 'nullable', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
+            'recipients' => ['present', 'required_if:enabled,true', 'array', 'list', 'max:20'],
+            'recipients.*' => ['required', 'string', 'distinct', 'regex:/^\+[1-9]\d{7,14}$/'],
             'template' => ['required', 'string', 'regex:/^[a-z0-9_]+$/', 'max:120'],
             'language' => ['required', 'string', 'regex:/^[a-z]{2,3}(?:_[A-Z]{2})?$/', 'max:20'],
             'consent' => ['accepted_if:enabled,true'],
+        ], [
+            'recipients.required_if' => 'Add at least one reviewer to turn on alerts.',
+            'recipients.max' => 'Add up to 20 reviewers.',
+            'recipients.*.required' => 'Enter a WhatsApp number or remove this row.',
+            'recipients.*.distinct' => 'This number is already listed.',
+            'recipients.*.regex' => 'Use the country code and digits only, for example +919876543210.',
+            'consent.accepted_if' => 'Confirm that all reviewers agreed to receive WhatsApp alerts.',
         ]);
         $settings = SiteSetting::current();
         if ($input['enabled'] && (blank($settings->whatsapp_access_token) || blank($settings->whatsapp_phone_number_id))) {
-            return back()->withErrors(['recipient' => 'Save the WhatsApp business token and phone number ID first.']);
+            return back()->withErrors(['recipients' => 'Save the WhatsApp business token and phone number ID first.']);
         }
         $settings->update([
             'whatsapp_kyc_enabled' => $input['enabled'],
-            'whatsapp_kyc_recipient' => $input['recipient'] ?? null,
+            'whatsapp_kyc_recipient' => null,
+            'whatsapp_kyc_recipients' => $input['recipients'],
             'whatsapp_kyc_template' => $input['template'],
             'whatsapp_kyc_language' => $input['language'],
         ]);
@@ -90,13 +99,16 @@ class SiteSettingController extends Controller
     public function testKycAlert(Request $request, WhatsAppTemplateService $templates): RedirectResponse
     {
         abort_unless($request->user()->isSuperAdmin(), 403);
-        $request->validate(['consent' => ['accepted']]);
+        $input = $request->validate([
+            'consent' => ['accepted'],
+            'recipient' => ['required', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
+        ]);
         $settings = SiteSetting::current();
-        if (blank($settings->whatsapp_kyc_recipient)) {
-            return back()->withErrors(['recipient' => 'Save the reviewer’s WhatsApp number before testing.']);
+        if (! in_array($input['recipient'], $settings->kycAlertRecipients(), true)) {
+            return back()->withErrors(['recipient' => 'Save this reviewer’s WhatsApp number before testing.']);
         }
         try {
-            $templates->sendKycAlert($settings);
+            $templates->sendKycAlert($settings, $input['recipient']);
         } catch (InvalidArgumentException $exception) {
             return back()->withErrors(['recipient' => $exception->getMessage()]);
         }
