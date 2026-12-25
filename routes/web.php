@@ -20,6 +20,7 @@ use App\Http\Controllers\Admin\PurchaseAdminController;
 use App\Http\Controllers\Admin\RoleAdminController;
 use App\Http\Controllers\Admin\SellerKycAdminController;
 use App\Http\Controllers\Admin\SellerPaymentSettingController;
+use App\Http\Controllers\Admin\RazorpaySettingController;
 use App\Http\Controllers\Admin\SellerPayoutChangeRequestAdminController;
 use App\Http\Controllers\Admin\SellerWalletController;
 use App\Http\Controllers\Admin\SettlementEarningController;
@@ -93,6 +94,9 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::put('admin/settings/seller-payments', [SellerPaymentSettingController::class, 'update'])
         ->middleware('permission:seller_payments.update')
         ->name('admin.settings.seller-payments.update');
+    Route::post('admin/settings/seller-payments/razorpay', [RazorpaySettingController::class, 'update'])
+        ->middleware(['permission:seller_payments.update', 'throttle:10,1'])
+        ->name('admin.settings.seller-payments.razorpay');
     Route::delete('admin/settings/seller-payments/test-transactions', [SellerPaymentSettingController::class, 'resetTestTransactions'])
         ->middleware('permission:seller_payments.update')
         ->name('admin.settings.seller-payments.test-transactions.destroy');

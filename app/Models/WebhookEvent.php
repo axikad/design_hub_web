@@ -8,6 +8,7 @@ class WebhookEvent extends Model
 {
     protected $fillable = [
         'provider_event_id',
+        'payment_environment',
         'event_type',
         'payload',
         'status',

@@ -8,9 +8,11 @@ use RuntimeException;
 
 class MarketplacePaymentSettings
 {
+    public function __construct(private readonly RazorpaySettings $razorpay) {}
+
     public function environment(): string
     {
-        $environment = strtolower((string) config('designhub.payment_environment', 'test'));
+        $environment = $this->razorpay->mode();
 
         if (! in_array($environment, ['test', 'live'], true)) {
             throw new RuntimeException('PAYMENT_MODE must be either test or live.');
@@ -24,13 +26,19 @@ class MarketplacePaymentSettings
         return $this->environment() === 'live';
     }
 
-    public function assertRazorpayKeyMatchesEnvironment(): void
+    public function razorpayCredentials(?string $mode = null): array
     {
-        $keyId = trim((string) config('designhub.razorpay_key_id'));
+        return $this->razorpay->credentials($mode ?? $this->environment());
+    }
+
+    public function assertRazorpayKeyMatchesEnvironment(?string $mode = null): void
+    {
+        $mode ??= $this->environment();
+        $keyId = trim($this->razorpayCredentials($mode)['keyId']);
         if ($keyId === '') {
             throw new RuntimeException('Razorpay credentials are not configured for the active payment environment.');
         }
-        $expectedPrefix = $this->environment() === 'live' ? 'rzp_live_' : 'rzp_test_';
+        $expectedPrefix = $mode === 'live' ? 'rzp_live_' : 'rzp_test_';
         if (! str_starts_with($keyId, $expectedPrefix)) {
             throw new RuntimeException("The active Razorpay key must start with {$expectedPrefix}.");
         }

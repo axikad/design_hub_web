@@ -8,6 +8,7 @@ use App\Models\SettlementCycle;
 use App\Models\SiteSetting;
 use App\Services\BuyerBillingService;
 use App\Services\MarketplacePaymentSettings;
+use App\Services\RazorpaySettings;
 use App\Services\SellerEarningReleaseService;
 use App\Services\TestFinancialResetService;
 use Illuminate\Http\RedirectResponse;
@@ -68,6 +69,7 @@ class SellerPaymentSettingController extends Controller
                     ])->values()->all(),
             ],
             'paymentEnvironment' => $paymentEnvironment,
+            'razorpay' => $request->user()->isSuperAdmin() ? app(RazorpaySettings::class)->adminSummary() : null,
             'marketplaceTimezone' => $timezone,
             'serverTime' => now()->setTimezone($timezone)->toIso8601String(),
             'canResetTestTransactions' => $request->user()->isSuperAdmin() && $paymentEnvironment === 'test',

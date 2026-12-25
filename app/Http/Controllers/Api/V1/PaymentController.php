@@ -8,6 +8,7 @@ use App\Models\CatalogPaymentOrder;
 use App\Models\Design;
 use App\Models\Folder;
 use App\Models\FolderPaymentOrder;
+use App\Models\PaymentOrder;
 use App\Models\WebhookEvent;
 use App\Services\BuyerBillingService;
 use App\Services\BuyerCheckoutPricingService;
@@ -283,12 +284,30 @@ class PaymentController extends Controller
 
     public function webhook(Request $request)
     {
+        $payload = $request->json()->all();
+        $payment = $payload['payload']['payment']['entity'] ?? null;
+        $orderId = is_array($payment) ? ($payment['order_id'] ?? null) : null;
+        $mode = $this->paymentSettings->environment();
+        $service = $this->razorpay;
+        // A payment started before a mode switch must use the original order's webhook secret.
+        if (is_string($orderId) && $orderId !== '') {
+            $order = CatalogPaymentOrder::query()->where('razorpay_order_id', $orderId)->first(['payment_environment']);
+            if ($order) {
+                $service = $this->catalogRazorpay;
+            } elseif ($order = FolderPaymentOrder::query()->where('razorpay_order_id', $orderId)->first(['payment_environment'])) {
+                $service = $this->folderRazorpay;
+            } else {
+                $order = PaymentOrder::query()->where('razorpay_order_id', $orderId)->first(['payment_environment']);
+            }
+            $mode = $order?->payment_environment ?? $mode;
+        }
+
         try {
-            $this->paymentSettings->assertRazorpayKeyMatchesEnvironment();
+            $this->paymentSettings->assertRazorpayKeyMatchesEnvironment($mode);
         } catch (\RuntimeException $exception) {
             return ApiResponse::error($exception->getMessage(), 'webhook_unavailable', 503);
         }
-        $secret = config('designhub.razorpay_webhook_secret');
+        $secret = $this->paymentSettings->razorpayCredentials($mode)['webhookSecret'];
         if (! filled($secret)) {
             return ApiResponse::error('Webhook secret is not configured.', 'webhook_unavailable', 503);
         }
@@ -301,14 +320,13 @@ class PaymentController extends Controller
             return ApiResponse::error('Invalid webhook signature.', 'invalid_webhook_signature', 400);
         }
 
-        $payload = $request->json()->all();
-        $payment = $payload['payload']['payment']['entity'] ?? null;
         $eventId = (string) ($payload['event'] ?? '').':'.(string) ($payment['id'] ?? uniqid());
 
         $event = WebhookEvent::query()->firstOrCreate(
             ['provider_event_id' => $eventId],
             [
                 'event_type' => $payload['event'] ?? null,
+                'payment_environment' => $mode,
                 'payload' => $payload,
                 'status' => 'received',
             ]
@@ -316,13 +334,7 @@ class PaymentController extends Controller
 
         if ($event->wasRecentlyCreated && is_array($payment)) {
             try {
-                if (CatalogPaymentOrder::query()->where('razorpay_order_id', $payment['order_id'] ?? null)->exists()) {
-                    $this->catalogRazorpay->reconcileWebhookPayment($payment);
-                } elseif (FolderPaymentOrder::query()->where('razorpay_order_id', $payment['order_id'] ?? null)->exists()) {
-                    $this->folderRazorpay->reconcileWebhookPayment($payment);
-                } else {
-                    $this->razorpay->reconcileWebhookPayment($payment);
-                }
+                $service->reconcileWebhookPayment($payment);
                 $event->update(['status' => 'processed']);
             } catch (\Throwable $exception) {
                 report($exception);

@@ -21,8 +21,8 @@ class RazorpayCatalogPaymentService
 
     public function isConfigured(): bool
     {
-        return filled(config('designhub.razorpay_key_id'))
-            && filled(config('designhub.razorpay_key_secret'));
+        return filled($this->settings->razorpayCredentials()['keyId'])
+            && filled($this->settings->razorpayCredentials()['keySecret']);
     }
 
     /** @param array{snapshot: array<string, mixed>, hash: string, saveToProfile: bool}|null $billing */
@@ -307,7 +307,7 @@ class RazorpayCatalogPaymentService
         return [
             'catalogId' => $catalog->public_id,
             'orderId' => $order->razorpay_order_id,
-            'keyId' => config('designhub.razorpay_key_id'),
+            'keyId' => $this->settings->razorpayCredentials()['keyId'],
             'amount' => (int) $order->amount_paise,
             'currency' => $order->currency,
             'environment' => $order->payment_environment,
@@ -324,9 +324,11 @@ class RazorpayCatalogPaymentService
             throw new \RuntimeException('Razorpay is not configured on the server.');
         }
 
+        $credentials = $this->settings->razorpayCredentials();
+
         return new Api(
-            config('designhub.razorpay_key_id'),
-            config('designhub.razorpay_key_secret'),
+            $credentials['keyId'],
+            $credentials['keySecret'],
         );
     }
 }

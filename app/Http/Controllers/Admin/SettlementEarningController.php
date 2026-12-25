@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\SaleEarning;
 use App\Models\SettlementCycle;
+use App\Services\MarketplacePaymentSettings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -12,6 +13,8 @@ use Inertia\Response;
 
 class SettlementEarningController extends Controller
 {
+    public function __construct(private readonly MarketplacePaymentSettings $payments) {}
+
     public function index(Request $request): Response
     {
         $search = trim((string) $request->string('search'));
@@ -105,7 +108,7 @@ class SettlementEarningController extends Controller
                 'releasedCount' => (int) data_get($totals, 'available.records', 0),
                 'releasedPaise' => (int) data_get($totals, 'available.amount', 0),
             ],
-            'paymentEnvironment' => config('designhub.payment_environment', 'test'),
+            'paymentEnvironment' => $this->payments->environment(),
             'marketplaceTimezone' => $timezone,
             'serverTime' => now()->setTimezone($timezone)->toIso8601String(),
             'statusOptions' => ['pending', 'available', 'reserved', 'paid', 'refunded', 'reversed', 'held'],
@@ -185,7 +188,7 @@ class SettlementEarningController extends Controller
                 'settlementDay' => data_get($settlement, 'settlement_day'),
                 'holdDays' => data_get($settlement, 'earning_hold_days'),
             ],
-            'canProcessNow' => config('designhub.payment_environment', 'test') === 'test'
+            'canProcessNow' => $this->payments->environment() === 'test'
                 && $earning->payment_environment === 'test'
                 && $earning->status === 'pending',
         ];

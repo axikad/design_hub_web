@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\SaleEarning;
 use App\Services\CreatorSettlementDocumentService;
+use App\Services\MarketplacePaymentSettings;
 use Illuminate\Console\Command;
 
 class GenerateCreatorSettlementDocuments extends Command
@@ -15,9 +16,9 @@ class GenerateCreatorSettlementDocuments extends Command
 
     protected $description = 'Generate missing creator tax invoices and settlement statements from eligible earnings';
 
-    public function handle(CreatorSettlementDocumentService $documents): int
+    public function handle(CreatorSettlementDocumentService $documents, MarketplacePaymentSettings $payments): int
     {
-        $environment = (string) ($this->option('environment') ?: config('designhub.payment_environment', 'test'));
+        $environment = (string) ($this->option('environment') ?: $payments->environment());
         if (! in_array($environment, ['test', 'live'], true)) {
             $this->error('Environment must be test or live.');
 

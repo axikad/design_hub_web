@@ -24,6 +24,7 @@ import {
     WalletCards,
 } from 'lucide-react';
 import { type FormEventHandler, type ReactNode, useEffect, useState } from 'react';
+import { RazorpayPanel, type RazorpaySummary } from './razorpay-panel';
 
 type SellerPaymentSettings = {
     sellerPayoutsEnabled: boolean;
@@ -62,6 +63,7 @@ type SellerPaymentSettings = {
 type Props = {
     settings: SellerPaymentSettings;
     paymentEnvironment: string;
+    razorpay: RazorpaySummary | null;
     marketplaceTimezone: string;
     serverTime: string;
     canResetTestTransactions: boolean;
@@ -79,6 +81,7 @@ const resetConfirmationPhrase = 'RESET TEST TRANSACTIONS';
 export default function SellerPaymentSettingsPage({
     settings,
     paymentEnvironment,
+    razorpay,
     marketplaceTimezone,
     serverTime,
     canResetTestTransactions,
@@ -148,8 +151,7 @@ export default function SellerPaymentSettingsPage({
                     <div>
                         <p className="font-semibold">{paymentEnvironment === 'live' ? 'Live mode' : 'Test mode — no real seller payout'}</p>
                         <p className="mt-1 text-sm opacity-80">
-                            Payment mode is controlled by the secure server environment. Saved values apply to future transactions only; existing
-                            earnings keep their original snapshot.
+                            Mode changes apply to new checkouts. Existing earnings keep their original snapshot.
                         </p>
                         <p className="mt-2 text-xs font-medium">
                             Marketplace time: {formatDateTime(currentTime, marketplaceTimezone)} ({marketplaceTimezone})
@@ -157,6 +159,7 @@ export default function SellerPaymentSettingsPage({
                     </div>
                 </div>
 
+                {razorpay && <RazorpayPanel summary={razorpay} activeMode={paymentEnvironment} />}
                 <form onSubmit={submit} className="space-y-5">
                     <AdminFormPanel
                         title="Principal reseller pricing"

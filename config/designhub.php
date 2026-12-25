@@ -57,4 +57,17 @@ return [
         ? env('RAZORPAY_LIVE_WEBHOOK_SECRET')
         : env('RAZORPAY_TEST_WEBHOOK_SECRET', env('RAZORPAY_WEBHOOK_SECRET')),
     'payment_environment' => env('PAYMENT_MODE', 'test'),
+    // Keep the other environment available when switching from Admin.
+    'razorpay_profiles' => [
+        'test' => [
+            'keyId' => env('RAZORPAY_TEST_KEY_ID', env('RAZORPAY_KEY_ID')),
+            'keySecret' => env('RAZORPAY_TEST_KEY_SECRET', env('RAZORPAY_KEY_SECRET')),
+            'webhookSecret' => env('RAZORPAY_TEST_WEBHOOK_SECRET', env('RAZORPAY_WEBHOOK_SECRET')),
+        ],
+        'live' => [
+            'keyId' => env('RAZORPAY_LIVE_KEY_ID'),
+            'keySecret' => env('RAZORPAY_LIVE_KEY_SECRET'),
+            'webhookSecret' => env('RAZORPAY_LIVE_WEBHOOK_SECRET'),
+        ],
+    ],
 ];
