@@ -4,12 +4,36 @@ namespace Tests\Feature\Admin;
 
 use App\Models\NotificationTemplate;
 use App\Models\User;
+use Database\Seeders\NotificationTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class NotificationTemplateAdminTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_seller_templates_are_added_once_and_preserve_admin_edits(): void
+    {
+        $keys = [
+            'kyc_rejected',
+            'kyc_suspended',
+            'earnings_available',
+            'payout_change_approved',
+            'payout_change_needs_correction',
+            'folder_sold',
+            'catalog_sold',
+        ];
+
+        $this->assertSame(count($keys), NotificationTemplate::query()->whereIn('event_key', $keys)->count());
+        $folder = NotificationTemplate::query()->where('event_key', 'folder_sold')->firstOrFail();
+        $folder->update(['body_template' => 'Custom message', 'is_enabled' => false]);
+
+        $this->seed(NotificationTemplateSeeder::class);
+
+        $this->assertDatabaseCount('notification_templates', 18);
+        $this->assertSame('Custom message', $folder->refresh()->body_template);
+        $this->assertFalse($folder->is_enabled);
+    }
 
     public function test_admin_can_update_a_template_with_only_its_allowed_variables(): void
     {

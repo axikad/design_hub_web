@@ -9,7 +9,19 @@ class NotificationTemplateSeeder extends Seeder
 {
     public function run(): void
     {
-        foreach ($this->templates() as $template) {
+        $this->insertMissing($this->templates());
+        $this->addSellerTemplates();
+    }
+
+    public function addSellerTemplates(): void
+    {
+        $this->insertMissing($this->sellerTemplates());
+    }
+
+    /** @param array<int, array<string, mixed>> $templates */
+    private function insertMissing(array $templates): void
+    {
+        foreach ($templates as $template) {
             NotificationTemplate::query()->firstOrCreate(
                 ['event_key' => $template['event_key']],
                 $template,
@@ -32,6 +44,69 @@ class NotificationTemplateSeeder extends Seeder
             $this->template('withdrawal_approved', 'Withdrawal approved', 'Withdrawal approved', 'Your withdrawal request for {{amount}} has been approved.', ['userName', 'amount', 'withdrawalId'], '/earnings'),
             $this->template('withdrawal_rejected', 'Withdrawal rejected', 'Withdrawal needs attention', 'Your withdrawal request for {{amount}} was rejected. {{reviewNote}}', ['userName', 'amount', 'withdrawalId', 'reviewNote'], '/earnings'),
             $this->template('withdrawal_paid', 'Withdrawal paid', 'Payment completed', 'Your withdrawal of {{amount}} has been marked as paid.', ['userName', 'amount', 'withdrawalId'], '/earnings'),
+        ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function sellerTemplates(): array
+    {
+        return [
+            $this->template(
+                'kyc_rejected',
+                'KYC rejected',
+                'Your seller verification was rejected',
+                'Open seller verification to review the reason and see what to do next.',
+                ['userName', 'reviewNote'],
+                '/seller-kyc',
+            ),
+            $this->template(
+                'kyc_suspended',
+                'KYC suspended',
+                'Your seller verification is suspended',
+                'Open seller verification to review the reason and contact support for help.',
+                ['userName', 'reviewNote'],
+                '/seller-kyc',
+            ),
+            $this->template(
+                'earnings_available',
+                'Earnings available',
+                'Your earnings are available',
+                '{{amount}} from your latest settlement is now available in your wallet.',
+                ['userName', 'amount', 'settlementId'],
+                '/earnings',
+            ),
+            $this->template(
+                'payout_change_approved',
+                'Payout change approved',
+                'Your payout details are updated',
+                'Your new payout details are approved and active.',
+                ['userName'],
+                '/seller-kyc',
+            ),
+            $this->template(
+                'payout_change_needs_correction',
+                'Payout change needs correction',
+                'Review your payout details',
+                'Open seller verification to see what needs correcting and resubmit your payout details.',
+                ['userName', 'reviewNote'],
+                '/seller-kyc',
+            ),
+            $this->template(
+                'folder_sold',
+                'Folder sold',
+                'You sold a design folder',
+                'Your folder {{folderTitle}} sold. {{amount}} is pending in your wallet.',
+                ['sellerName', 'folderTitle', 'folderId', 'amount', 'orderId'],
+                '/earnings',
+            ),
+            $this->template(
+                'catalog_sold',
+                'Catalog sold',
+                'You sold a catalog',
+                'Your catalog {{catalogTitle}} sold. {{amount}} is pending in your wallet.',
+                ['sellerName', 'catalogTitle', 'catalogId', 'amount', 'orderId'],
+                '/earnings',
+            ),
         ];
     }
 
