@@ -201,7 +201,7 @@ class SiteSetting extends Model
     public function toSeo(): array
     {
         return [
-            'title' => $this->seo_title ?: 'Textile Design Hub - Premium Machine Embroidery & Textile Design Marketplace',
+            'title' => $this->seo_title ?: 'Textile Design Hub – Machine Embroidery Designs',
             'description' => $this->seo_description ?: 'Discover, buy and sell premium machine embroidery designs, saree borders, bridal motifs, and multi-format stitch files.',
             'keywords' => $this->seo_keywords ?: 'textile designs, embroidery designs, machine embroidery, saree designs, stitch files',
         ];
