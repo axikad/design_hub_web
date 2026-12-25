@@ -1,0 +1,97 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\SiteSetting;
+use App\Models\User;
+use App\Services\SellerKycService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class WhatsAppKycAlertTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        SiteSetting::current()->update([
+            'whatsapp_access_token' => 'test-token',
+            'whatsapp_phone_number_id' => '1234567890',
+            'whatsapp_otp_enabled' => false,
+        ]);
+        Http::fake(['*' => Http::response(['messages' => [['id' => 'wamid.fake']]])]);
+    }
+
+    public function test_super_admin_can_save_and_test_the_reviewer_without_enabling_auto_alerts(): void
+    {
+        $url = route('admin.settings.site.kyc-alerts');
+        $data = [
+            'enabled' => false,
+            'recipient' => '+919876543210',
+            'template' => 'tdh_kyc_review_alert',
+            'language' => 'en',
+        ];
+        $this->actingAs(User::factory()->create())->post($url, $data)->assertForbidden();
+        $this->actingAs(User::factory()->superAdmin()->create());
+        $this->post($url, [...$data, 'enabled' => true])->assertSessionHasErrors('consent');
+        $this->post($url, $data)->assertSessionHasNoErrors();
+        $settings = SiteSetting::current();
+        $this->assertNotSame($data['recipient'], $settings->getRawOriginal('whatsapp_kyc_recipient'));
+        $this->assertFalse($settings->whatsapp_kyc_enabled);
+
+        $this->post(route('admin.settings.site.kyc-alerts.test'), ['consent' => true])->assertSessionHasNoErrors();
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => $request['to'] === '919876543210'
+            && $request['template'] === ['name' => 'tdh_kyc_review_alert', 'language' => ['code' => 'en']]);
+    }
+
+    public function test_only_a_complete_submission_sends_one_alert_even_if_retried(): void
+    {
+        $this->withoutDefer();
+        SiteSetting::current()->update(['whatsapp_kyc_enabled' => true, 'whatsapp_kyc_recipient' => '+919876543210']);
+        $seller = User::factory()->create();
+        $this->actingAs($seller, 'sanctum')->postJson('/api/v1/seller/kyc/submit')->assertUnprocessable();
+        Http::assertNothingSent();
+        $this->completeProfile($seller);
+        for ($i = 0; $i < 2; $i++) {
+            $this->postJson('/api/v1/seller/kyc/submit')->assertOk()->assertJsonPath('data.status', 'under_review');
+        }
+        Http::assertSentCount(1);
+        $this->assertDatabaseCount('seller_kyc_events', 1);
+    }
+
+    public function test_delivery_failure_does_not_undo_kyc_submission(): void
+    {
+        $this->withoutDefer();
+        Http::fake(['graph.facebook.com/*' => Http::response(['error' => ['code' => 190]], 401)]);
+        SiteSetting::current()->update(['whatsapp_kyc_enabled' => true, 'whatsapp_kyc_recipient' => '+919876543210']);
+        $seller = User::factory()->create();
+        $this->completeProfile($seller);
+        $this->actingAs($seller, 'sanctum')->postJson('/api/v1/seller/kyc/submit')->assertOk();
+        $this->assertDatabaseHas('seller_profiles', ['user_id' => $seller->id, 'kyc_status' => 'under_review']);
+        Http::assertSentCount(1);
+    }
+
+    private function completeProfile(User $seller): void
+    {
+        $profile = app(SellerKycService::class)->profile($seller);
+        $profile->update([
+            'seller_type' => 'individual', 'legal_name' => 'Test seller', 'pan_encrypted' => 'ABCDE1234F',
+            'birth_or_incorporation_date' => '1990-01-01', 'tax_state_code' => '24',
+            'address_encrypted' => ['addressLine1' => 'Test street', 'city' => 'Surat', 'postalCode' => '395001'],
+            'agreement_accepted_at' => now(),
+        ]);
+        $profile->payoutAccount()->create([
+            'account_holder_name' => 'Test seller', 'account_number_encrypted' => '123456789', 'ifsc_encrypted' => 'TEST0001234',
+        ]);
+        foreach (['pan_card', 'aadhaar_front', 'aadhaar_back', 'bank_proof'] as $type) {
+            $profile->documents()->create([
+                'document_type' => $type, 'encrypted_path' => 'test', 'original_name' => 'test.pdf',
+                'mime_type' => 'application/pdf', 'size_bytes' => 1, 'sha256' => str_repeat('0', 64), 'uploaded_at' => now(),
+            ]);
+        }
+    }
+}

@@ -4,9 +4,14 @@ namespace App\Services;
 
 use App\Models\SellerKycEvent;
 use App\Models\SellerProfile;
+use App\Models\SiteSetting;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Throwable;
+
+use function Illuminate\Support\defer;
 
 class SellerKycService
 {
@@ -57,7 +62,11 @@ class SellerKycService
     public function submit(User $user): SellerProfile
     {
         return DB::transaction(function () use ($user): SellerProfile {
-            $profile = $this->profile($user)->load(['payoutAccount', 'documents', 'currentInvoiceAuthorization']);
+            $profile = SellerProfile::query()->lockForUpdate()->findOrFail($this->profile($user)->id);
+            if (in_array($profile->kyc_status, ['submitted', 'under_review'], true)) {
+                return $profile;
+            }
+            $profile->load(['payoutAccount', 'documents', 'currentInvoiceAuthorization']);
             $address = $profile->address_encrypted ?? [];
             $missing = [];
             foreach ([
@@ -106,6 +115,18 @@ class SellerKycService
                 $profile->currentInvoiceAuthorization?->update(['status' => 'under_review']);
             }
             $this->event($profile, $user, 'submitted', $from, 'under_review');
+            DB::afterCommit(function () {
+                defer(function () {
+                    try {
+                        $settings = SiteSetting::current();
+                        if ($settings->whatsapp_kyc_enabled) {
+                            app(WhatsAppTemplateService::class)->sendKycAlert($settings);
+                        }
+                    } catch (Throwable) {
+                        Log::warning('WhatsApp KYC review alert could not be sent.');
+                    }
+                });
+            });
 
             return $profile->refresh();
         });

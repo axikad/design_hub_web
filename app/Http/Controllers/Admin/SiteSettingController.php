@@ -5,20 +5,30 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Role;
 use App\Models\SiteSetting;
+use App\Services\WhatsAppTemplateService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 
 class SiteSettingController extends Controller
 {
-    public function edit(): Response
+    public function edit(Request $request): Response
     {
         $settings = SiteSetting::current();
 
         return Inertia::render('admin/settings/site', [
+            'kycAlerts' => $request->user()->isSuperAdmin() ? [
+                'enabled' => $settings->whatsapp_kyc_enabled,
+                'recipient' => $settings->whatsapp_kyc_recipient ?? '',
+                'template' => $settings->whatsapp_kyc_template,
+                'language' => $settings->whatsapp_kyc_language,
+                'senderReady' => filled($settings->whatsapp_access_token) && filled($settings->whatsapp_phone_number_id),
+                'reviewUrl' => route('admin.seller-kyc.index', ['status' => 'under_review']),
+            ] : null,
             'settings' => [
                 ...$settings->toBranding(),
                 ...collect($settings->toSeo())->mapWithKeys(fn ($value, $key) => ['seo'.ucfirst($key) => $value])->all(),
@@ -50,6 +60,48 @@ class SiteSettingController extends Controller
                 ->orderBy('name')
                 ->get(['id', 'name', 'slug']),
         ]);
+    }
+
+    public function updateKycAlerts(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->isSuperAdmin(), 403);
+        $input = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'recipient' => ['required_if:enabled,true', 'nullable', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
+            'template' => ['required', 'string', 'regex:/^[a-z0-9_]+$/', 'max:120'],
+            'language' => ['required', 'string', 'regex:/^[a-z]{2,3}(?:_[A-Z]{2})?$/', 'max:20'],
+            'consent' => ['accepted_if:enabled,true'],
+        ]);
+        $settings = SiteSetting::current();
+        if ($input['enabled'] && (blank($settings->whatsapp_access_token) || blank($settings->whatsapp_phone_number_id))) {
+            return back()->withErrors(['recipient' => 'Save the WhatsApp business token and phone number ID first.']);
+        }
+        $settings->update([
+            'whatsapp_kyc_enabled' => $input['enabled'],
+            'whatsapp_kyc_recipient' => $input['recipient'] ?? null,
+            'whatsapp_kyc_template' => $input['template'],
+            'whatsapp_kyc_language' => $input['language'],
+        ]);
+        SiteSetting::forgetCache();
+
+        return back()->with('success', 'WhatsApp KYC alert settings saved.');
+    }
+
+    public function testKycAlert(Request $request, WhatsAppTemplateService $templates): RedirectResponse
+    {
+        abort_unless($request->user()->isSuperAdmin(), 403);
+        $request->validate(['consent' => ['accepted']]);
+        $settings = SiteSetting::current();
+        if (blank($settings->whatsapp_kyc_recipient)) {
+            return back()->withErrors(['recipient' => 'Save the reviewer’s WhatsApp number before testing.']);
+        }
+        try {
+            $templates->sendKycAlert($settings);
+        } catch (InvalidArgumentException $exception) {
+            return back()->withErrors(['recipient' => $exception->getMessage()]);
+        }
+
+        return back()->with('success', 'WhatsApp accepted the test alert. Check the reviewer’s phone.');
     }
 
     public function update(Request $request): RedirectResponse

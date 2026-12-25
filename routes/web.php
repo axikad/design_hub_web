@@ -67,6 +67,12 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('admin/settings/site', [SiteSettingController::class, 'update'])
         ->middleware('permission:branding.update')
         ->name('admin.settings.site.update');
+    Route::post('admin/settings/site/kyc-alerts', [SiteSettingController::class, 'updateKycAlerts'])
+        ->middleware('permission:branding.update')
+        ->name('admin.settings.site.kyc-alerts');
+    Route::post('admin/settings/site/kyc-alerts/test', [SiteSettingController::class, 'testKycAlert'])
+        ->middleware(['permission:branding.update', 'throttle:5,1'])
+        ->name('admin.settings.site.kyc-alerts.test');
 
     Route::get('admin/notifications', [NotificationAdminController::class, 'index'])
         ->middleware('permission:branding.read')

@@ -35,14 +35,22 @@ type SiteSettings = {
     gstzenTokenConfigured: boolean;
 };
 type RegistrationRole = { id: number; name: string; slug: string };
-type Props = { settings: SiteSettings; registrationRoles: RegistrationRole[]; mobileRegistrationRoles: RegistrationRole[] };
+type KycAlerts = {
+    enabled: boolean;
+    recipient: string;
+    template: string;
+    language: string;
+    senderReady: boolean;
+    reviewUrl: string;
+};
+type Props = { settings: SiteSettings; registrationRoles: RegistrationRole[]; mobileRegistrationRoles: RegistrationRole[]; kycAlerts: KycAlerts | null };
 const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Overview', href: '/dashboard' },
     { title: 'Site settings', href: '/admin/settings/site' },
 ];
 const inputClass = 'h-11 rounded-xl border-slate-200 focus-visible:border-indigo-500 dark:border-slate-700';
 
-export default function AdminSiteSettings({ settings, registrationRoles, mobileRegistrationRoles }: Props) {
+export default function AdminSiteSettings({ settings, registrationRoles, mobileRegistrationRoles, kycAlerts }: Props) {
     const form = useForm({
         name: settings.name,
         tagline: settings.tagline,
@@ -77,6 +85,7 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
             <Head title="Site settings" />
             <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-6">
                 <AdminPageHeader title="Site settings" description="Manage the website branding, search metadata, registration, and integrations." />
+                {kycAlerts && <KycAlertSettings key={JSON.stringify(kycAlerts)} settings={kycAlerts} />}
                 <form onSubmit={submit} className="space-y-5">
                     <AdminFormPanel title="Brand identity" description="Displayed beside the logo on the public website and in the admin interface." icon={Globe2}>
                         <div className="grid gap-5 sm:grid-cols-2">
@@ -482,6 +491,69 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
                 </form>
             </div>
         </AppLayout>
+    );
+}
+
+function KycAlertSettings({ settings }: { settings: KycAlerts }) {
+    const form = useForm({
+        enabled: settings.enabled,
+        recipient: settings.recipient,
+        template: settings.template,
+        language: settings.language,
+        consent: false,
+    });
+    const test = useForm({ consent: true });
+    const { data, errors, setData } = form;
+    const busy = form.processing || test.processing;
+    const changed = data.recipient !== settings.recipient || data.template !== settings.template || data.language !== settings.language;
+
+    return (
+        <AdminFormPanel title="WhatsApp KYC alerts" description="Notify one reviewer when a seller submits KYC. Alerts use the WhatsApp sender configured below." icon={MessageCircle}>
+            <form className="space-y-4" onSubmit={(event) => {
+                event.preventDefault();
+                form.post(route('admin.settings.site.kyc-alerts'), { preserveScroll: true });
+            }}>
+                <label className="flex items-center gap-3 text-sm font-medium">
+                    <input type="checkbox" role="switch" checked={data.enabled} onChange={(event) => setData('enabled', event.target.checked)} />
+                    Send alerts for new KYC submissions
+                </label>
+                {!settings.senderReady && <p className="text-sm text-amber-700 dark:text-amber-300">Save the WhatsApp business token and phone number ID below first.</p>}
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <Label className="grid gap-2">
+                        Reviewer’s WhatsApp number
+                        <Input type="tel" placeholder="+919876543210" value={data.recipient} onChange={(event) => setData('recipient', event.target.value)} required={data.enabled} />
+                        <InputError message={errors.recipient} />
+                    </Label>
+                    <Label className="grid gap-2">
+                        Approved template name
+                        <Input value={data.template} onChange={(event) => setData('template', event.target.value)} required />
+                        <InputError message={errors.template} />
+                    </Label>
+                    <Label className="grid gap-2">
+                        Template language code
+                        <Input value={data.language} onChange={(event) => setData('language', event.target.value)} required />
+                        <InputError message={errors.language} />
+                    </Label>
+                    <div className="space-y-2 text-sm">
+                        <p className="font-medium">Review button URL for Meta</p>
+                        <a className="break-all text-indigo-600 dark:text-indigo-300" href={settings.reviewUrl}>{settings.reviewUrl}</a>
+                    </div>
+                </div>
+                <label className="flex items-center gap-3 text-sm">
+                    <input type="checkbox" checked={data.consent} onChange={(event) => setData('consent', event.target.checked)} required={data.enabled} />
+                    The reviewer agreed to receive KYC alerts on WhatsApp.
+                </label>
+                <InputError message={errors.consent || test.errors.consent} />
+                <div className="flex flex-wrap items-center gap-3">
+                    <Button type="submit" disabled={busy}>Save KYC alerts</Button>
+                    <Button type="button" variant="outline" disabled={busy || changed || !settings.senderReady || !settings.recipient || !data.consent}
+                        onClick={() => test.post(route('admin.settings.site.kyc-alerts.test'), { preserveScroll: true })}>
+                        {test.processing ? 'Sending…' : 'Send test'}
+                    </Button>
+                    <span className="text-xs text-muted-foreground">Save the number and template before testing. Tests work with automatic alerts off.</span>
+                </div>
+            </form>
+        </AdminFormPanel>
     );
 }
 
