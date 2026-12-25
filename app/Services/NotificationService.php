@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\NotificationTemplate;
+use App\Models\Purchase;
+use App\Models\SaleEarning;
 use App\Models\User;
 use App\Models\UserNotification;
 use Throwable;
@@ -10,6 +12,31 @@ use Throwable;
 class NotificationService
 {
     public function __construct(private readonly FirebaseNotificationService $firebase) {}
+
+    public function sendDesignSold(SaleEarning $earning, Purchase $purchase): void
+    {
+        $seller = $earning->seller;
+        if (! $seller) {
+            return;
+        }
+
+        $data = [
+            'designId' => $earning->item_public_id,
+            'orderId' => $purchase->paymentOrder?->public_id,
+            'purchaseId' => $purchase->public_id,
+            'earningId' => $earning->public_id,
+            'paymentEnvironment' => $earning->payment_environment,
+        ];
+
+        $this->send($seller, 'design_sold', [
+            'sellerName' => $seller->name,
+            'buyerName' => $earning->buyer?->name ?: 'A buyer',
+            'designTitle' => $earning->item_name,
+            'designId' => $data['designId'],
+            'orderId' => $data['orderId'],
+            'amount' => '₹'.number_format($earning->seller_net_paise / 100, 2),
+        ], $data);
+    }
 
     /**
      * @param  array<string, scalar|null>  $variables

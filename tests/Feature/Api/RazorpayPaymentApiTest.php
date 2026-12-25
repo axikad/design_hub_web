@@ -3,10 +3,17 @@
 namespace Tests\Feature\Api;
 
 use App\Models\Design;
+use App\Models\NotificationTemplate;
+use App\Models\PaymentOrder;
 use App\Models\SiteSetting;
 use App\Models\User;
+use App\Models\UserDeviceToken;
+use App\Services\FirebaseNotificationService;
+use App\Services\PrincipalResellerPricingService;
 use App\Services\RazorpayPaymentService;
+use Database\Seeders\NotificationTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Mockery;
 use Tests\TestCase;
@@ -14,6 +21,108 @@ use Tests\TestCase;
 class RazorpayPaymentApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_rolled_back_and_disabled_design_sales_do_not_notify_the_seller(): void
+    {
+        $this->seed(NotificationTemplateSeeder::class);
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $design = $this->designOwnedBy($seller, 10000);
+        $order = PaymentOrder::query()->create([
+            'buyer_id' => $buyer->id,
+            'design_id' => $design->id,
+            'razorpay_order_id' => 'order_disabled',
+            'amount_paise' => 10000,
+            'currency' => 'INR',
+            'payment_environment' => 'test',
+            'commission_basis_points' => 2000,
+            'status' => 'pending',
+        ]);
+        $payment = [
+            'id' => 'pay_disabled',
+            'order_id' => $order->razorpay_order_id,
+            'amount' => 10000,
+            'currency' => 'INR',
+            'status' => 'captured',
+        ];
+        $service = app(RazorpayPaymentService::class);
+        DB::beginTransaction();
+        try {
+            $service->reconcileWebhookPayment($payment);
+            $this->assertDatabaseCount('user_notifications', 0);
+        } finally {
+            DB::rollBack();
+        }
+
+        NotificationTemplate::query()->where('event_key', 'design_sold')->update(['is_enabled' => false]);
+        $service->reconcileWebhookPayment($payment);
+        $this->assertDatabaseHas('purchases', ['design_id' => $design->id, 'status' => 'paid']);
+        $this->assertDatabaseCount('user_notifications', 0);
+    }
+
+    public function test_only_a_captured_design_payment_notifies_the_seller_once(): void
+    {
+        $this->seed(NotificationTemplateSeeder::class);
+        NotificationTemplate::query()->where('event_key', 'design_sold')->update([
+            'body_template' => '{{designTitle}} sold. {{amount}} is pending in your wallet.',
+        ]);
+        $seller = User::factory()->create();
+        $buyer = User::factory()->create();
+        $design = $this->designOwnedBy($seller, 20000);
+        $order = PaymentOrder::query()->create([
+            'buyer_id' => $buyer->id,
+            'design_id' => $design->id,
+            'razorpay_order_id' => 'order_sale',
+            'amount_paise' => 23600,
+            'taxable_amount_paise' => 20000,
+            'buyer_gst_paise' => 3600,
+            'currency' => 'INR',
+            'payment_environment' => 'test',
+            'commission_basis_points' => 2000,
+            'pricing_model_version' => PrincipalResellerPricingService::VERSION,
+            'pricing_snapshot' => ['creatorTax' => [
+                'registered' => true,
+                'taxableValuePaise' => 16000,
+                'amountPaise' => 2880,
+            ]],
+            'status' => 'pending',
+        ]);
+        $device = $seller->deviceTokens()->create([
+            'device_id' => 'seller-phone',
+            'platform' => 'android',
+            'fcm_token' => 'seller-token',
+            'fcm_token_hash' => hash('sha256', 'seller-token'),
+            'last_seen_at' => now(),
+        ]);
+        $body = 'Paid Design sold. ₹188.80 is pending in your wallet.';
+        $this->mock(FirebaseNotificationService::class)
+            ->shouldReceive('send')->once()
+            ->withArgs(fn (UserDeviceToken $token, string $title, string $message, array $data) => $token->is($device) && $title === 'You made a sale' && $message === $body
+                && $data['eventKey'] === 'design_sold' && $data['route'] === '/earnings'
+            )->andReturn(['sent' => true]);
+
+        $service = app(RazorpayPaymentService::class);
+        $payment = [
+            'id' => 'pay_sale',
+            'order_id' => $order->razorpay_order_id,
+            'amount' => 23600,
+            'currency' => 'INR',
+        ];
+        foreach (['authorized', 'failed'] as $status) {
+            $service->reconcileWebhookPayment([...$payment, 'status' => $status]);
+            $this->assertDatabaseCount('user_notifications', 0);
+        }
+
+        $service->reconcileWebhookPayment([...$payment, 'status' => 'captured']);
+        $service->reconcileWebhookPayment([...$payment, 'status' => 'captured']);
+
+        $this->assertDatabaseCount('user_notifications', 1);
+        $notification = $seller->appNotifications()->sole();
+        $this->assertSame($body, $notification->body);
+        $this->assertSame($design->public_id, $notification->data['designId']);
+        $this->assertSame($order->public_id, $notification->data['orderId']);
+        $this->assertNotNull($notification->pushed_at);
+    }
 
     public function test_order_endpoint_returns_payments_unavailable_only_when_backend_keys_are_missing(): void
     {

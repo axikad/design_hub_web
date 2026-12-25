@@ -12,6 +12,7 @@ use App\Models\SaleEarning;
 use App\Models\SellerLedgerEntry;
 use Illuminate\Support\Facades\DB;
 use LogicException;
+use Throwable;
 
 class SaleEarningService
 {
@@ -20,6 +21,7 @@ class SaleEarningService
         private readonly MarketplacePaymentSettings $settings,
         private readonly SettlementScheduleService $settlements,
         private readonly ReferralRewardService $referralRewards,
+        private readonly NotificationService $notifications,
     ) {}
 
     public function createForDesignPurchase(Purchase $purchase, Design $design): SaleEarning
@@ -249,6 +251,17 @@ class SaleEarningService
             }
 
             $this->referralRewards->createForSaleEarning($earning, $purchase->public_id);
+
+            if ($purchase instanceof Purchase && $purchase->status === 'paid') {
+                DB::afterCommit(function () use ($earning, $purchase): void {
+                    try {
+                        $this->notifications->sendDesignSold($earning, $purchase);
+                    } catch (Throwable $exception) {
+                        // A notification failure must not turn a confirmed purchase into a payment error.
+                        report($exception);
+                    }
+                });
+            }
 
             return $earning;
         });
