@@ -16,6 +16,24 @@ class RazorpaySettingsTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_saving_test_keys_keeps_live_checkout_active(): void
+    {
+        config(['designhub.payment_environment' => 'live', 'designhub.razorpay_key_id' => 'rzp_live_existing']);
+        Http::fake(['*' => Http::response(['entity' => 'collection', 'items' => []])]);
+        $this->actingAs(User::factory()->superAdmin()->create())
+            ->post(route('admin.settings.seller-payments.razorpay'), [
+                'mode' => 'test', 'action' => 'save', 'revision' => 0,
+                'keyId' => 'rzp_test_example', 'keySecret' => 'example-secret', 'currentPassword' => 'password',
+            ])->assertSessionHas('success', 'Test credentials verified and saved. Checkout remains in Live mode.');
+
+        $this->get(route('admin.settings.seller-payments.edit'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('paymentEnvironment', 'live')
+                ->where('razorpay.profiles.test.savedInAdmin', true)
+                ->where('razorpay.profiles.live.savedInAdmin', false)
+                ->where('razorpay.profiles.live.keyId', 'rzp_live_existing'));
+    }
+
     public function test_a_pending_test_order_keeps_its_webhook_secret_after_switching_to_live(): void
     {
         config([
@@ -74,6 +92,8 @@ class RazorpaySettingsTest extends TestCase
             ->assertDontSee('example-key-secret')->assertDontSee('example-webhook-secret')
             ->assertInertia(fn (Assert $page) => $page
                 ->where('razorpay.profiles.live.hasSecret', true)
+                ->where('razorpay.profiles.live.savedInAdmin', true)
+                ->where('razorpay.profiles.test.savedInAdmin', false)
                 ->where('razorpay.profiles.live.hasWebhookSecret', true)
                 ->missing('razorpay.profiles.live.keySecret')
                 ->missing('razorpay.profiles.live.webhookSecret'));

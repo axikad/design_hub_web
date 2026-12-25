@@ -49,6 +49,6 @@ class RazorpaySettingController extends Controller
 
         return back()->with('success', $activate
             ? ucfirst($mode).' mode is now active.'
-            : ucfirst($mode).' credentials verified and saved.');
+            : ucfirst($mode).' credentials verified and saved. Checkout remains in '.ucfirst($settings->mode()).' mode.');
     }
 }

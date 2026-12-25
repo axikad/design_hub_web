@@ -12,7 +12,6 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     CalendarClock,
-    FlaskConical,
     HandCoins,
     LoaderCircle,
     Percent,
@@ -146,19 +145,12 @@ export default function SellerPaymentSettingsPage({
                     }
                 />
 
-                <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
-                    <FlaskConical className="mt-0.5 size-5 shrink-0" />
-                    <div>
-                        <p className="font-semibold">{paymentEnvironment === 'live' ? 'Live mode' : 'Test mode — no real seller payout'}</p>
-                        <p className="mt-1 text-sm opacity-80">
-                            Mode changes apply to new checkouts. Existing earnings keep their original snapshot.
-                        </p>
-                        <p className="mt-2 text-xs font-medium">
-                            Marketplace time: {formatDateTime(currentTime, marketplaceTimezone)} ({marketplaceTimezone})
-                        </p>
-                    </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <p className="font-semibold">Checkout mode: {paymentEnvironment === 'live' ? 'Live · Real payments' : 'Test · Simulated payments'}</p>
+                    <p className="text-xs text-muted-foreground">
+                        Marketplace time: {formatDateTime(currentTime, marketplaceTimezone)} ({marketplaceTimezone})
+                    </p>
                 </div>
-
                 {razorpay && <RazorpayPanel summary={razorpay} activeMode={paymentEnvironment} />}
                 <form onSubmit={submit} className="space-y-5">
                     <AdminFormPanel

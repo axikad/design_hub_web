@@ -50,6 +50,7 @@ class RazorpaySettings
             $credentials = $this->credentials($mode);
             $event = WebhookEvent::query()->where('payment_environment', $mode)->latest('id')->first(['event_type', 'created_at']);
             $profiles[$mode] = [
+                'savedInAdmin' => $this->settings()->getRawOriginal($mode.'_credentials') !== null,
                 'keyId' => $credentials['keyId'],
                 'hasSecret' => filled($credentials['keySecret']),
                 'hasWebhookSecret' => filled($credentials['webhookSecret']),

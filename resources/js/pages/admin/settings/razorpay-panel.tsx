@@ -2,6 +2,7 @@ import { AdminFormPanel } from '@/components/admin/admin-form-panel';
 import { AdminStatusBadge } from '@/components/admin/admin-status-badge';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { router } from '@inertiajs/react';
@@ -10,6 +11,7 @@ import { useState } from 'react';
 
 type Mode = 'test' | 'live';
 type Profile = {
+    savedInAdmin: boolean;
     keyId: string;
     hasSecret: boolean;
     hasWebhookSecret: boolean;
@@ -23,143 +25,223 @@ export type RazorpaySummary = {
     revision: number;
 };
 
-export function RazorpayPanel({ summary, activeMode }: { summary: RazorpaySummary; activeMode: string }) {
-    const [mode, setMode] = useState<Mode>(activeMode === 'live' ? 'live' : 'test');
-    const [busy, setBusy] = useState(false);
-    const [errors, setErrors] = useState<Record<string, string>>({});
-    const profile = summary.profiles[mode];
-    const active = mode === activeMode;
+type Action = 'check' | 'save' | 'activate';
+const names = { test: 'Test', live: 'Live' };
 
-    function submit(action: 'check' | 'save' | 'activate', form?: HTMLFormElement) {
+export function RazorpayPanel({ summary, activeMode }: { summary: RazorpaySummary; activeMode: string }) {
+    const [dialog, setDialog] = useState<{ mode: Mode; action: 'save' | 'activate' } | null>(null);
+    const [busy, setBusy] = useState<Mode | null>(null);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [checkResult, setCheckResult] = useState<{ mode: Mode; message: string; success: boolean } | null>(null);
+    const activeName = activeMode === 'live' ? 'Live' : 'Test';
+
+    function submit(mode: Mode, action: Action, form?: HTMLFormElement) {
         const fields = form ? new FormData(form) : null;
-        const data = {
-            mode,
-            action,
-            revision: summary.revision,
-            ...(action === 'save' && {
-                keyId: String(fields?.get('keyId') ?? ''),
-                keySecret: String(fields?.get('keySecret') ?? ''),
-                webhookSecret: String(fields?.get('webhookSecret') ?? ''),
-            }),
-            ...(action !== 'check' && { currentPassword: String(fields?.get('currentPassword') ?? '') }),
-            ...(action === 'activate' && { confirmation: mode }),
-        };
         setErrors({});
-        router.post(route('admin.settings.seller-payments.razorpay'), data, {
-            preserveScroll: true,
-            onStart: () => setBusy(true),
-            onError: setErrors,
-            onSuccess: () => form?.reset(),
-            onFinish: () => setBusy(false),
-        });
+        setCheckResult(null);
+        router.post(
+            route('admin.settings.seller-payments.razorpay'),
+            {
+                mode,
+                action,
+                revision: summary.revision,
+                ...(action === 'save' && {
+                    keyId: String(fields?.get('keyId') ?? ''),
+                    keySecret: String(fields?.get('keySecret') ?? ''),
+                    webhookSecret: String(fields?.get('webhookSecret') ?? ''),
+                }),
+                ...(action !== 'check' && { currentPassword: String(fields?.get('currentPassword') ?? '') }),
+                ...(action === 'activate' && { confirmation: mode }),
+            },
+            {
+                preserveScroll: true,
+                onStart: () => setBusy(mode),
+                onError: (messages) => {
+                    if (action === 'check') {
+                        setCheckResult({ mode, success: false, message: messages.connection || 'Connection check failed.' });
+                    } else {
+                        setErrors(messages);
+                    }
+                },
+                onSuccess: () => {
+                    setDialog(null);
+                    if (action === 'check') setCheckResult({ mode, success: true, message: 'Connection verified.' });
+                },
+                onFinish: () => setBusy(null),
+            },
+        );
     }
 
+    function open(mode: Mode, action: 'save' | 'activate') {
+        setErrors({});
+        setDialog({ mode, action });
+    }
+
+    const error = errors.connection || errors.confirmation || errors.mode || errors.revision;
     return (
-        <AdminFormPanel title="Razorpay" description="Manage credentials separately for test and live payments." icon={ShieldCheck}>
-            <div className="flex flex-wrap items-center gap-2">
-                {(['test', 'live'] as const).map((item) => (
-                    <Button
-                        key={item}
-                        type="button"
-                        variant={mode === item ? 'default' : 'outline'}
-                        aria-pressed={mode === item}
-                        disabled={busy}
-                        onClick={() => {
-                            setMode(item);
+        <AdminFormPanel
+            title="Razorpay"
+            description="Saving keys keeps the current checkout mode. Use Switch to change it for all buyers."
+            icon={ShieldCheck}
+        >
+            <div className="grid gap-4 md:grid-cols-2">
+                {(['test', 'live'] as const).map((mode) => {
+                    const profile = summary.profiles[mode];
+                    const active = mode === activeMode;
+                    const hasKeys = profile.keyId.startsWith(`rzp_${mode}_`) && profile.hasSecret;
+                    const ready = hasKeys && profile.hasWebhookSecret;
+                    return (
+                        <section
+                            key={mode}
+                            className={`flex flex-col gap-3 rounded-xl border p-4 ${active ? 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20' : 'border-border'}`}
+                        >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="font-semibold">{names[mode]} payments</h3>
+                                <AdminStatusBadge tone={active ? 'success' : 'neutral'}>{active ? 'Active checkout' : 'Inactive'}</AdminStatusBadge>
+                            </div>
+                            <div className="space-y-1 text-sm">
+                                <p className="text-muted-foreground">
+                                    {profile.savedInAdmin ? 'Saved in Admin' : profile.keyId ? 'From server .env' : 'No keys saved'}
+                                </p>
+                                <code className="block text-xs break-all">{profile.keyId || 'Key ID missing'}</code>
+                                <p>Key secret · {profile.hasSecret ? 'Saved' : 'Missing'}</p>
+                                <p>Webhook secret · {profile.hasWebhookSecret ? 'Saved' : 'Missing'}</p>
+                                <p className="text-muted-foreground text-xs">
+                                    {profile.lastVerifiedAt
+                                        ? `Last verified webhook: ${profile.lastEvent} · ${new Date(profile.lastVerifiedAt).toLocaleString()}`
+                                        : 'No verified webhook yet'}
+                                </p>
+                            </div>
+                            {!active && !ready && (
+                                <p className="text-xs text-amber-700 dark:text-amber-300">
+                                    {hasKeys
+                                        ? 'Save a webhook secret to enable switching.'
+                                        : `Save valid ${names[mode]} keys and a webhook secret to enable switching.`}
+                                </p>
+                            )}
+                            {checkResult?.mode === mode && (
+                                <p
+                                    role="status"
+                                    className={checkResult.success ? 'text-sm text-emerald-700 dark:text-emerald-300' : 'text-sm text-red-600'}
+                                >
+                                    {checkResult.message}
+                                </p>
+                            )}
+                            <div className="mt-auto flex flex-wrap gap-2">
+                                <Button type="button" size="sm" variant="outline" disabled={busy !== null} onClick={() => open(mode, 'save')}>
+                                    {hasKeys ? 'Edit keys' : 'Set up keys'}
+                                </Button>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy !== null || !hasKeys}
+                                    onClick={() => submit(mode, 'check')}
+                                >
+                                    {busy === mode && !dialog ? 'Checking…' : 'Check connection'}
+                                </Button>
+                                {!active && (
+                                    <Button type="button" size="sm" disabled={busy !== null || !ready} onClick={() => open(mode, 'activate')}>
+                                        Switch to {names[mode]}
+                                    </Button>
+                                )}
+                            </div>
+                        </section>
+                    );
+                })}
+            </div>
+            <div className="mt-4 text-sm">
+                <p className="text-muted-foreground">Webhook URL for Razorpay</p>
+                <code className="text-xs break-all">{summary.webhookUrl}</code>
+            </div>
+            {dialog && (
+                <Dialog
+                    open
+                    onOpenChange={(open) => {
+                        if (!open && !busy) {
+                            setDialog(null);
                             setErrors({});
-                        }}
-                    >
-                        {item === 'live' ? 'Live' : 'Test'}
-                    </Button>
-                ))}
-                {active && <AdminStatusBadge tone="success">Active</AdminStatusBadge>}
-            </div>
-            <div className="text-muted-foreground space-y-1 text-sm">
-                <p>Webhook URL</p>
-                <code className="text-foreground break-all">{summary.webhookUrl}</code>
-                <p>
-                    Last verified webhook{' '}
-                    {profile.lastVerifiedAt
-                        ? `${profile.lastEvent} · ${new Date(profile.lastVerifiedAt).toLocaleString()}`
-                        : 'No verified events recorded yet'}
-                </p>
-            </div>
-            <form
-                key={`${mode}-${summary.revision}`}
-                className="space-y-4"
-                onSubmit={(event) => {
-                    event.preventDefault();
-                    submit('save', event.currentTarget);
-                }}
-            >
-                <div className="grid gap-4 sm:grid-cols-2">
-                    <Label className="grid gap-2">
-                        Key ID
-                        <Input name="keyId" defaultValue={profile.keyId} placeholder={`rzp_${mode}_…`} autoComplete="off" required />
-                        <InputError message={errors.keyId} />
-                    </Label>
-                    <Label className="grid gap-2">
-                        Key secret
-                        <Input
-                            name="keySecret"
-                            type="password"
-                            autoComplete="new-password"
-                            placeholder={profile.hasSecret ? 'Saved · leave blank to keep' : 'Enter key secret'}
-                        />
-                        <InputError message={errors.keySecret} />
-                    </Label>
-                    <Label className="grid gap-2">
-                        Webhook secret
-                        <Input
-                            name="webhookSecret"
-                            type="password"
-                            autoComplete="new-password"
-                            placeholder={profile.hasWebhookSecret ? 'Saved · leave blank to keep' : 'Enter webhook secret'}
-                        />
-                        <InputError message={errors.webhookSecret} />
-                    </Label>
-                    <Label className="grid gap-2">
-                        Admin password to save or switch
-                        <Input name="currentPassword" type="password" autoComplete="current-password" />
-                        <InputError message={errors.currentPassword} />
-                    </Label>
-                </div>
-                <InputError message={errors.connection || errors.confirmation || errors.mode || errors.revision} />
-                <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" disabled={busy} onClick={() => submit('check')}>
-                        Check saved connection
-                    </Button>
-                    <Button type="submit" disabled={busy}>
-                        Verify and save
-                    </Button>
-                    {!active && (
-                        <Button
-                            type="button"
-                            variant="outline"
-                            disabled={busy || !profile.hasSecret || !profile.hasWebhookSecret}
-                            onClick={(event) => {
-                                const form = event.currentTarget.form;
-                                if (
-                                    form &&
-                                    window.confirm(
-                                        mode === 'live'
-                                            ? 'Activate saved live credentials? New checkouts will charge real money.'
-                                            : 'Activate saved test credentials? New checkouts will use simulated payments.',
-                                    )
-                                ) {
-                                    submit('activate', form);
-                                }
+                        }
+                    }}
+                >
+                    <DialogContent className="max-h-[90vh] overflow-y-auto">
+                        <DialogHeader>
+                            <DialogTitle>
+                                {dialog.action === 'save' ? `Edit ${names[dialog.mode]} keys` : `Switch checkout to ${names[dialog.mode]}?`}
+                            </DialogTitle>
+                            <DialogDescription>
+                                {dialog.action === 'save'
+                                    ? `Checkout stays in ${activeName} mode. Leave saved secrets blank to keep them.`
+                                    : dialog.mode === 'live'
+                                      ? 'All new checkouts will charge real money using the saved Live keys.'
+                                      : 'All new checkouts will use simulated payments. Buyers will be unable to make real purchases until you switch back to Live.'}
+                            </DialogDescription>
+                        </DialogHeader>
+                        <form
+                            className="space-y-4"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                submit(dialog.mode, dialog.action, event.currentTarget);
                             }}
                         >
-                            Switch to {mode}
-                        </Button>
-                    )}
-                </div>
-                <p className="text-muted-foreground text-xs">
-                    Save changes before switching. Connection checks read orders without creating a payment. Switching requires a saved webhook
-                    secret.
-                </p>
-            </form>
+                            {dialog.action === 'save' && (
+                                <>
+                                    <Label className="grid gap-2">
+                                        Key ID
+                                        <Input
+                                            name="keyId"
+                                            defaultValue={summary.profiles[dialog.mode].keyId}
+                                            placeholder={`rzp_${dialog.mode}_…`}
+                                            autoComplete="off"
+                                            required
+                                        />
+                                        <InputError message={errors.keyId} />
+                                    </Label>
+                                    <Label className="grid gap-2">
+                                        Key secret
+                                        <Input
+                                            name="keySecret"
+                                            type="password"
+                                            autoComplete="new-password"
+                                            placeholder={summary.profiles[dialog.mode].hasSecret ? 'Saved' : 'Enter key secret'}
+                                            required={!summary.profiles[dialog.mode].hasSecret}
+                                        />
+                                        <InputError message={errors.keySecret} />
+                                    </Label>
+                                    <Label className="grid gap-2">
+                                        Webhook secret
+                                        <Input
+                                            name="webhookSecret"
+                                            type="password"
+                                            autoComplete="new-password"
+                                            placeholder={summary.profiles[dialog.mode].hasWebhookSecret ? 'Saved' : 'Required to switch modes'}
+                                        />
+                                        <InputError message={errors.webhookSecret} />
+                                    </Label>
+                                </>
+                            )}
+                            <Label className="grid gap-2">
+                                Admin password
+                                <Input name="currentPassword" type="password" autoComplete="current-password" required />
+                                <InputError message={errors.currentPassword} />
+                            </Label>
+                            <InputError message={error} />
+                            <DialogFooter>
+                                <Button type="button" variant="outline" disabled={busy !== null} onClick={() => setDialog(null)}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" disabled={busy !== null}>
+                                    {busy
+                                        ? 'Verifying…'
+                                        : dialog.action === 'save'
+                                          ? 'Verify and save keys'
+                                          : `Confirm switch to ${names[dialog.mode]}`}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </DialogContent>
+                </Dialog>
+            )}
         </AdminFormPanel>
     );
 }
