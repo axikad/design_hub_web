@@ -53,6 +53,7 @@ class NotificationAdminController extends Controller
                 ->map(fn (NotificationTemplate $template) => [
                     'id' => $template->id,
                     'eventKey' => $template->event_key,
+                    'triggerConnected' => NotificationService::hasAutomaticTrigger($template->event_key),
                     'name' => $template->name,
                     'titleTemplate' => $template->title_template,
                     'bodyTemplate' => $template->body_template,

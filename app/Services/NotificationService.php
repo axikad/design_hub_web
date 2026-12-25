@@ -11,7 +11,17 @@ use Throwable;
 
 class NotificationService
 {
+    private const DESIGN_SOLD = 'design_sold';
+
+    // List only events wired to automatic backend actions, independent of Admin switches.
+    private const CONNECTED_EVENTS = [self::DESIGN_SOLD];
+
     public function __construct(private readonly FirebaseNotificationService $firebase) {}
+
+    public static function hasAutomaticTrigger(string $eventKey): bool
+    {
+        return in_array($eventKey, self::CONNECTED_EVENTS, true);
+    }
 
     public function sendDesignSold(SaleEarning $earning, Purchase $purchase): void
     {
@@ -28,7 +38,7 @@ class NotificationService
             'paymentEnvironment' => $earning->payment_environment,
         ];
 
-        $this->send($seller, 'design_sold', [
+        $this->send($seller, self::DESIGN_SOLD, [
             'sellerName' => $seller->name,
             'buyerName' => $earning->buyer?->name ?: 'A buyer',
             'designTitle' => $earning->item_name,

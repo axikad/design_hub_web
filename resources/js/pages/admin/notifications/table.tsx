@@ -20,6 +20,7 @@ type User = { id: string; name: string; phone: string; devices: Device[] };
 type Template = {
     id: number;
     eventKey: string;
+    triggerConnected: boolean;
     name: string;
     titleTemplate: string;
     bodyTemplate: string;
@@ -279,7 +280,7 @@ export default function NotificationsPage({ configuration, users, templates }: P
                     <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
                         <thead className="bg-slate-50/80 dark:bg-slate-950/60">
                             <tr>
-                                {['Event', 'Message', 'Status', 'Push', 'In-app', 'Actions'].map((heading) => (
+                                {['Event', 'Message', 'Trigger', 'Status', 'Push', 'In-app', 'Actions'].map((heading) => (
                                     <th key={heading} className="px-5 py-3.5 text-left text-[11px] font-bold tracking-wider text-slate-500 uppercase">
                                         {heading}
                                     </th>
@@ -296,6 +297,11 @@ export default function NotificationsPage({ configuration, users, templates }: P
                                     <td className="max-w-md px-5 py-4">
                                         <p className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">{template.titleTemplate}</p>
                                         <p className="mt-1 line-clamp-1 text-xs text-slate-500">{template.bodyTemplate}</p>
+                                    </td>
+                                    <td className="px-5 py-4">
+                                        <AdminStatusBadge tone={template.triggerConnected ? 'success' : 'warning'}>
+                                            {template.triggerConnected ? 'Connected' : 'Pending'}
+                                        </AdminStatusBadge>
                                     </td>
                                     <td className="px-5 py-4">
                                         <AdminStatusBadge tone={template.isEnabled ? 'success' : 'neutral'}>

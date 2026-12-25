@@ -6,11 +6,32 @@ use App\Models\NotificationTemplate;
 use App\Models\User;
 use Database\Seeders\NotificationTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class NotificationTemplateAdminTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_trigger_status_is_independent_of_the_admin_switch(): void
+    {
+        $this->seed(NotificationTemplateSeeder::class);
+        NotificationTemplate::query()->where('event_key', 'design_sold')->update(['is_enabled' => false]);
+
+        $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('admin.notifications.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('admin/notifications/table')
+                ->where('templates', function ($templates) {
+                    $byKey = collect($templates)->keyBy('eventKey');
+
+                    return $byKey['design_sold']['triggerConnected'] === true
+                        && $byKey['design_sold']['isEnabled'] === false
+                        && $byKey['folder_sold']['triggerConnected'] === false
+                        && $byKey['folder_sold']['isEnabled'] === true;
+                }));
+    }
 
     public function test_seller_templates_are_added_once_and_preserve_admin_edits(): void
     {
