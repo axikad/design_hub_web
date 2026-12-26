@@ -9,8 +9,11 @@ use App\Services\MarketplacePaymentSettings;
 use App\Services\SellerWalletService;
 use App\Support\ApiResponse;
 use App\Support\Pagination;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 class SellerWalletController extends Controller
 {
@@ -139,6 +142,48 @@ class SellerWalletController extends Controller
             'scheduledAt' => $earning->available_at?->toIso8601String(),
             'label' => $holdDays === null ? 'Legacy settlement rule' : "{$holdDays}-day earning hold",
         ];
+    }
+
+    public function ledgerPdf(Request $request): Response
+    {
+        $dates = $request->validate([
+            'from' => ['required', 'date_format:Y-m-d'],
+            'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ]);
+        $timezone = config('designhub.marketplace_timezone', 'Asia/Kolkata');
+        $start = CarbonImmutable::parse($dates['from'], $timezone)->startOfDay();
+        $end = CarbonImmutable::parse($dates['to'], $timezone)->startOfDay();
+        $environment = $this->settings->environment();
+        $ledger = SellerLedgerEntry::query()
+            ->where('seller_id', $request->user()->id)
+            ->where('payment_environment', $environment);
+
+        $opening = (clone $ledger)->where('created_at', '<', $start->utc())
+            ->selectRaw('balance_bucket, SUM(amount_paise) AS total_paise')
+            ->groupBy('balance_bucket')->pluck('total_paise', 'balance_bucket');
+        $entries = $ledger->where('created_at', '>=', $start->utc())
+            ->where('created_at', '<', $end->addDay()->utc())
+            ->orderBy('created_at')->orderBy('id')
+            ->get(['public_id', 'entry_type', 'balance_bucket', 'amount_paise', 'created_at']);
+        $movement = $entries->groupBy('balance_bucket')->map(fn ($rows) => $rows->sum('amount_paise'));
+        $balances = [];
+        foreach (['pending', 'available', 'reserved', 'paid'] as $bucket) {
+            $initial = (int) $opening->get($bucket, 0);
+            $balances[$bucket] = ['opening' => $initial, 'closing' => $initial + $movement->get($bucket, 0)];
+        }
+
+        $pdf = Pdf::loadView('pdf.seller-ledger', [
+            'seller' => $request->user(),
+            'environment' => $environment,
+            'timezone' => $timezone,
+            'start' => $start,
+            'end' => $end,
+            'balances' => $balances,
+            'entries' => $entries,
+        ])->setPaper('a4');
+
+        return $pdf->download("ledger-{$dates['from']}-{$dates['to']}.pdf")
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function transactions(Request $request): JsonResponse

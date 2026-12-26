@@ -9,12 +9,46 @@ use App\Models\SellerLedgerEntry;
 use App\Models\SiteSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\View;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
 class SellerWalletApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_ledger_pdf_includes_the_full_local_date_range_and_only_the_sellers_balances(): void
+    {
+        config(['designhub.marketplace_timezone' => 'Asia/Kolkata', 'designhub.payment_environment' => 'test']);
+        $seller = $this->marketplaceUser();
+        $earning = $this->createEarning($seller);
+        $this->travelTo('2026-12-01 18:29:59');
+        $this->createLedger($earning, 'pending', 7500, 'test');
+        $this->travelTo('2026-12-01 18:30:00');
+        $this->createLedger($earning, 'pending', -7500, 'test');
+        $this->createLedger($earning, 'available', 7500, 'test');
+        $this->createLedger($earning, 'available', 99999, 'live');
+        $this->createLedger($this->createEarning($this->marketplaceUser()), 'available', 88888, 'test');
+        $this->travelTo('2026-12-02 18:29:59');
+        $this->createLedger($earning, 'available', 1000, 'test');
+        $this->travelTo('2026-12-02 18:30:00');
+        $this->createLedger($earning, 'available', 5000, 'test');
+
+        View::composer('pdf.seller-ledger', function ($view) {
+            $data = $view->getData();
+            $this->assertCount(3, $data['entries']);
+            $this->assertSame(['opening' => 7500, 'closing' => 0], $data['balances']['pending']);
+            $this->assertSame(['opening' => 0, 'closing' => 8500], $data['balances']['available']);
+        });
+        $url = '/api/v1/seller/transactions/pdf?from=2026-12-02&to=2026-12-02&per_page=1';
+        $this->getJson($url)->assertUnauthorized();
+        Sanctum::actingAs($seller);
+        $response = $this->get($url)->assertOk()->assertHeader('Content-Type', 'application/pdf')
+            ->assertDownload('ledger-2026-12-02-2026-12-02.pdf');
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->getJson('/api/v1/seller/transactions/pdf?from=2026-12-03&to=2026-12-02')
+            ->assertUnprocessable()->assertJsonValidationErrors('to');
+    }
 
     public function test_seller_wallet_returns_only_authenticated_seller_current_environment_balances(): void
     {

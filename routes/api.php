@@ -146,6 +146,8 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
             ->middleware('permission:earnings.view_own');
         Route::get('seller/transactions', [SellerWalletController::class, 'transactions'])
             ->middleware('permission:ledger.view_own');
+        Route::get('seller/transactions/pdf', [SellerWalletController::class, 'ledgerPdf'])
+            ->middleware('permission:ledger.view_own');
         Route::get('seller/settlement-documents', [CreatorSettlementDocumentController::class, 'index']);
         Route::get('seller/settlement-documents/{documentId}', [CreatorSettlementDocumentController::class, 'show']);
         Route::post('seller/settlement-documents/{documentId}/download', [CreatorSettlementDocumentController::class, 'download']);
