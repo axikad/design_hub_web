@@ -17,6 +17,7 @@ class ReferralProgramTest extends TestCase
 
     public function test_one_sale_can_reward_both_referrers_without_reducing_the_seller_share(): void
     {
+        $this->seed(\Database\Seeders\NotificationTemplateSeeder::class);
         $buyerReferrer = User::factory()->create();
         $sellerReferrer = User::factory()->create();
         $buyer = User::factory()->create(['referrer_id' => $buyerReferrer->id]);
@@ -78,6 +79,8 @@ class ReferralProgramTest extends TestCase
         $earning->update(['available_at' => now()]);
         $this->assertTrue(app(SellerEarningReleaseService::class)->release($earning->id, 'test'));
         $this->assertSame(2, ReferralReward::query()->where('status', 'available')->count());
+        $this->assertSame('referral_earning', $buyerReferrer->appNotifications()->sole()->event_key);
+        $this->assertSame('referral_earning', $sellerReferrer->appNotifications()->sole()->event_key);
         $this->assertSame(0, (int) $buyerReferrer->sellerLedgerEntries()->where('balance_bucket', 'pending')->sum('amount_paise'));
         $this->assertSame(250, (int) $buyerReferrer->sellerLedgerEntries()->where('balance_bucket', 'available')->sum('amount_paise'));
     }

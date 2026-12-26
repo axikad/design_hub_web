@@ -105,6 +105,7 @@ class SellerKycAdminController extends Controller
             }
         }
         DB::transaction(function () use ($request, $sellerKyc, $validated): void {
+            $sellerKyc = SellerProfile::query()->lockForUpdate()->findOrFail($sellerKyc->id);
             $from = $sellerKyc->kyc_status;
             $status = $validated['status'];
             $sellerKyc->update([
@@ -142,7 +143,9 @@ class SellerKycAdminController extends Controller
         }
 
         DB::transaction(function () use ($request, $sellerKyc, $section, $validated): void {
+            $sellerKyc = SellerProfile::query()->lockForUpdate()->findOrFail($sellerKyc->id);
             $reviews = $sellerKyc->kyc_section_reviews ?? [];
+            $previousStatus = $reviews[$section]['status'] ?? null;
             $reviews[$section] = [
                 'status' => $validated['status'],
                 'note' => $validated['note'] ?? null,
@@ -172,7 +175,7 @@ class SellerKycAdminController extends Controller
                     default => ['status' => 'under_review', 'approved_at' => null, 'approved_by' => null],
                 });
             }
-            $this->kyc->event($sellerKyc, $request->user(), "section_{$section}_review", null, $validated['status'], $validated['note'] ?? null);
+            $this->kyc->event($sellerKyc, $request->user(), "section_{$section}_review", $previousStatus, $validated['status'], $validated['note'] ?? null);
         });
 
         return back()->with('success', ucfirst($section).' section review saved.');

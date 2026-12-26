@@ -119,6 +119,7 @@ class WithdrawalManagementTest extends TestCase
 
     public function test_approved_test_withdrawal_can_complete_simulated_payout(): void
     {
+        $this->seed(\Database\Seeders\NotificationTemplateSeeder::class);
         $withdrawal = $this->requestedWithdrawal();
         $admin = $this->adminWith(['withdrawals.view_any', 'withdrawals.manage']);
 
@@ -134,6 +135,7 @@ class WithdrawalManagementTest extends TestCase
         $this->assertSame('paid', $withdrawal->status);
         $this->assertSame('internal_simulator', $withdrawal->provider);
         $this->assertSame('simulated_paid', $withdrawal->provider_status);
+        $this->assertSame(['withdrawal_approved', 'withdrawal_paid'], $withdrawal->seller->appNotifications()->orderBy('id')->pluck('event_key')->all());
         $this->assertNotNull($withdrawal->processed_at);
         $this->assertSame(0, $this->balance($withdrawal->seller, 'reserved'));
         $this->assertSame(50000, $this->balance($withdrawal->seller, 'paid'));
@@ -173,6 +175,8 @@ class WithdrawalManagementTest extends TestCase
         SiteSetting::forgetCache();
 
         $seller = User::factory()->create();
+        $seller->sellerProfile()->create(['kyc_status' => 'verified'])
+            ->payoutAccount()->create(['verification_status' => 'verified']);
         SellerLedgerEntry::query()->create([
             'seller_id' => $seller->id,
             'entry_type' => 'test_available_credit',

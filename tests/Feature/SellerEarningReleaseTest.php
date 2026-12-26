@@ -13,6 +13,21 @@ class SellerEarningReleaseTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_a_group_release_sends_one_summary_for_the_released_amount(): void
+    {
+        $this->seed(\Database\Seeders\NotificationTemplateSeeder::class);
+        $seller = User::factory()->create();
+        foreach (range(1, 2) as $index) {
+            $this->createPendingCredit($this->createEarning($seller, now()->subMinute()));
+        }
+        $service = app(SellerEarningReleaseService::class);
+        $this->assertSame(2, $service->releaseEligible('test'));
+        $this->assertSame(0, $service->releaseEligible('test'));
+        $notification = $seller->appNotifications()->sole();
+        $this->assertSame('earnings_available', $notification->event_key);
+        $this->assertStringContainsString('₹150.00', $notification->body);
+    }
+
     public function test_eligible_earning_moves_from_pending_to_available_exactly_once(): void
     {
         $seller = User::factory()->create();

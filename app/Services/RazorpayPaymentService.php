@@ -17,6 +17,7 @@ class RazorpayPaymentService
         private readonly BuyerCheckoutPricingService $checkoutPricing,
         private readonly PrincipalResellerPricingService $principalPricing,
         private readonly TaxDocumentService $taxDocuments,
+        private readonly NotificationService $notifications,
     ) {}
 
     public function isConfigured(): bool
@@ -260,6 +261,9 @@ class RazorpayPaymentService
             );
 
             $this->earnings->createForDesignPurchase($purchase, $design);
+            if ($purchase->wasRecentlyCreated && $purchase->status === 'paid') {
+                $this->notifications->purchaseCompleted($purchase, $design);
+            }
 
             return $purchase;
         });

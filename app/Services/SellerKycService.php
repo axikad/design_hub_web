@@ -146,5 +146,28 @@ class SellerKycService
             'seller_profile_id' => $profile->id, 'actor_id' => $actor?->id, 'event_type' => $type,
             'from_status' => $from, 'to_status' => $to, 'note' => $note, 'created_at' => now(),
         ]);
+
+        if ($from === $to) {
+            return;
+        }
+        $notification = match ($type) {
+            'admin_review' => match ($to) {
+                'verified' => 'kyc_approved',
+                'needs_action' => 'kyc_needs_correction',
+                'rejected' => 'kyc_rejected',
+                'suspended' => 'kyc_suspended',
+                default => null,
+            },
+            'payout_change_approved' => 'payout_change_approved',
+            'payout_change_rejected' => 'payout_change_needs_correction',
+            default => str_starts_with($type, 'section_') && $to === 'needs_action' ? 'kyc_needs_correction' : null,
+        };
+        if ($notification !== null) {
+            app(NotificationService::class)->afterCommit($profile->user, $notification, [
+                'userName' => $profile->user?->name,
+                'approvedAt' => $profile->kyc_verified_at?->toIso8601String(),
+                'reviewNote' => $note,
+            ]);
+        }
     }
 }

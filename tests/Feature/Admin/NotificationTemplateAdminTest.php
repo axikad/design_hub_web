@@ -28,8 +28,9 @@ class NotificationTemplateAdminTest extends TestCase
 
                     return $byKey['design_sold']['triggerConnected'] === true
                         && $byKey['design_sold']['isEnabled'] === false
-                        && $byKey['folder_sold']['triggerConnected'] === false
-                        && $byKey['folder_sold']['isEnabled'] === true;
+                        && $byKey['folder_sold']['triggerConnected'] === true
+                        && $byKey['folder_sold']['isEnabled'] === true
+                        && $byKey->where('triggerConnected', false)->keys()->sort()->values()->all() === ['design_approved', 'design_rejected'];
                 }));
     }
 

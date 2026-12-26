@@ -15,6 +15,7 @@ class SellerEarningReleaseService
     public function __construct(
         private readonly SellerWithdrawalService $withdrawals,
         private readonly CreatorSettlementDocumentService $settlementDocuments,
+        private readonly NotificationService $notifications,
     ) {}
 
     public function releaseEligible(string $environment, int $limit = 500): int
@@ -178,10 +179,10 @@ class SellerEarningReleaseService
             return ['releasedCount' => 0, 'documentStatus' => null, 'withdrawalCreated' => false];
         }
 
+        $releasedEarnings = SaleEarning::query()->whereKey($releasedIds)->orderBy('id')->get();
+        $document = null;
         try {
-            $document = $this->settlementDocuments->generateForEarnings(
-                SaleEarning::query()->whereKey($releasedIds)->orderBy('id')->get(),
-            );
+            $document = $this->settlementDocuments->generateForEarnings($releasedEarnings);
         } catch (\Throwable $exception) {
             Log::error('Creator settlement document could not be generated for a released group.', [
                 'earning_ids' => $releasedIds,
@@ -193,6 +194,8 @@ class SellerEarningReleaseService
                 'documentStatus' => 'failed',
                 'withdrawalCreated' => false,
             ];
+        } finally {
+            $this->notifyAvailable($seed, $releasedEarnings->sum('seller_net_paise'), $document?->public_id);
         }
         $withdrawalCreated = false;
         $seller = User::query()->find($seed->seller_id);
@@ -337,6 +340,13 @@ class SellerEarningReleaseService
                     );
 
                     $reward->update(['status' => 'available']);
+                    $purchase = $earning->designPurchase ?? $earning->folderPurchase ?? $earning->catalogPurchase;
+                    $this->notifications->afterCommit($reward->referrer, 'referral_earning', [
+                        'userName' => $reward->referrer?->name,
+                        'referredUserName' => $reward->referredUser?->name ?: 'a referred user',
+                        'amount' => NotificationService::money($reward->amount_paise),
+                        'orderId' => $purchase?->paymentOrder?->public_id,
+                    ], ['rewardId' => $reward->public_id, 'paymentEnvironment' => $reward->payment_environment]);
                 });
 
             $earning->update(['status' => 'available']);
@@ -345,10 +355,11 @@ class SellerEarningReleaseService
         });
 
         if ($released && $generateDocument) {
+            $document = null;
+            $earning = SaleEarning::query()->find($earningId);
             try {
-                $earning = SaleEarning::query()->find($earningId);
                 if ($earning !== null) {
-                    $this->settlementDocuments->generateForEarning($earning);
+                    $document = $this->settlementDocuments->generateForEarning($earning);
                 }
             } catch (\Throwable $exception) {
                 Log::warning('Creator settlement document was not generated after earning release.', [
@@ -356,8 +367,20 @@ class SellerEarningReleaseService
                     'exception' => $exception,
                 ]);
             }
+            if ($earning !== null) {
+                $this->notifyAvailable($earning, $earning->seller_net_paise, $document?->public_id);
+            }
         }
 
         return $released;
+    }
+
+    private function notifyAvailable(SaleEarning $earning, int $amountPaise, ?string $settlementId): void
+    {
+        $this->notifications->afterCommit($earning->seller, 'earnings_available', [
+            'userName' => $earning->seller?->name,
+            'amount' => NotificationService::money($amountPaise),
+            'settlementId' => $settlementId,
+        ], ['settlementId' => $settlementId, 'paymentEnvironment' => $earning->payment_environment]);
     }
 }

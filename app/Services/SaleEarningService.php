@@ -12,7 +12,6 @@ use App\Models\SaleEarning;
 use App\Models\SellerLedgerEntry;
 use Illuminate\Support\Facades\DB;
 use LogicException;
-use Throwable;
 
 class SaleEarningService
 {
@@ -252,15 +251,8 @@ class SaleEarningService
 
             $this->referralRewards->createForSaleEarning($earning, $purchase->public_id);
 
-            if ($purchase instanceof Purchase && $purchase->status === 'paid') {
-                DB::afterCommit(function () use ($earning, $purchase): void {
-                    try {
-                        $this->notifications->sendDesignSold($earning, $purchase);
-                    } catch (Throwable $exception) {
-                        // A notification failure must not turn a confirmed purchase into a payment error.
-                        report($exception);
-                    }
-                });
+            if ($purchase->status === 'paid') {
+                $this->notifications->sale($earning, $purchase);
             }
 
             return $earning;

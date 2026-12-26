@@ -216,7 +216,11 @@ class SellerWithdrawalApiTest extends TestCase
             ])
             ->pluck('id'));
 
-        return User::factory()->create(['role_id' => $role->id]);
+        $seller = User::factory()->create(['role_id' => $role->id]);
+        $seller->sellerProfile()->create(['kyc_status' => 'verified'])
+            ->payoutAccount()->create(['verification_status' => 'verified']);
+
+        return $seller;
     }
 
     private function enableWithdrawals(): void

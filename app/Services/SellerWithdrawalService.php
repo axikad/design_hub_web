@@ -15,6 +15,7 @@ class SellerWithdrawalService
     public function __construct(
         private readonly MarketplacePaymentSettings $settings,
         private readonly SellerKycService $kyc,
+        private readonly NotificationService $notifications,
     ) {}
 
     /** @return array{withdrawal: Withdrawal, created: bool} */
@@ -378,5 +379,16 @@ class SellerWithdrawalService
             'actor_id' => $actor?->id,
             'note' => $note,
         ]);
+        if (in_array($toStatus, ['approved', 'rejected', 'paid'], true)) {
+            $this->notifications->afterCommit($withdrawal->seller, 'withdrawal_'.$toStatus, [
+                'userName' => $withdrawal->seller?->name,
+                'amount' => NotificationService::money($withdrawal->amount_paise),
+                'withdrawalId' => $withdrawal->public_id,
+                'reviewNote' => $note,
+            ], [
+                'withdrawalId' => $withdrawal->public_id,
+                'paymentEnvironment' => $withdrawal->payment_environment,
+            ]);
+        }
     }
 }

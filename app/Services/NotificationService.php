@@ -2,11 +2,15 @@
 
 namespace App\Services;
 
+use App\Models\CatalogPurchase;
+use App\Models\Design;
+use App\Models\FolderPurchase;
 use App\Models\NotificationTemplate;
 use App\Models\Purchase;
 use App\Models\SaleEarning;
 use App\Models\User;
 use App\Models\UserNotification;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class NotificationService
@@ -14,7 +18,12 @@ class NotificationService
     private const DESIGN_SOLD = 'design_sold';
 
     // List only events wired to automatic backend actions, independent of Admin switches.
-    private const CONNECTED_EVENTS = [self::DESIGN_SOLD];
+    private const CONNECTED_EVENTS = [
+        self::DESIGN_SOLD, 'folder_sold', 'catalog_sold', 'purchase_completed', 'design_published',
+        'kyc_approved', 'kyc_needs_correction', 'kyc_rejected', 'kyc_suspended',
+        'payout_change_approved', 'payout_change_needs_correction',
+        'earnings_available', 'referral_earning', 'withdrawal_approved', 'withdrawal_rejected', 'withdrawal_paid',
+    ];
 
     public function __construct(private readonly FirebaseNotificationService $firebase) {}
 
@@ -23,29 +32,87 @@ class NotificationService
         return in_array($eventKey, self::CONNECTED_EVENTS, true);
     }
 
-    public function sendDesignSold(SaleEarning $earning, Purchase $purchase): void
+    public function afterCommit(?User $user, string $eventKey, array $variables, array $data = []): void
     {
-        $seller = $earning->seller;
-        if (! $seller) {
+        if (! $user) {
             return;
         }
+        DB::afterCommit(function () use ($user, $eventKey, $variables, $data): void {
+            try {
+                $this->send($user, $eventKey, $variables, $data);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        });
+    }
 
+    public function sale(SaleEarning $earning, Purchase|FolderPurchase|CatalogPurchase $purchase): void
+    {
+        $seller = $earning->seller;
+        $type = $earning->item_type;
+        $event = match ($type) {
+            'design' => self::DESIGN_SOLD,
+            'folder' => 'folder_sold',
+            'catalog' => 'catalog_sold',
+        };
         $data = [
-            'designId' => $earning->item_public_id,
+            $type.'Id' => $earning->item_public_id,
             'orderId' => $purchase->paymentOrder?->public_id,
             'purchaseId' => $purchase->public_id,
             'earningId' => $earning->public_id,
             'paymentEnvironment' => $earning->payment_environment,
         ];
 
-        $this->send($seller, self::DESIGN_SOLD, [
-            'sellerName' => $seller->name,
+        $this->afterCommit($seller, $event, [
+            'sellerName' => $seller?->name,
             'buyerName' => $earning->buyer?->name ?: 'A buyer',
-            'designTitle' => $earning->item_name,
-            'designId' => $data['designId'],
+            $type.'Title' => $earning->item_name,
+            $type.'Id' => $earning->item_public_id,
             'orderId' => $data['orderId'],
-            'amount' => '₹'.number_format($earning->seller_net_paise / 100, 2),
+            'amount' => self::money($earning->seller_net_paise),
         ], $data);
+    }
+
+    public function purchaseCompleted(Purchase $purchase, Design $design): void
+    {
+        $data = [
+            'designId' => $design->public_id,
+            'orderId' => $purchase->paymentOrder?->public_id,
+            'purchaseId' => $purchase->public_id,
+            'paymentEnvironment' => $purchase->payment_environment,
+        ];
+        $this->afterCommit($purchase->buyer, 'purchase_completed', [
+            ...$data,
+            'buyerName' => $purchase->buyer?->name,
+            'designTitle' => $design->title,
+            'amount' => self::money($purchase->amount_paise),
+        ], $data);
+    }
+
+    public static function money(int $paise): string
+    {
+        return '₹'.number_format($paise / 100, 2);
+    }
+
+    public function publishIfDue(Design $design): void
+    {
+        // Claim the alert once, including when the scheduler and an edit overlap.
+        $claimed = Design::query()->listed()->published()->whereKey($design->id)
+            ->where('publication_alert_pending', true)
+            ->update(['publication_alert_pending' => false]);
+        if ($claimed) {
+            $this->afterCommit($design->owner, 'design_published', [
+                'userName' => $design->owner?->name,
+                'designTitle' => $design->title,
+                'designId' => $design->public_id,
+            ], ['designId' => $design->public_id]);
+        }
+    }
+
+    public function publishScheduledDesignAlerts(): void
+    {
+        Design::query()->listed()->published()->where('publication_alert_pending', true)
+            ->eachById(fn (Design $design) => $this->publishIfDue($design));
     }
 
     /**

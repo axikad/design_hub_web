@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\NotificationService;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -64,6 +65,17 @@ class Design extends Model
 
             if ($design->publish_date === null) {
                 $design->publish_date = now(config('designhub.marketplace_timezone'))->toDateString();
+            }
+            $design->publication_alert_pending = $design->publication_status === self::PUBLICATION_PUBLISHED;
+        });
+        static::updating(function (Design $design) {
+            if ($design->isDirty('publication_status')) {
+                $design->publication_alert_pending = $design->publication_status === self::PUBLICATION_PUBLISHED;
+            }
+        });
+        static::saved(function (Design $design) {
+            if ($design->publication_alert_pending && $design->isDirty(['publication_status', 'publish_date'])) {
+                app(NotificationService::class)->publishIfDue($design);
             }
         });
     }

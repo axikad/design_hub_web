@@ -110,6 +110,7 @@ class MarketplaceFinancialFoundationTest extends TestCase
 
     public function test_paid_seller_owned_folder_creates_one_idempotent_earning(): void
     {
+        $this->seed(\Database\Seeders\NotificationTemplateSeeder::class);
         $seller = User::factory()->create();
         $buyer = User::factory()->create();
         $folder = Folder::query()->create([
@@ -148,6 +149,7 @@ class MarketplaceFinancialFoundationTest extends TestCase
         $this->assertTrue($first->is($second));
         $this->assertSame(5000, $first->commission_paise);
         $this->assertSame(15000, $first->seller_net_paise);
+        $this->assertSame('folder_sold', $seller->appNotifications()->sole()->event_key);
         $this->assertDatabaseCount('sale_earnings', 1);
         $this->assertDatabaseCount('seller_ledger_entries', 1);
     }

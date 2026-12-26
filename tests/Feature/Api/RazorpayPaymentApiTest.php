@@ -57,7 +57,8 @@ class RazorpayPaymentApiTest extends TestCase
         NotificationTemplate::query()->where('event_key', 'design_sold')->update(['is_enabled' => false]);
         $service->reconcileWebhookPayment($payment);
         $this->assertDatabaseHas('purchases', ['design_id' => $design->id, 'status' => 'paid']);
-        $this->assertDatabaseCount('user_notifications', 0);
+        $this->assertSame(0, $seller->appNotifications()->count());
+        $this->assertSame('purchase_completed', $buyer->appNotifications()->sole()->event_key);
     }
 
     public function test_only_a_captured_design_payment_notifies_the_seller_once(): void
@@ -116,7 +117,9 @@ class RazorpayPaymentApiTest extends TestCase
         $service->reconcileWebhookPayment([...$payment, 'status' => 'captured']);
         $service->reconcileWebhookPayment([...$payment, 'status' => 'captured']);
 
-        $this->assertDatabaseCount('user_notifications', 1);
+        $this->assertDatabaseCount('user_notifications', 2);
+        $this->assertSame('purchase_completed', $buyer->appNotifications()->sole()->event_key);
+        $this->assertStringContainsString('₹236.00', $buyer->appNotifications()->sole()->body);
         $notification = $seller->appNotifications()->sole();
         $this->assertSame($body, $notification->body);
         $this->assertSame($design->public_id, $notification->data['designId']);

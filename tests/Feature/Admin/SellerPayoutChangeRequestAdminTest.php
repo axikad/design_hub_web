@@ -19,6 +19,7 @@ class SellerPayoutChangeRequestAdminTest extends TestCase
 
     public function test_admin_approval_replaces_the_verified_payout_account(): void
     {
+        $this->seed(\Database\Seeders\NotificationTemplateSeeder::class);
         Storage::fake('local');
         $admin = User::factory()->superAdmin()->create();
         [$profile, $account, $change] = $this->pendingChange();
@@ -28,6 +29,7 @@ class SellerPayoutChangeRequestAdminTest extends TestCase
             ->assertRedirect();
 
         $this->assertSame('approved', $change->refresh()->status);
+        $this->assertSame('payout_change_approved', $profile->user->appNotifications()->sole()->event_key);
         $this->assertSame($admin->id, $change->reviewed_by);
         $this->assertSame('987654321012', $account->refresh()->account_number_encrypted);
         $this->assertSame('HDFC0001234', $account->ifsc_encrypted);
@@ -43,15 +45,17 @@ class SellerPayoutChangeRequestAdminTest extends TestCase
 
     public function test_admin_rejection_keeps_the_existing_payout_account(): void
     {
+        $this->seed(\Database\Seeders\NotificationTemplateSeeder::class);
         Storage::fake('local');
         $admin = User::factory()->superAdmin()->create();
-        [, $account, $change] = $this->pendingChange();
+        [$profile, $account, $change] = $this->pendingChange();
 
         $this->actingAs($admin)
             ->put(route('admin.payout-change-requests.reject', $change), ['note' => 'Bank proof is unclear.'])
             ->assertRedirect();
 
         $this->assertSame('rejected', $change->refresh()->status);
+        $this->assertSame('payout_change_needs_correction', $profile->user->appNotifications()->sole()->event_key);
         $this->assertSame('Bank proof is unclear.', $change->review_note);
         $this->assertSame('123456789012', $account->refresh()->account_number_encrypted);
     }

@@ -15,6 +15,19 @@ class SellerKycAdminTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_repeated_kyc_decisions_only_notify_on_status_changes(): void
+    {
+        $this->seed(\Database\Seeders\NotificationTemplateSeeder::class);
+        $seller = User::factory()->create();
+        $profile = SellerProfile::query()->create(['user_id' => $seller->id, 'kyc_status' => 'under_review']);
+        $this->actingAs(User::factory()->superAdmin()->create());
+        foreach (['needs_action', 'needs_action', 'rejected', 'suspended'] as $status) {
+            $this->put(route('admin.seller-kyc.review', $profile), ['status' => $status, 'note' => 'Check your documents.'])
+                ->assertSessionHasNoErrors();
+        }
+        $this->assertSame(['kyc_needs_correction', 'kyc_rejected', 'kyc_suspended'], $seller->appNotifications()->orderBy('id')->pluck('event_key')->all());
+    }
+
     public function test_super_admin_can_securely_preview_a_kyc_image(): void
     {
         Storage::fake('local');

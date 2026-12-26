@@ -20,6 +20,8 @@ class SellerWalletManagementTest extends TestCase
     {
         $role = Role::query()->where('slug', 'marketplace_user')->firstOrFail();
         $seller = User::factory()->create(['role_id' => $role->id]);
+        $seller->sellerProfile()->create(['kyc_status' => 'verified'])
+            ->payoutAccount()->create(['verification_status' => 'verified']);
         $otherSeller = User::factory()->create(['role_id' => $role->id]);
         $earning = $this->earning($seller, 'My Sale');
         $otherEarning = $this->earning($otherSeller, 'Other Sale');
