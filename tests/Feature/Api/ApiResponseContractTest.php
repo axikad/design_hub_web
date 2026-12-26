@@ -311,6 +311,7 @@ class ApiResponseContractTest extends TestCase
     public function test_design_create_preserves_the_complete_mobile_form_contract(): void
     {
         $user = User::factory()->create();
+        $user->sellerProfile()->create(['kyc_status' => 'verified']);
         $this->seed(DesignCatalogSeeder::class);
         $this->seed(DesignFormOptionSeeder::class);
         $this->seed(DesignFileTypeSeeder::class);
@@ -365,8 +366,8 @@ class ApiResponseContractTest extends TestCase
             ->assertJsonPath('data.images.0.name', 'front.jpg')
             ->assertJsonPath('data.images.0.sourceUri', $uploads->publicUrl($preview))
             ->assertJsonPath('data.files.0.name', 'floral.dst')
-            ->assertJsonPath('data.files.0.displayName', 'Floral neckline.dst (.dst)')
-            ->assertJsonPath('data.displayName', 'Floral neckline.dst (.dst)')
+            ->assertJsonPath('data.files.0.displayName', 'Floral neckline.DST')
+            ->assertJsonPath('data.displayName', 'Floral neckline.DST')
             ->assertJsonPath('data.title', 'Floral neckline')
             ->assertJsonPath('data.size', '6 × 6');
 
@@ -682,7 +683,17 @@ class ApiResponseContractTest extends TestCase
             'file_name' => 'original.emb',
         ]);
 
-        $this->assertSame('Abcd.dst (.emb)', $design->display_name);
+        $this->assertSame('Abcd.DST', $design->display_name);
+        $this->assertSame('Abcd.EMB', $design->displayNameFor('original.emb'));
+        $this->assertSame('Abcd.PES', $design->displayNameFor('second.pes'));
+        $this->assertSame('Abcd.DST', $design->displayNameFor('original'));
+
+        $design->title = 'Abcd.emb.EMB.dst';
+        $this->assertSame('Abcd.DST', $design->display_name);
+        $this->assertSame('Abcd.EMB', $design->displayNameFor('original.emb'));
+        $design->setRelation('fileType', null);
+        $design->title = '101.emb.emb';
+        $this->assertSame('101.EMB', $design->display_name);
     }
 
     public function test_nested_design_validation_errors_use_precise_field_paths(): void

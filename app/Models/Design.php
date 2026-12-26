@@ -175,21 +175,29 @@ class Design extends Model
 
     protected function displayName(): Attribute
     {
-        return Attribute::get(fn () => $this->displayNameFor($this->file_name));
+        return Attribute::get(fn () => $this->formatDisplayName($this->file_name, true));
     }
 
     public function displayNameFor(?string $originalFileName): string
     {
-        $selectedExtension = strtolower(ltrim((string) $this->fileType?->extension, '.'));
-        $actualExtension = strtolower(pathinfo((string) $originalFileName, PATHINFO_EXTENSION));
-        $title = trim($this->title);
+        return $this->formatDisplayName($originalFileName, false);
+    }
 
-        if ($selectedExtension !== '' && $actualExtension !== '') {
-            return $title.'.'.$selectedExtension.' (.'.$actualExtension.')';
+    private function formatDisplayName(?string $originalFileName, bool $preferSelected): string
+    {
+        $selected = ltrim(trim((string) $this->fileType?->extension), '.');
+        $actual = pathinfo(trim((string) $originalFileName), PATHINFO_EXTENSION);
+        $extension = $preferSelected ? ($selected ?: $actual) : ($actual ?: $selected);
+        $title = trim($this->title);
+        if ($extension === '') {
+            return $title;
         }
 
-        $extension = $selectedExtension !== '' ? $selectedExtension : $actualExtension;
+        // A title may already include the selected format, the original filename suffix, or both.
+        $suffixes = array_filter([$selected, $actual, pathinfo((string) $this->file_name, PATHINFO_EXTENSION)]);
+        $pattern = implode('|', array_map(fn ($suffix) => preg_quote($suffix, '/'), $suffixes));
+        $title = preg_replace('/(?:\.(?:'.$pattern.'))+$/i', '', $title);
 
-        return $extension !== '' ? $title.'.'.$extension : $title;
+        return $title.'.'.strtoupper($extension);
     }
 }
