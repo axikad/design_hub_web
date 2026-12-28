@@ -153,21 +153,27 @@ const emptyVariant = (typeId: string, specificationMode: VariantInput['specifica
     width: '0',
 });
 
+function onlyOption<T>(options?: T[]): T | undefined {
+    return options?.length === 1 ? options[0] : undefined;
+}
+
 export default function AdminDesignForm({ design, owners, canChooseSeller, catalog, fileTypes, machineScreenExtractionEnabled }: Props) {
     const initialMachine =
         catalog.find((machine) => machine.id === design?.machineId || machine.machineTypes.some((type) => type.id === design?.machineTypeId)) ??
-        catalog[0];
+        onlyOption(catalog);
     const initialConfig = initialMachine?.designFormConfig;
     const initialMachineType = initialConfig?.machineType
-        ? (initialMachine?.machineTypes.find((type) => type.id === design?.machineTypeId) ?? initialMachine?.machineTypes[0])
+        ? (initialMachine?.machineTypes.find((type) => type.id === design?.machineTypeId) ?? onlyOption(initialMachine?.machineTypes))
         : undefined;
     const initialCategories = initialConfig?.machineType
         ? (initialMachineType?.categories ?? [])
         : uniqueCategories(initialMachine?.machineTypes.flatMap((type) => type.categories) ?? []);
     const initialCategory =
-        initialCategories.find((category) => category.id === design?.categoryId) ?? (initialConfig?.category ? initialCategories[0] : undefined);
+        initialCategories.find((category) => category.id === design?.categoryId) ?? (initialConfig?.category ? onlyOption(initialCategories) : undefined);
     const initialFileTypes = fileTypes.filter((fileType) => fileType.machineIds.includes(initialMachine?.id ?? ''));
-    const initialFileType = initialFileTypes.find((fileType) => fileType.id === design?.designFileTypeId) ?? initialFileTypes[0];
+    const initialFileType = initialConfig?.designFileType
+        ? (initialFileTypes.find((fileType) => fileType.id === design?.designFileTypeId) ?? onlyOption(initialFileTypes))
+        : undefined;
     const editing = Boolean(design?.id);
     const [pendingSpecificationMode, setPendingSpecificationMode] = useState<VariantInput['specificationMode'] | null>(null);
     const [extractingVariantIndex, setExtractingVariantIndex] = useState<number | null>(null);
@@ -183,7 +189,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         { title: editing ? 'Edit design' : 'Add design', href: '#' },
     ];
     const form = useForm({
-        ownerId: design?.ownerId ?? owners[0]?.id ?? '',
+        ownerId: design?.ownerId ?? onlyOption(owners)?.id ?? '',
         title: design?.title ?? '',
         machineId: initialMachine?.id ?? '',
         machineTypeId: initialMachineType?.id ?? '',
@@ -213,7 +219,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
     const { data, setData, post, processing, errors } = form;
     const readingMachineScreen = extractingVariantIndex !== null;
     const deselectedVariants = useRef(new Map<string, VariantInput>());
-    const selectedMachine = catalog.find((machine) => machine.id === data.machineId) ?? catalog[0];
+    const selectedMachine = catalog.find((machine) => machine.id === data.machineId);
     const config = selectedMachine?.designFormConfig;
     const machineTypes = selectedMachine?.machineTypes ?? [];
     const categories = config?.machineType
@@ -235,12 +241,12 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         const machine = catalog.find((item) => item.id === machineId);
         const machineConfig = machine?.designFormConfig;
         setEmptySelectionMode(defaultSpecificationMode(machineConfig));
-        const machineType = machineConfig?.machineType ? machine?.machineTypes[0] : undefined;
+        const machineType = machineConfig?.machineType ? onlyOption(machine?.machineTypes) : undefined;
         const availableCategories = machineConfig?.machineType
             ? (machineType?.categories ?? [])
             : uniqueCategories(machine?.machineTypes.flatMap((type) => type.categories) ?? []);
-        const category = machineConfig?.category ? availableCategories[0] : undefined;
-        const fileTypeId = fileTypes.find((fileType) => fileType.machineIds.includes(machineId))?.id ?? '';
+        const category = machineConfig?.category ? onlyOption(availableCategories) : undefined;
+        const fileTypeId = onlyOption(fileTypes.filter((fileType) => fileType.machineIds.includes(machineId)))?.id ?? '';
         setData((current) => ({
             ...current,
             machineId,
@@ -257,7 +263,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         deselectedVariants.current.clear();
         setExtractionError(null);
         setEmptySelectionMode(defaultSpecificationMode(config));
-        const category = config?.category ? machineTypes.find((type) => type.id === machineTypeId)?.categories[0] : undefined;
+        const category = config?.category ? onlyOption(machineTypes.find((type) => type.id === machineTypeId)?.categories) : undefined;
         setData((current) => ({
             ...current,
             machineTypeId,
@@ -461,13 +467,13 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         processing ||
         customTypeDraft !== null ||
         Boolean(specificationCountError) ||
-        !owners.length ||
-        !catalog.length ||
+        !data.ownerId ||
+        !data.machineId ||
         Boolean(config?.required.title && !data.title.trim()) ||
         Boolean(config?.required.machineType && !data.machineTypeId) ||
         Boolean(config?.required.category && !data.categoryId) ||
         Boolean(config?.required.designTypes && !data.variants.length) ||
-        Boolean(config?.required.designFileType && !availableFileTypes.length);
+        Boolean(config?.required.designFileType && !data.designFileTypeId);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
