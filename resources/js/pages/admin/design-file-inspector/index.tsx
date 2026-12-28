@@ -15,13 +15,16 @@ type InspectionResult = {
     format: { id: string; name: string };
     metadata: {
         label: string | null;
-        stitchCount: number;
-        colorChangeCount: number;
-        threadColorCount: number;
-        widthMm: number;
-        heightMm: number;
-        boundsMm: { left: number; right: number; top: number; bottom: number };
-        finalPositionMm: { x: number; y: number };
+        stitchCount: number | null;
+        colorChangeCount: number | null;
+        threadColorCount: number | null;
+        widthMm: number | null;
+        heightMm: number | null;
+        preview?: string | null;
+        machine?: string | null;
+        trimCount?: number | null;
+        boundsMm?: { left: number; right: number; top: number; bottom: number };
+        finalPositionMm?: { x: number; y: number };
         header?: Record<string, string>;
         version?: number | null;
         pesMetadata?: Record<string, string>;
@@ -42,21 +45,24 @@ function formatBytes(bytes: number) {
     return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 }
 
+const formatSize = (value: number | null) => value == null ? 'Unavailable' : `${value.toFixed(2)} mm`;
+
 const metricCards = (result: InspectionResult) => [
-    { label: 'Stitches', value: result.metadata.stitchCount.toLocaleString(), icon: ScanLine },
-    { label: 'Width', value: `${result.metadata.widthMm.toFixed(1)} mm`, icon: Ruler },
-    { label: 'Height', value: `${result.metadata.heightMm.toFixed(1)} mm`, icon: Ruler },
-    { label: 'Thread colors', value: result.metadata.threadColorCount.toString(), icon: CheckCircle2 },
+    { label: 'Stitches', value: result.metadata.stitchCount?.toLocaleString('en-IN') ?? 'Unavailable', icon: ScanLine },
+    { label: 'Width', value: formatSize(result.metadata.widthMm), icon: Ruler },
+    { label: 'Height', value: formatSize(result.metadata.heightMm), icon: Ruler },
+    { label: 'Thread colors', value: result.metadata.threadColorCount?.toString() ?? 'Unavailable', icon: CheckCircle2 },
 ];
 
 export default function DesignFileInspectorPage({ result, supportedExtensions }: Props) {
     const { data, setData, post, processing, errors, progress } = useForm({ designFile: null as File | null });
     const [copied, setCopied] = useState(false);
-    const responseJson = result ? JSON.stringify(result, null, 2) : '';
+    const [showResult, setShowResult] = useState(true);
+    const responseJson = result ? JSON.stringify(result, (key, value) => key === 'preview' ? undefined : value, 2) : '';
 
     const submit: FormEventHandler = (event) => {
         event.preventDefault();
-        post(route('admin.design-file-inspector.inspect'), { forceFormData: true, preserveScroll: true });
+        post(route('admin.design-file-inspector.inspect'), { forceFormData: true, preserveScroll: true, onSuccess: () => setShowResult(true) });
     };
 
     const copyResponse = async () => {
@@ -77,7 +83,7 @@ export default function DesignFileInspectorPage({ result, supportedExtensions }:
                 <form onSubmit={submit}>
                     <AdminFormPanel
                         title="Upload a design file"
-                        description={`Current demo parser: ${supportedExtensions.map((item) => `.${item.toUpperCase()}`).join(', ')}. The original file is not stored.`}
+                        description={`Supported formats: ${supportedExtensions.map((item) => `.${item.toUpperCase()}`).join(', ')}. EMB files can be up to 16 MB. The original file is not stored.`}
                         icon={FileSearch}
                     >
                         <div className="grid gap-3">
@@ -87,7 +93,10 @@ export default function DesignFileInspectorPage({ result, supportedExtensions }:
                                 type="file"
                                 accept={supportedExtensions.map((item) => `.${item}`).join(',')}
                                 required
-                                onChange={(event) => setData('designFile', event.target.files?.[0] ?? null)}
+                                onChange={(event) => {
+                                    setShowResult(false);
+                                    setData('designFile', event.target.files?.[0] ?? null);
+                                }}
                                 className="h-11 rounded-xl border-slate-200 dark:border-slate-700"
                             />
                             {data.designFile ? <p className="text-xs text-slate-500">Selected: {data.designFile.name}</p> : null}
@@ -107,9 +116,25 @@ export default function DesignFileInspectorPage({ result, supportedExtensions }:
                     </AdminFormPanel>
                 </form>
 
-                {result ? (
+                {result && showResult ? (
                     <>
                         <AdminFormPanel title="Extracted metadata" description={`${result.format.name} · ${result.file.name}`} icon={ShieldCheck}>
+                            {result.format.id === 'emb' && (
+                                <div className="mb-5 flex flex-wrap items-center gap-5">
+                                    {result.metadata.preview ? (
+                                        <img src={result.metadata.preview} alt="Embedded EMB preview" className="size-48 rounded-lg border bg-white object-contain" />
+                                    ) : (
+                                        <p className="text-sm text-slate-500">Preview unavailable</p>
+                                    )}
+                                    <div className="space-y-1 text-sm">
+                                        <p>Machine {result.metadata.machine || 'Unavailable'}</p>
+                                        <p>Trims {result.metadata.trimCount ?? 'Unavailable'}</p>
+                                        {(result.metadata.widthMm == null || result.metadata.heightMm == null) && (
+                                            <p className="text-amber-700">Check the dimensions in Wilcom. The file lacks a usable size or consistent unit conversion.</p>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
                             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                                 {metricCards(result).map(({ label, value, icon: Icon }) => (
                                     <div key={label} className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-950/40">
@@ -122,7 +147,7 @@ export default function DesignFileInspectorPage({ result, supportedExtensions }:
 
                             <dl className="mt-5 grid gap-x-8 gap-y-3 border-t border-slate-100 pt-5 text-sm sm:grid-cols-2 dark:border-slate-800">
                                 <div className="flex justify-between gap-4"><dt className="text-slate-500">Design label</dt><dd className="font-semibold">{result.metadata.label || 'Not provided'}</dd></div>
-                                <div className="flex justify-between gap-4"><dt className="text-slate-500">Color changes</dt><dd className="font-semibold">{result.metadata.colorChangeCount}</dd></div>
+                                <div className="flex justify-between gap-4"><dt className="text-slate-500">Color changes</dt><dd className="font-semibold">{result.metadata.colorChangeCount ?? 'Unavailable'}</dd></div>
                                 <div className="flex justify-between gap-4"><dt className="text-slate-500">File size</dt><dd className="font-semibold">{formatBytes(result.file.sizeBytes)}</dd></div>
                                 <div className="flex justify-between gap-4"><dt className="text-slate-500">MIME type</dt><dd className="font-semibold">{result.file.mimeType}</dd></div>
                             </dl>
@@ -136,8 +161,8 @@ export default function DesignFileInspectorPage({ result, supportedExtensions }:
                         </AdminFormPanel>
 
                         <AdminFormPanel
-                            title="Full response JSON"
-                            description="Complete normalized response including file details, extracted metadata, bounds, and format-specific fields."
+                            title="Metadata JSON"
+                            description="File details and extracted properties without the preview image."
                             icon={Braces}
                         >
                             <div className="mb-3 flex justify-end">

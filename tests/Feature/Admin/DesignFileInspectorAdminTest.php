@@ -12,6 +12,15 @@ class DesignFileInspectorAdminTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_invalid_emb_upload_returns_a_file_error(): void
+    {
+        $this->actingAs(User::factory()->superAdmin()->create())
+            ->post(route('admin.design-file-inspector.inspect'), [
+                'designFile' => UploadedFile::fake()->createWithContent('broken.EMB', 'invalid'),
+            ])
+            ->assertSessionHasErrors('designFile');
+    }
+
     public function test_super_admin_can_open_and_inspect_a_dst_file(): void
     {
         $admin = User::factory()->superAdmin()->create();
@@ -22,7 +31,7 @@ class DesignFileInspectorAdminTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('admin/design-file-inspector/index')
-                ->where('supportedExtensions', ['dst', 'pes'])
+                ->where('supportedExtensions', ['dst', 'pes', 'emb'])
                 ->where('result', null));
 
         $this->actingAs($admin)

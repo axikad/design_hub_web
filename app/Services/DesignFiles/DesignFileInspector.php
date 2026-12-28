@@ -11,9 +11,9 @@ class DesignFileInspector
     /** @var array<string, DesignFileMetadataParser> */
     private array $parsers = [];
 
-    public function __construct(DstMetadataParser $dst, PesMetadataParser $pes)
+    public function __construct(DstMetadataParser $dst, PesMetadataParser $pes, EmbMetadataParser $emb)
     {
-        foreach ([$dst, $pes] as $parser) {
+        foreach ([$dst, $pes, $emb] as $parser) {
             foreach ($parser->extensions() as $extension) {
                 $this->parsers[strtolower($extension)] = $parser;
             }

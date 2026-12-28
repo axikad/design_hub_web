@@ -27,11 +27,13 @@ class DesignFileInspectorController extends Controller
 
         try {
             $result = $this->inspector->inspect($validated['designFile']);
+        } catch (\RuntimeException $exception) {
+            throw ValidationException::withMessages(['designFile' => $exception->getMessage()]);
         } catch (Throwable $exception) {
             report($exception);
 
             throw ValidationException::withMessages([
-                'designFile' => $exception->getMessage(),
+                'designFile' => 'The design file could not be read. Check the file and try again.',
             ]);
         }
 
