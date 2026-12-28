@@ -221,7 +221,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
     const readingMachineScreen = extractingVariantIndex !== null;
     const deselectedVariants = useRef(new Map<string, VariantInput>());
     const selectedMachine = catalog.find((machine) => machine.id === data.machineId);
-    const config = selectedMachine?.designFormConfig ?? { ...defaultDesignFormConfig, title: true };
+    const config = selectedMachine?.designFormConfig ?? defaultDesignFormConfig;
     const machineTypes = selectedMachine?.machineTypes ?? [];
     const categories = config?.machineType
         ? (machineTypes.find((type) => type.id === data.machineTypeId)?.categories ?? [])
