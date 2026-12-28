@@ -116,6 +116,7 @@ type Props = {
     owners: OwnerOption[];
     canChooseSeller: boolean;
     catalog: MachineOption[];
+    defaultDesignFormConfig: DesignFormConfig;
     fileTypes: FileTypeOption[];
     machineScreenExtractionEnabled: boolean;
 };
@@ -157,7 +158,7 @@ function onlyOption<T>(options?: T[]): T | undefined {
     return options?.length === 1 ? options[0] : undefined;
 }
 
-export default function AdminDesignForm({ design, owners, canChooseSeller, catalog, fileTypes, machineScreenExtractionEnabled }: Props) {
+export default function AdminDesignForm({ design, owners, canChooseSeller, catalog, defaultDesignFormConfig, fileTypes, machineScreenExtractionEnabled }: Props) {
     const initialMachine =
         catalog.find((machine) => machine.id === design?.machineId || machine.machineTypes.some((type) => type.id === design?.machineTypeId)) ??
         onlyOption(catalog);
@@ -220,7 +221,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
     const readingMachineScreen = extractingVariantIndex !== null;
     const deselectedVariants = useRef(new Map<string, VariantInput>());
     const selectedMachine = catalog.find((machine) => machine.id === data.machineId);
-    const config = selectedMachine?.designFormConfig;
+    const config = selectedMachine?.designFormConfig ?? { ...defaultDesignFormConfig, title: true };
     const machineTypes = selectedMachine?.machineTypes ?? [];
     const categories = config?.machineType
         ? (machineTypes.find((type) => type.id === data.machineTypeId)?.categories ?? [])
@@ -632,6 +633,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                         <Label htmlFor="title">Title {config.required.title ? <RequiredMark /> : null}</Label>
                                         <Input
                                             id="title"
+                                            disabled={!selectedMachine}
                                             value={data.title}
                                             maxLength={120}
                                             required={config.required.title}
@@ -683,6 +685,9 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                             ) : null}
                         </div>
                         {!catalog.length ? <p className="mt-4 text-sm text-amber-700">Add active catalog options before creating designs.</p> : null}
+                        {catalog.length > 0 && !selectedMachine && (
+                            <p className="mt-4 text-sm text-slate-500">Choose a machine to enable the design fields.</p>
+                        )}
                     </AdminFormPanel>
 
                     {config?.previewImages || config?.stitchFiles ? (
@@ -712,6 +717,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                         {editing ? <p className="text-xs text-slate-500">New images replace the current preview images.</p> : null}
                                         <Input
                                             id="previewImages"
+                                            disabled={!selectedMachine}
                                             type="file"
                                             multiple
                                             accept="image/jpeg,image/png,image/webp"
@@ -750,6 +756,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                         {editing ? <p className="text-xs text-slate-500">New files replace the current stitch files.</p> : null}
                                         <Input
                                             id="stitchFiles"
+                                            disabled={!selectedMachine}
                                             type="file"
                                             multiple
                                             required={!editing && config.required.stitchFiles}
@@ -769,7 +776,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
 
                     {config?.designTypes ? (
                         <AdminFormPanel title="Design types" icon={Layers3}>
-                            <fieldset className="grid gap-3" disabled={readingMachineScreen}>
+                            <fieldset className="grid gap-3" disabled={readingMachineScreen || !selectedMachine}>
                                 <div className="flex items-center justify-between gap-3">
                                     <p className="text-sm text-slate-600 dark:text-slate-300">
                                         Select all that apply {config.required.designTypes ? <RequiredMark /> : null}
@@ -863,6 +870,11 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                         </AdminFormPanel>
                     ) : null}
 
+                    {!selectedMachine && (
+                        <AdminFormPanel title="Design specifications" icon={Layers3}>
+                            <p className="text-sm text-slate-500">Select design types to enter their specifications.</p>
+                        </AdminFormPanel>
+                    )}
                     {config?.designSpecifications && data.variants.length ? (
                         <>
                             {config.specificationModes.designProperty && config.specificationModes.technicalSpecifications ? (
@@ -1046,6 +1058,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                             <div className="max-w-xs">
                                 <VariantField
                                     label="Sequence type"
+                                    disabled={!selectedMachine}
                                     type="number"
                                     min="0"
                                     step="0.01"
@@ -1084,6 +1097,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                         <Label htmlFor="priceRupees">Selling price (INR) {config.required.pricing ? <RequiredMark /> : null}</Label>
                                         <Input
                                             id="priceRupees"
+                                            disabled={!selectedMachine}
                                             type="number"
                                             step="0.01"
                                             min="1"
@@ -1095,12 +1109,12 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                         <InputError message={errors.priceRupees} />
                                     </div>
                                 ) : null}
-                                {config?.pricing ? (
+                                {config?.pricing && selectedMachine ? (
                                     <div className="sm:col-span-2">
                                         <MarketplacePricingPreview priceRupees={data.priceRupees} sellerId={data.ownerId} wide />
                                     </div>
                                 ) : null}
-                                {config?.designFileType && !availableFileTypes.length ? (
+                                {selectedMachine && config?.designFileType && !availableFileTypes.length ? (
                                     <p className="text-sm text-amber-700">No active file type is connected to this machine.</p>
                                 ) : null}
                             </div>
@@ -1311,6 +1325,7 @@ function SelectField({ label, value, onChange, options, error, disabled = false,
 }
 
 type VariantFieldProps = {
+    disabled?: boolean;
     label: string;
     value: string;
     onChange: (value: string) => void;
@@ -1322,7 +1337,7 @@ type VariantFieldProps = {
     required?: boolean;
 };
 
-function VariantField({ label, value, onChange, error, type = 'text', min, step, suffix, required = true }: VariantFieldProps) {
+function VariantField({ label, value, onChange, error, type = 'text', min, step, suffix, required = true, disabled = false }: VariantFieldProps) {
     return (
         <div className="grid gap-2">
             <Label>
@@ -1331,6 +1346,7 @@ function VariantField({ label, value, onChange, error, type = 'text', min, step,
             <div className="relative">
                 <Input
                     type={type}
+                    disabled={disabled}
                     min={min}
                     step={step}
                     value={value}

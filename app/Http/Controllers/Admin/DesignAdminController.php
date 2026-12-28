@@ -17,6 +17,7 @@ use App\Services\DesignPresenter;
 use App\Services\DesignWatermarkService;
 use App\Services\MachineScreenExtractionService;
 use App\Services\SellerKycService;
+use App\Support\MachineDesignFormConfig;
 use App\Support\MachineScreenSpecifications;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -216,6 +217,7 @@ class DesignAdminController extends Controller
             'owners' => $this->ownerOptions($request->user()),
             'canChooseSeller' => $request->user()->isSuperAdmin(),
             'catalog' => $this->catalogForForm(),
+            'defaultDesignFormConfig' => MachineDesignFormConfig::defaults(),
             'fileTypes' => $this->fileTypeOptions(),
             'machineScreenExtractionEnabled' => $this->machineScreenExtraction->enabled(),
         ]);
@@ -310,6 +312,7 @@ class DesignAdminController extends Controller
             'owners' => $this->ownerOptions($request->user()),
             'canChooseSeller' => $request->user()->isSuperAdmin(),
             'catalog' => $this->catalogForForm(),
+            'defaultDesignFormConfig' => MachineDesignFormConfig::defaults(),
             'fileTypes' => $this->fileTypeOptions($model->design_file_type_id),
             'machineScreenExtractionEnabled' => $this->machineScreenExtraction->enabled(),
         ]);
