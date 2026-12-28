@@ -86,6 +86,7 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
             <div className="mx-auto max-w-4xl space-y-6 p-4 md:p-6">
                 <AdminPageHeader title="Site settings" description="Manage the website branding, search metadata, registration, and integrations." />
                 {kycAlerts && <KycAlertSettings key={JSON.stringify(kycAlerts)} settings={kycAlerts} />}
+                {kycAlerts && <SellerApprovalTest senderReady={kycAlerts.senderReady} />}
                 <form onSubmit={submit} className="space-y-5">
                     <AdminFormPanel title="Brand identity" description="Displayed beside the logo on the public website and in the admin interface." icon={Globe2}>
                         <div className="grid gap-5 sm:grid-cols-2">
@@ -627,6 +628,68 @@ function KycAlertSettings({ settings }: { settings: KycAlerts }) {
                         Save new numbers and confirm consent to test each reviewer. Tests work with automatic alerts off.
                     </span>
                 </div>
+            </form>
+        </AdminFormPanel>
+    );
+}
+
+function SellerApprovalTest({ senderReady }: { senderReady: boolean }) {
+    const form = useForm({ testRecipient: '', testName: '', testConsent: false });
+    const { data, errors, setData, processing } = form;
+
+    return (
+        <AdminFormPanel
+            title="Seller approval WhatsApp test"
+            description="Send the seller_kyc_approved template to a test phone without changing KYC status."
+            icon={MessageCircle}
+        >
+            <form
+                className="space-y-4"
+                onSubmit={(event) => {
+                    event.preventDefault();
+                    form.post(route('admin.settings.site.seller-approval.test'), { preserveScroll: true });
+                }}
+            >
+                <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                        <Label htmlFor="testRecipient">WhatsApp number with country code</Label>
+                        <Input
+                            id="testRecipient"
+                            type="tel"
+                            placeholder="+919876543210"
+                            required
+                            value={data.testRecipient}
+                            onChange={(event) => {
+                                setData({ ...data, testRecipient: event.target.value.trim(), testConsent: false });
+                            }}
+                        />
+                        <InputError message={errors.testRecipient} />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor="testName">First name</Label>
+                        <Input
+                            id="testName"
+                            required
+                            maxLength={60}
+                            value={data.testName}
+                            onChange={(event) => setData('testName', event.target.value)}
+                        />
+                        <InputError message={errors.testName} />
+                    </div>
+                </div>
+                <label className="flex items-center gap-2 text-sm">
+                    <input
+                        type="checkbox"
+                        checked={data.testConsent}
+                        onChange={(event) => setData('testConsent', event.target.checked)}
+                    />
+                    The recipient agreed to receive this test message.
+                </label>
+                <InputError message={errors.testConsent} />
+                {!senderReady && <p className="text-sm text-amber-700">Save the WhatsApp business token and phone number ID first.</p>}
+                <Button type="submit" disabled={!senderReady || processing || !data.testConsent || !data.testName.trim() || !data.testRecipient}>
+                    <Send /> {processing ? 'Sending…' : 'Send test WhatsApp'}
+                </Button>
             </form>
         </AdminFormPanel>
     );

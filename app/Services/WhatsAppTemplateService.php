@@ -10,6 +10,17 @@ use InvalidArgumentException;
 
 class WhatsAppTemplateService
 {
+    public function sendSellerApproval(SiteSetting $settings, string $recipient, string $firstName): void
+    {
+        $this->send(
+            $settings,
+            $recipient,
+            'seller_kyc_approved',
+            'en',
+            [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $firstName]]]],
+        );
+    }
+
     public function sendKycAlert(SiteSetting $settings, string $recipient): void
     {
         $this->send(

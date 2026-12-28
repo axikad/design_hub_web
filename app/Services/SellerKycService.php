@@ -195,13 +195,7 @@ class SellerKycService
         DB::afterCommit(function () use ($recipient, $firstName): void {
             defer(function () use ($recipient, $firstName): void {
                 try {
-                    app(WhatsAppTemplateService::class)->send(
-                        SiteSetting::current(),
-                        $recipient,
-                        'seller_kyc_approved',
-                        'en',
-                        [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $firstName]]]],
-                    );
+                    app(WhatsAppTemplateService::class)->sendSellerApproval(SiteSetting::current(), $recipient, $firstName);
                 } catch (Throwable) {
                     Log::warning('WhatsApp seller KYC approval message could not be sent.');
                 }

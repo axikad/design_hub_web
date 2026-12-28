@@ -26,6 +26,23 @@ class WhatsAppKycAlertTest extends TestCase
         Http::fake(['*' => Http::response(['messages' => [['id' => 'wamid.fake']]])]);
     }
 
+    public function test_only_super_admin_can_send_a_consented_seller_approval_test(): void
+    {
+        $url = route('admin.settings.site.seller-approval.test');
+        $data = ['testRecipient' => '+919876543210', 'testName' => 'Dhaval', 'testConsent' => true];
+        $this->actingAs(User::factory()->create())->post($url, $data)->assertForbidden();
+        $this->actingAs(User::factory()->superAdmin()->create());
+        $this->post($url, [...$data, 'testConsent' => false])->assertSessionHasErrors('testConsent');
+        $this->post($url, [...$data, 'testRecipient' => '9876543210'])->assertSessionHasErrors('testRecipient');
+        Http::assertNothingSent();
+        $this->post($url, $data)->assertSessionHasNoErrors()->assertSessionHas('success');
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => $request['to'] === '919876543210'
+            && $request['template']['name'] === 'seller_kyc_approved'
+            && $request['template']['components'][0]['parameters'][0]['text'] === 'Dhaval');
+        $this->assertDatabaseCount('seller_kyc_events', 0);
+    }
+
     public function test_only_first_full_approval_sends_the_seller_template(): void
     {
         $this->withoutDefer();

@@ -116,6 +116,27 @@ class SiteSettingController extends Controller
         return back()->with('success', 'WhatsApp accepted the test alert. Check the reviewer’s phone.');
     }
 
+    public function testSellerApproval(Request $request, WhatsAppTemplateService $templates): RedirectResponse
+    {
+        abort_unless($request->user()->isSuperAdmin(), 403);
+        $input = $request->validate([
+            'testRecipient' => ['required', 'string', 'regex:/^\+[1-9]\d{7,14}$/'],
+            'testName' => ['required', 'string', 'max:60', 'not_regex:/[\r\n\t]/'],
+            'testConsent' => ['accepted'],
+        ], [
+            'testRecipient.regex' => 'Enter a WhatsApp number with its country code, such as +919876543210.',
+            'testConsent.accepted' => 'Confirm that the recipient agreed to receive this test.',
+        ]);
+
+        try {
+            $templates->sendSellerApproval(SiteSetting::current(), $input['testRecipient'], $input['testName']);
+        } catch (InvalidArgumentException $exception) {
+            return back()->withErrors(['testRecipient' => $exception->getMessage()]);
+        }
+
+        return back()->with('success', 'WhatsApp accepted the seller approval test. Check the recipient’s phone.');
+    }
+
     public function update(Request $request): RedirectResponse
     {
         $validated = $request->validate([
