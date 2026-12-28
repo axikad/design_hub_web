@@ -51,10 +51,24 @@ class SellerKycAdminController extends Controller
     {
         $sellerKyc->load([
             'user', 'payoutAccount', 'documents', 'events.actor', 'reviewer', 'currentInvoiceAuthorization.approver',
-            'payoutChangeRequests' => fn ($query) => $query->where('status', 'pending')->latest('id'),
+            'payoutChangeRequests' => fn ($query) => $query->whereIn('status', ['pending', 'approved'])->latest('id'),
         ]);
         $address = $sellerKyc->address_encrypted ?? [];
-        $payoutChange = $sellerKyc->payoutChangeRequests->first();
+        $payoutChange = $sellerKyc->payoutChangeRequests->firstWhere('status', 'pending');
+        $payoutHistory = $sellerKyc->payoutChangeRequests->where('status', 'approved')
+            ->map(function ($change) {
+                $previous = $change->previous_payout_record['account'] ?? null;
+                if (! $previous) {
+                    return null;
+                }
+
+                return [
+                    'id' => $change->public_id,
+                    'bankName' => $previous['bank_name'],
+                    'lastFour' => $previous['account_number_last_four'],
+                    'replacedAt' => $change->reviewed_at?->toIso8601String(),
+                ];
+            })->filter()->values();
 
         return Inertia::render('admin/seller-kyc/show', ['profile' => [
             'id' => $sellerKyc->id, 'status' => $sellerKyc->kyc_status, 'reviewNote' => $sellerKyc->review_note,
@@ -66,6 +80,7 @@ class SellerKycAdminController extends Controller
             'invoiceAuthorization' => $this->invoiceAuthorizationPayload($sellerKyc),
             'address' => $address,
             'bank' => ['accountHolderName' => $sellerKyc->payoutAccount?->account_holder_name, 'accountNumber' => $sellerKyc->payoutAccount?->account_number_encrypted, 'ifsc' => $sellerKyc->payoutAccount?->ifsc_encrypted, 'bankName' => $sellerKyc->payoutAccount?->bank_name, 'upiId' => $sellerKyc->payoutAccount?->upi_id_encrypted, 'status' => $sellerKyc->payoutAccount?->verification_status],
+            'payoutHistory' => $payoutHistory,
             'payoutChangeRequest' => $payoutChange ? [
                 'id' => $payoutChange->public_id,
                 'status' => $payoutChange->status,

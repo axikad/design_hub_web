@@ -25,9 +25,8 @@ class SellerPayoutChangeRequestAdminController extends Controller
             return back()->withErrors(['payoutAccount' => 'Only a pending payout change can be approved.']);
         }
 
-        $profile = $payoutChangeRequest->sellerProfile()->with(['payoutAccount', 'documents'])->firstOrFail();
+        $profile = $payoutChangeRequest->sellerProfile()->firstOrFail();
         abort_unless(Storage::disk($payoutChangeRequest->private_disk)->exists($payoutChangeRequest->encrypted_path), 404);
-        $activeProof = $profile->documents->firstWhere('document_type', 'bank_proof');
         $newProofPath = 'seller-kyc/'.$profile->user_id.'/'.Str::uuid().'.enc';
         Storage::disk('local')->put(
             $newProofPath,
@@ -39,6 +38,22 @@ class SellerPayoutChangeRequestAdminController extends Controller
                 $change = SellerPayoutChangeRequest::query()->lockForUpdate()->findOrFail($payoutChangeRequest->id);
                 if ($change->status !== 'pending') {
                     abort(409, 'This payout change has already been reviewed.');
+                }
+
+                $account = $profile->payoutAccount()->lockForUpdate()->first();
+                $proof = $profile->documents()->where('document_type', 'bank_proof')->lockForUpdate()->first();
+                if ($account || $proof) {
+                    $change->previous_payout_record = [
+                        'account' => $account?->only([
+                            'account_holder_name', 'account_number_encrypted', 'account_number_last_four',
+                            'ifsc_encrypted', 'bank_name', 'upi_id_encrypted', 'verification_status',
+                            'provider_reference', 'verified_at',
+                        ]),
+                        'bank_proof' => $proof?->only([
+                            'private_disk', 'encrypted_path', 'original_name', 'mime_type',
+                            'size_bytes', 'sha256', 'verification_status', 'uploaded_at',
+                        ]),
+                    ];
                 }
 
                 $profile->payoutAccount()->updateOrCreate([], [
@@ -84,10 +99,6 @@ class SellerPayoutChangeRequestAdminController extends Controller
         } catch (\Throwable $exception) {
             Storage::disk('local')->delete($newProofPath);
             throw $exception;
-        }
-
-        if ($activeProof && $activeProof->encrypted_path !== $newProofPath) {
-            Storage::disk($activeProof->private_disk)->delete($activeProof->encrypted_path);
         }
 
         return back()->with('success', 'Payout account change approved.');

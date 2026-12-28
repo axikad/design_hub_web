@@ -8,6 +8,8 @@ use Illuminate\Support\Str;
 
 class SellerPayoutChangeRequest extends Model
 {
+    protected $hidden = ['previous_payout_record'];
+
     protected $fillable = [
         'public_id', 'seller_profile_id', 'account_holder_name', 'account_number_encrypted',
         'account_number_last_four', 'ifsc_encrypted', 'bank_name', 'upi_id_encrypted', 'private_disk', 'encrypted_path',
@@ -18,6 +20,7 @@ class SellerPayoutChangeRequest extends Model
     protected function casts(): array
     {
         return [
+            'previous_payout_record' => 'encrypted:array',
             'account_number_encrypted' => 'encrypted',
             'ifsc_encrypted' => 'encrypted',
             'upi_id_encrypted' => 'encrypted',

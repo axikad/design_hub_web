@@ -23,12 +23,22 @@ class SellerPayoutChangeRequestAdminTest extends TestCase
         Storage::fake('local');
         $admin = User::factory()->superAdmin()->create();
         [$profile, $account, $change] = $this->pendingChange();
+        $oldPath = $profile->documents()->sole()->encrypted_path;
+        Storage::disk('local')->put($oldPath, Crypt::encryptString(base64_encode('old')));
 
         $this->actingAs($admin)
             ->put(route('admin.payout-change-requests.approve', $change), ['note' => 'Bank proof verified.'])
             ->assertRedirect();
 
         $this->assertSame('approved', $change->refresh()->status);
+        $previous = $change->previous_payout_record;
+        $this->assertSame('123456789012', $previous['account']['account_number_encrypted']);
+        $this->assertSame('current@upi', $previous['account']['upi_id_encrypted']);
+        $this->assertSame($oldPath, $previous['bank_proof']['encrypted_path']);
+        Storage::disk('local')->assertExists($oldPath);
+        $this->assertNotSame($oldPath, $profile->documents()->sole()->encrypted_path);
+        $this->assertArrayNotHasKey('previous_payout_record', $change->toArray());
+        $this->assertStringNotContainsString('123456789012', $change->getRawOriginal('previous_payout_record'));
         $this->assertSame('payout_change_approved', $profile->user->appNotifications()->sole()->event_key);
         $this->assertSame($admin->id, $change->reviewed_by);
         $this->assertSame('987654321012', $account->refresh()->account_number_encrypted);
@@ -41,6 +51,12 @@ class SellerPayoutChangeRequestAdminTest extends TestCase
             'verification_status' => 'verified',
         ]);
         $this->assertSame('approved', $profile->refresh()->kyc_section_reviews['bank']['status']);
+        $this->get(route('admin.seller-kyc.show', $profile))
+            ->assertInertia(fn ($page) => $page
+                ->where('profile.payoutChangeRequest', null)
+                ->where('profile.payoutHistory.0.bankName', 'Current Bank')
+                ->where('profile.payoutHistory.0.lastFour', '9012')
+                ->missing('profile.payoutHistory.0.account_number_encrypted'));
     }
 
     public function test_admin_rejection_keeps_the_existing_payout_account(): void

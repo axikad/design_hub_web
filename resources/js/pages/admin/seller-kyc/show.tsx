@@ -81,6 +81,7 @@ type Profile = {
     address: { addressLine1?: string; addressLine2?: string; city?: string; postalCode?: string };
     bank: { accountHolderName: string | null; accountNumber: string | null; ifsc: string | null; bankName: string | null; upiId: string | null; status: string | null };
     payoutChangeRequest: PayoutChangeRequest | null;
+    payoutHistory: Array<{ id: string; bankName: string | null; lastFour: string | null; replacedAt: string | null }>;
     documents: KycDocument[];
     events: { id: number; type: string; from: string | null; to: string; note: string | null; actor: string | null; createdAt: string | null }[];
     submittedAt: string | null;
@@ -613,6 +614,24 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                         />
                                     </div>
                                     {profile.payoutChangeRequest && <PayoutChangeReview change={profile.payoutChangeRequest} />}
+                                    {profile.payoutHistory?.length > 0 && (
+                                        <div className="mt-4 space-y-2 border-t pt-4">
+                                            <h3 className="text-sm font-semibold">Payout history</h3>
+                                            {profile.payoutHistory.map((record) => (
+                                                <div key={record.id} className="flex flex-wrap justify-between gap-2 text-sm">
+                                                    <span>
+                                                        {record.bankName || 'Bank account'}
+                                                        {record.lastFour && ` · •••• ${record.lastFour}`}
+                                                    </span>
+                                                    {record.replacedAt && (
+                                                        <span className="text-muted-foreground">
+                                                            Replaced {new Date(record.replacedAt).toLocaleDateString('en-IN')}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
                             }
                         />
