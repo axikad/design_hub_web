@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\SiteSetting;
+use App\Models\SellerProfile;
 use App\Models\User;
 use App\Services\SellerKycService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -23,6 +24,53 @@ class WhatsAppKycAlertTest extends TestCase
             'whatsapp_otp_enabled' => false,
         ]);
         Http::fake(['*' => Http::response(['messages' => [['id' => 'wamid.fake']]])]);
+    }
+
+    public function test_only_first_full_approval_sends_the_seller_template(): void
+    {
+        $this->withoutDefer();
+        $profile = $this->approvalReadyProfile();
+        $this->actingAs(User::factory()->superAdmin()->create());
+        $url = route('admin.seller-kyc.review', $profile);
+        $this->put(route('admin.seller-kyc.sections.review', [$profile, 'identity']), ['status' => 'approved'])
+            ->assertSessionHasNoErrors();
+        Http::assertNothingSent();
+
+        foreach (['verified', 'verified', 'suspended', 'verified'] as $status) {
+            $this->put($url, ['status' => $status, 'note' => 'Reviewed'])->assertSessionHasNoErrors();
+        }
+        Http::assertSentCount(1);
+        Http::assertSent(fn (Request $request) => $request['to'] === '919876543210'
+            && $request['template']['name'] === 'seller_kyc_approved'
+            && $request['template']['language']['code'] === 'en'
+            && $request['template']['components'] === [
+                ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => 'Dhaval']]],
+            ]);
+    }
+
+    public function test_whatsapp_failure_does_not_reverse_approval(): void
+    {
+        $this->withoutDefer();
+        Http::fake(['*' => Http::response(['error' => ['code' => 190]], 401)]);
+        $profile = $this->approvalReadyProfile();
+        $this->actingAs(User::factory()->superAdmin()->create())
+            ->put(route('admin.seller-kyc.review', $profile), ['status' => 'verified'])
+            ->assertSessionHasNoErrors();
+        Http::assertSentCount(1);
+        $this->assertSame('verified', $profile->refresh()->kyc_status);
+    }
+
+    private function approvalReadyProfile(): SellerProfile
+    {
+        $seller = User::factory()->create([
+            'name' => 'Dhaval Example', 'country_code' => '+91', 'mobile_number' => '9876543210',
+        ]);
+
+        return SellerProfile::query()->create([
+            'user_id' => $seller->id,
+            'kyc_status' => 'under_review',
+            'kyc_section_reviews' => array_fill_keys(['identity', 'address', 'bank', 'gst'], ['status' => 'approved']),
+        ]);
     }
 
     public function test_super_admin_can_save_and_test_the_reviewer_without_enabling_auto_alerts(): void

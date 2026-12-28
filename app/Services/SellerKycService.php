@@ -142,6 +142,14 @@ class SellerKycService
 
     public function event(SellerProfile $profile, ?User $actor, string $type, ?string $from, string $to, ?string $note = null): void
     {
+        // Admin reviews hold the seller profile lock until the approval event is committed.
+        $firstApproval = $type === 'admin_review' && $to === 'verified' && $from !== 'verified'
+            && ! SellerKycEvent::query()
+                ->where('seller_profile_id', $profile->id)
+                ->where('event_type', 'admin_review')
+                ->where('to_status', 'verified')
+                ->exists();
+
         SellerKycEvent::query()->create([
             'seller_profile_id' => $profile->id, 'actor_id' => $actor?->id, 'event_type' => $type,
             'from_status' => $from, 'to_status' => $to, 'note' => $note, 'created_at' => now(),
@@ -150,6 +158,10 @@ class SellerKycService
         if ($from === $to) {
             return;
         }
+        if ($firstApproval && $profile->user) {
+            $this->sendSellerApprovalAfterCommit($profile->user);
+        }
+
         $notification = match ($type) {
             'admin_review' => match ($to) {
                 'verified' => 'kyc_approved',
@@ -169,5 +181,31 @@ class SellerKycService
                 'reviewNote' => $note,
             ]);
         }
+    }
+
+    private function sendSellerApprovalAfterCommit(User $seller): void
+    {
+        $recipient = $seller->ownerKey();
+        if (! $recipient || blank($seller->mobile_number)) {
+            return;
+        }
+        $name = trim((string) $seller->name);
+        $firstName = preg_split('/\s+/', $name, 2)[0] ?: 'there';
+
+        DB::afterCommit(function () use ($recipient, $firstName): void {
+            defer(function () use ($recipient, $firstName): void {
+                try {
+                    app(WhatsAppTemplateService::class)->send(
+                        SiteSetting::current(),
+                        $recipient,
+                        'seller_kyc_approved',
+                        'en',
+                        [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $firstName]]]],
+                    );
+                } catch (Throwable) {
+                    Log::warning('WhatsApp seller KYC approval message could not be sent.');
+                }
+            });
+        });
     }
 }
