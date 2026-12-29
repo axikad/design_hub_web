@@ -58,7 +58,9 @@ class SellerKycApiTest extends TestCase
             ->assertJsonPath('data.sections.2.key', 'bank')
             ->assertJsonPath('data.sections.2.documents.0.type', 'bank_proof')
             ->assertJsonPath('data.sections.3.key', 'gst')
-            ->assertJsonPath('data.sections.3.documents.0.type', 'gst_certificate');
+            ->assertJsonPath('data.sections.3.documents.0.type', 'gst_certificate')
+            ->assertJsonPath('data.sections.4.key', 'declaration')
+            ->assertJsonPath('data.sections.4.status', 'incomplete');
     }
 
     public function test_seller_can_complete_identity_section_and_receive_the_next_section(): void
@@ -104,9 +106,65 @@ class SellerKycApiTest extends TestCase
             'agreementAccepted' => true,
         ])->assertOk()
             ->assertJsonPath('data.savedSection', 'gst')
-            ->assertJsonPath('data.nextSection', null)
+            ->assertJsonPath('data.nextSection', 'declaration')
             ->assertJsonPath('data.sections.3.status', 'completed')
             ->assertJsonPath('data.sections.3.documents.0.required', false);
+    }
+
+    public function test_verified_sellers_can_sign_without_reopening_kyc(): void
+    {
+        Storage::fake('local');
+        foreach ([true, false] as $gst) {
+            $seller = User::factory()->create();
+            $profile = $seller->sellerProfile()->create(['kyc_status' => 'verified', 'gst_registered' => $gst]);
+            $profile->payoutAccount()->create(['verification_status' => 'verified']);
+            Sanctum::actingAs($seller);
+            $this->getJson('/api/v1/seller/kyc')->assertOk()
+                ->assertJsonPath('data.activeSection', 'declaration')
+                ->assertJsonPath('data.capabilities.nextAction', 'sign_declaration')
+                ->assertJsonPath('data.capabilities.canAddDesign', false)
+                ->assertJsonPath('data.capabilities.canWithdraw', true)
+                ->assertJsonPath('data.sections.4.isEditable', true);
+            $this->post('/api/v1/seller/kyc/declaration', [
+                'source' => 'drawn', 'file' => UploadedFile::fake()->image('signature.png'),
+            ])->assertUnprocessable()->assertJsonValidationErrors('accepted');
+            $this->post('/api/v1/seller/kyc/declaration', [
+                'accepted' => true, 'source' => 'drawn', 'file' => UploadedFile::fake()->image('signature.png'),
+            ])->assertOk()
+                ->assertJsonPath('data.status', 'verified')
+                ->assertJsonPath('data.declaration.signed', true)
+                ->assertJsonPath('data.capabilities.canAddDesign', true)
+                ->assertJsonPath('data.sections.4.status', 'approved')
+                ->assertJsonMissingPath('data.declaration.path');
+            $this->get('/api/v1/seller/kyc/declaration/signature/preview')->assertOk();
+            $this->assertSame('verified', $profile->refresh()->kyc_status);
+            $this->assertStringNotContainsString('acceptedAt', $profile->getRawOriginal('seller_declaration'));
+        }
+        Sanctum::actingAs(User::factory()->create());
+        $this->get('/api/v1/seller/kyc/declaration/signature/preview')->assertNotFound();
+    }
+
+    public function test_gst_seller_can_sign_once_after_accepting_invoice_terms(): void
+    {
+        Storage::fake('local');
+        $seller = User::factory()->create();
+        Sanctum::actingAs($seller);
+        $this->post('/api/v1/seller/kyc/documents', [
+            'documentType' => 'gst_certificate',
+            'file' => UploadedFile::fake()->image('gst.jpg'),
+        ])->assertCreated();
+        $this->putJson('/api/v1/seller/kyc/sections/gst', [
+            'gstRegistered' => true, 'gstin' => '24ABCDE1234F1Z5',
+            'agreementAccepted' => true, 'invoiceAuthorizationAccepted' => true,
+        ])->assertOk()->assertJsonPath('data.nextSection', 'declaration');
+        $this->post('/api/v1/seller/kyc/declaration', [
+            'accepted' => true, 'source' => 'uploaded', 'file' => UploadedFile::fake()->image('signature.png'),
+        ])->assertOk()->assertJsonPath('data.sections.4.status', 'completed')
+            ->assertJsonPath('data.invoiceAuthorization.signature.source', 'uploaded');
+        $profile = $seller->sellerProfile()->firstOrFail();
+        $invoice = $profile->currentInvoiceAuthorization;
+        $this->assertSame($profile->seller_declaration['sha256'], $invoice->signature_sha256);
+        $this->assertNotSame($profile->seller_declaration['path'], $invoice->signature_path);
     }
 
     public function test_gst_seller_can_accept_creator_invoice_authorization_with_a_private_signature(): void

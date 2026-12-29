@@ -8,6 +8,7 @@ use App\Models\SellerKycDocument;
 use App\Models\SellerProfile;
 use App\Services\BuyerBillingService;
 use App\Services\SellerKycService;
+use App\Services\SellerDeclarationService;
 use App\Support\ApiResponse;
 use App\Support\CreatorInvoiceAuthorizationTerms;
 use App\Support\IndiaGstState;
@@ -236,8 +237,16 @@ class SellerKycController extends Controller
                 ]);
 
                 $authorization = $profile->currentInvoiceAuthorization()->first();
-                if ($gstRegistered && $authorization) {
+                if ($gstRegistered) {
                     $snapshot = CreatorInvoiceAuthorizationTerms::snapshot();
+                    if (! $authorization || $authorization->status === 'revoked') {
+                        $authorization = $profile->invoiceAuthorizations()->create([
+                            'status' => 'draft',
+                            'agreement_version' => $snapshot['version'],
+                            'agreement_text_snapshot' => $snapshot['text'],
+                            'agreement_sha256' => $snapshot['sha256'],
+                        ]);
+                    }
                     $authorization->update([
                         'status' => 'draft',
                         'agreement_version' => $snapshot['version'],
@@ -418,6 +427,20 @@ class SellerKycController extends Controller
         return ApiResponse::success('Signature removed successfully.');
     }
 
+    public function signDeclaration(Request $request, SellerDeclarationService $declarations)
+    {
+        $profile = $this->kyc->profile($request->user());
+        $declarations->sign($profile, $request);
+        $profile->refresh()->load(['payoutAccount', 'documents', 'currentInvoiceAuthorization']);
+
+        return ApiResponse::data($this->payload($request, $profile), message: 'Seller declaration signed.');
+    }
+
+    public function previewDeclaration(Request $request, SellerDeclarationService $declarations)
+    {
+        return $declarations->preview($this->kyc->profile($request->user()));
+    }
+
     public function submit(Request $request)
     {
         $profile = $this->kyc->submit($request->user());
@@ -434,6 +457,7 @@ class SellerKycController extends Controller
             'status' => $profile->kyc_status, 'reviewNote' => $profile->review_note,
             'sectionReviews' => $this->sectionReviews($profile),
             'sections' => $sections,
+            'declaration' => SellerDeclarationService::details($profile),
             'activeSection' => collect($sections)->first(
                 fn (array $section) => in_array($section['status'], ['incomplete', 'needs_action'], true)
             )['key'] ?? null,
@@ -461,7 +485,7 @@ class SellerKycController extends Controller
     {
         $reviews = $profile->kyc_section_reviews ?? [];
 
-        return collect(['identity', 'address', 'bank', 'gst'])->mapWithKeys(fn (string $section) => [$section => [
+        return collect(['identity', 'address', 'bank', 'gst', 'declaration'])->mapWithKeys(fn (string $section) => [$section => [
             'status' => $reviews[$section]['status'] ?? 'pending',
             'note' => $reviews[$section]['note'] ?? null,
             'reviewedAt' => $reviews[$section]['reviewedAt'] ?? null,
@@ -515,12 +539,17 @@ class SellerKycController extends Controller
                     'invoiceAuthorizationAccepted' => filled($profile->currentInvoiceAuthorization?->accepted_at),
                 ],
             ],
+            'declaration' => [
+                'title' => 'Seller declaration & signature',
+                'fields' => SellerDeclarationService::details($profile),
+            ],
         ];
 
         return collect($definitions)->map(function (array $definition, string $section) use ($profile, $reviews, $documents, $locked): array {
             $complete = $this->isSectionComplete($profile, $section);
             $reviewStatus = $reviews[$section]['status'];
             $status = match (true) {
+                $section === 'declaration' && ! $complete => $reviewStatus === 'needs_action' ? 'needs_action' : 'incomplete',
                 $profile->kyc_status === 'verified', $reviewStatus === 'approved' => 'approved',
                 $reviewStatus === 'needs_action' => 'needs_action',
                 in_array($profile->kyc_status, ['submitted', 'under_review'], true) => 'under_review',
@@ -541,7 +570,9 @@ class SellerKycController extends Controller
                 'status' => $status,
                 'reviewNote' => $reviews[$section]['note'],
                 'isComplete' => $complete,
-                'isEditable' => ! $locked && $reviewStatus !== 'approved',
+                'isEditable' => $section === 'declaration'
+                    ? SellerDeclarationService::canSign($profile)
+                    : ! $locked && $reviewStatus !== 'approved',
                 'fields' => $definition['fields'],
                 'documents' => $requiredDocuments,
             ];
@@ -574,8 +605,8 @@ class SellerKycController extends Controller
                     filled($profile->gstin)
                     && $documentTypes->contains('gst_certificate')
                     && filled($profile->currentInvoiceAuthorization?->accepted_at)
-                    && $profile->currentInvoiceAuthorization?->hasSignature()
                 )),
+            'declaration' => $profile->hasSignedDeclaration(),
         };
     }
 
@@ -589,6 +620,7 @@ class SellerKycController extends Controller
             ],
             'bank' => [['type' => 'bank_proof', 'label' => 'Bank proof', 'required' => true]],
             'gst' => [['type' => 'gst_certificate', 'label' => 'GST certificate', 'required' => (bool) $profile->gst_registered]],
+            'declaration' => [],
         };
     }
 
@@ -618,7 +650,8 @@ class SellerKycController extends Controller
             'identity' => 'address',
             'address' => 'bank',
             'bank' => 'gst',
-            'gst' => null,
+            'gst' => 'declaration',
+            'declaration' => null,
         };
     }
 
@@ -655,9 +688,6 @@ class SellerKycController extends Controller
             }
             if (! ($validated['invoiceAuthorizationAccepted'] ?? false)) {
                 $errors['invoiceAuthorizationAccepted'] = 'Accept the creator invoice authorization.';
-            }
-            if (! $profile->currentInvoiceAuthorization?->hasSignature()) {
-                $errors['invoiceAuthorizationSignature'] = 'Draw or upload your signature.';
             }
         }
 

@@ -229,9 +229,8 @@ class DesignAdminController extends Controller
         $this->validateUploadedPreviewUniqueness($request);
 
         $owner = User::query()->where('public_id', $validated['ownerId'])->firstOrFail();
-        $publicationStatus = $this->sellerKyc->capabilities($owner->loadMissing('sellerProfile.payoutAccount'))['canPublish']
-            ? Design::PUBLICATION_PUBLISHED
-            : Design::PUBLICATION_DRAFT;
+        $this->sellerKyc->ensureCanAddDesign($owner->loadMissing('sellerProfile.payoutAccount'));
+        $publicationStatus = Design::PUBLICATION_PUBLISHED;
         $validated['variants'] = $this->storeVariantImages($request, $owner, $validated['variants']);
 
         $previewImages = $validated['previewImagesEnabled'] ? $this->storePreviewImages($request, $owner) : [];

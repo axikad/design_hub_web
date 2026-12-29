@@ -351,6 +351,9 @@ class ApiResponseContractTest extends TestCase
             'fileUri' => $uploads->publicUrl($stitch),
         ];
 
+        $this->postJson('/api/v1/designs', $payload)->assertUnprocessable()->assertJsonValidationErrors('declaration');
+        $user->sellerProfile->update(['seller_declaration' => ['acceptedAt' => now()->toIso8601String(), 'path' => 'test.enc']]);
+        $user->unsetRelation('sellerProfile');
         $response = $this->postJson('/api/v1/designs', $payload)
             ->assertCreated()
             ->assertJsonPath('data.machineId', 'embroidery')
@@ -434,6 +437,10 @@ class ApiResponseContractTest extends TestCase
     public function test_design_create_and_update_support_multiple_design_types(): void
     {
         $user = User::factory()->create();
+        $user->sellerProfile()->create([
+            'kyc_status' => 'verified',
+            'seller_declaration' => ['acceptedAt' => now()->toIso8601String(), 'path' => 'test.enc'],
+        ]);
         $this->seed(DesignCatalogSeeder::class);
         $this->seed(DesignFormOptionSeeder::class);
         $this->seed(DesignFileTypeSeeder::class);

@@ -7,6 +7,7 @@ use App\Models\CreatorInvoiceAuthorization;
 use App\Models\SellerKycDocument;
 use App\Models\SellerProfile;
 use App\Services\SellerKycService;
+use App\Services\SellerDeclarationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -73,6 +74,7 @@ class SellerKycAdminController extends Controller
         return Inertia::render('admin/seller-kyc/show', ['profile' => [
             'id' => $sellerKyc->id, 'status' => $sellerKyc->kyc_status, 'reviewNote' => $sellerKyc->review_note,
             'sectionReviews' => $this->sectionReviews($sellerKyc),
+            'declaration' => SellerDeclarationService::details($sellerKyc, true),
             'seller' => ['id' => $sellerKyc->user?->public_id, 'name' => $sellerKyc->user?->name, 'email' => $sellerKyc->user?->email, 'mobile' => $sellerKyc->user?->phone_key],
             'sellerType' => $sellerKyc->seller_type, 'legalName' => $sellerKyc->legal_name, 'businessName' => $sellerKyc->business_name,
             'pan' => $sellerKyc->pan_encrypted, 'birthOrIncorporationDate' => $sellerKyc->birth_or_incorporation_date?->format('Y-m-d'),
@@ -113,16 +115,18 @@ class SellerKycAdminController extends Controller
         if (in_array($validated['status'], ['needs_action', 'rejected', 'suspended'], true) && blank($validated['note'] ?? null)) {
             return back()->withErrors(['note' => 'Add a clear note for this decision.']);
         }
-        if ($validated['status'] === 'verified') {
-            $incomplete = collect($this->sectionReviews($sellerKyc))->filter(fn (array $review) => $review['status'] !== 'approved')->keys();
-            if ($incomplete->isNotEmpty()) {
-                return back()->withErrors(['status' => 'Approve every KYC section before verifying the seller.']);
-            }
-        }
         DB::transaction(function () use ($request, $sellerKyc, $validated): void {
             $sellerKyc = SellerProfile::query()->lockForUpdate()->findOrFail($sellerKyc->id);
             $from = $sellerKyc->kyc_status;
             $status = $validated['status'];
+            if ($status === 'verified' && $from !== 'verified') {
+                $incomplete = collect($this->sectionReviews($sellerKyc))->contains(fn (array $review) => $review['status'] !== 'approved');
+                if ($incomplete || ! $sellerKyc->hasSignedDeclaration()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'status' => 'Approve every KYC section before verifying the seller.',
+                    ]);
+                }
+            }
             $sellerKyc->update([
                 'kyc_status' => $status, 'review_note' => $validated['note'] ?? null, 'reviewed_by' => $request->user()->id,
                 'kyc_verified_at' => $status === 'verified' ? now() : null,
@@ -142,7 +146,7 @@ class SellerKycAdminController extends Controller
 
     public function reviewSection(Request $request, SellerProfile $sellerKyc, string $section): RedirectResponse
     {
-        abort_unless(in_array($section, ['identity', 'address', 'bank', 'gst'], true), 404);
+        abort_unless(in_array($section, ['identity', 'address', 'bank', 'gst', 'declaration'], true), 404);
         $validated = $request->validate([
             'status' => ['required', Rule::in(['pending', 'approved', 'needs_action'])],
             'note' => ['nullable', 'string', 'max:1000'],
@@ -159,6 +163,12 @@ class SellerKycAdminController extends Controller
 
         DB::transaction(function () use ($request, $sellerKyc, $section, $validated): void {
             $sellerKyc = SellerProfile::query()->lockForUpdate()->findOrFail($sellerKyc->id);
+            if ($section === 'declaration') {
+                abort_if($sellerKyc->kyc_status === 'verified', 409, 'Verified sellers sign without another review.');
+                if ($validated['status'] === 'approved' && ! $sellerKyc->hasSignedDeclaration()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['declaration' => 'A signed declaration is required.']);
+                }
+            }
             $reviews = $sellerKyc->kyc_section_reviews ?? [];
             $previousStatus = $reviews[$section]['status'] ?? null;
             $reviews[$section] = [
@@ -178,6 +188,7 @@ class SellerKycAdminController extends Controller
                 'address' => ['aadhaar_front', 'aadhaar_back'],
                 'bank' => ['bank_proof'],
                 'gst' => ['gst_certificate'],
+                'declaration' => [],
             };
             $sellerKyc->documents()->whereIn('document_type', $documentTypes)->update([
                 'verification_status' => $validated['status'] === 'approved' ? 'verified' : $validated['status'],
@@ -194,6 +205,11 @@ class SellerKycAdminController extends Controller
         });
 
         return back()->with('success', ucfirst($section).' section review saved.');
+    }
+
+    public function previewDeclaration(SellerProfile $sellerKyc, SellerDeclarationService $declarations): HttpResponse
+    {
+        return $declarations->preview($sellerKyc);
     }
 
     public function downloadDocument(SellerKycDocument $document): StreamedResponse
@@ -282,7 +298,7 @@ class SellerKycAdminController extends Controller
     {
         $reviews = $profile->kyc_section_reviews ?? [];
 
-        return collect(['identity', 'address', 'bank', 'gst'])->mapWithKeys(fn (string $section) => [$section => [
+        return collect(['identity', 'address', 'bank', 'gst', 'declaration'])->mapWithKeys(fn (string $section) => [$section => [
             'status' => $reviews[$section]['status'] ?? 'pending',
             'note' => $reviews[$section]['note'] ?? null,
             'reviewedAt' => $reviews[$section]['reviewedAt'] ?? null,

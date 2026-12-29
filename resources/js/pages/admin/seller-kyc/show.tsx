@@ -78,6 +78,7 @@ type Profile = {
     gstRegistered: boolean;
     gstin: string | null;
     invoiceAuthorization: InvoiceAuthorization;
+    declaration: { text: string; signed: boolean; acceptedAt: string | null; previewUrl: string | null };
     address: { addressLine1?: string; addressLine2?: string; city?: string; postalCode?: string };
     bank: { accountHolderName: string | null; accountNumber: string | null; ifsc: string | null; bankName: string | null; upiId: string | null; status: string | null };
     payoutChangeRequest: PayoutChangeRequest | null;
@@ -89,7 +90,7 @@ type Profile = {
 };
 
 type Props = { profile: Profile; statusOptions: string[] };
-type KycSection = 'identity' | 'address' | 'bank' | 'gst';
+type KycSection = 'identity' | 'address' | 'bank' | 'gst' | 'declaration';
 type SectionReview = { status: 'pending' | 'approved' | 'needs_action'; note: string | null; reviewedAt: string | null };
 
 const title = (value: string) => value.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -672,6 +673,27 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                 </div>
                             }
                         />
+                        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <h2 className="text-lg font-bold text-slate-950">Seller declaration &amp; signature</h2>
+                                {profile.declaration.signed && profile.status !== 'verified' ? (
+                                    <SectionDecision profileId={profile.id} section="declaration" review={profile.sectionReviews.declaration} />
+                                ) : (
+                                    <AdminStatusBadge tone={profile.declaration.signed ? 'success' : 'warning'}>
+                                        {profile.declaration.signed ? 'Signed' : 'Awaiting signature'}
+                                    </AdminStatusBadge>
+                                )}
+                            </div>
+                            <p className="mt-4 text-sm leading-6 text-slate-700">{profile.declaration.text}</p>
+                            {profile.declaration.previewUrl && (
+                                <a href={profile.declaration.previewUrl} target="_blank" rel="noreferrer" className="mt-4 block max-w-sm">
+                                    <img src={profile.declaration.previewUrl} alt="Seller signature" className="h-28 w-full rounded-lg border object-contain" />
+                                    <span className="mt-2 block text-sm text-indigo-700">
+                                        View signature · {profile.declaration.acceptedAt && new Date(profile.declaration.acceptedAt).toLocaleString('en-IN')}
+                                    </span>
+                                </a>
+                            )}
+                        </section>
                     </div>
                     <aside className="space-y-6 xl:sticky xl:top-6 xl:self-start">
                         <section className="rounded-2xl border border-indigo-100 bg-indigo-50/50 p-6">

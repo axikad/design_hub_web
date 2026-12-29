@@ -92,7 +92,8 @@ class WhatsAppKycAlertTest extends TestCase
         return SellerProfile::query()->create([
             'user_id' => $seller->id,
             'kyc_status' => 'under_review',
-            'kyc_section_reviews' => array_fill_keys(['identity', 'address', 'bank', 'gst'], ['status' => 'approved']),
+            'kyc_section_reviews' => array_fill_keys(['identity', 'address', 'bank', 'gst', 'declaration'], ['status' => 'approved']),
+            'seller_declaration' => ['acceptedAt' => now()->toIso8601String(), 'path' => 'test.enc'],
         ]);
     }
 
@@ -165,6 +166,7 @@ class WhatsAppKycAlertTest extends TestCase
             'birth_or_incorporation_date' => '1990-01-01', 'tax_state_code' => '24',
             'address_encrypted' => ['addressLine1' => 'Test street', 'city' => 'Surat', 'postalCode' => '395001'],
             'agreement_accepted_at' => now(),
+            'seller_declaration' => ['acceptedAt' => now()->toIso8601String(), 'path' => 'test.enc'],
         ]);
         $profile->payoutAccount()->create([
             'account_holder_name' => 'Test seller', 'account_number_encrypted' => '123456789', 'ifsc_encrypted' => 'TEST0001234',

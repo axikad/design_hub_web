@@ -210,10 +210,9 @@ class DesignController extends Controller
     public function store(Request $request)
     {
         $seller = $request->user()->loadMissing('sellerProfile.payoutAccount');
-        $publicationStatus = $this->sellerKyc->capabilities($seller)['canPublish']
-            ? Design::PUBLICATION_PUBLISHED
-            : Design::PUBLICATION_DRAFT;
         $validated = $this->validatedDesignPayload($request);
+        $this->sellerKyc->ensureCanAddDesign($seller);
+        $publicationStatus = Design::PUBLICATION_PUBLISHED;
         $this->validateStoredPreviewUniqueness($validated['images']);
 
         $design = DB::transaction(function () use ($request, $validated, $publicationStatus) {

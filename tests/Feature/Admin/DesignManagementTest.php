@@ -27,6 +27,7 @@ class DesignManagementTest extends TestCase
         Storage::fake('local');
         $admin = User::factory()->superAdmin()->create();
         $owner = User::factory()->create();
+        $this->verifySeller($owner);
         [$machine, $machineType, $category, $type, $fileType] = $this->catalog();
         $secondType = DesignType::query()->create([
             'design_category_id' => $category->id,
@@ -205,6 +206,7 @@ class DesignManagementTest extends TestCase
         Storage::fake('local');
         $admin = User::factory()->superAdmin()->create();
         $owner = User::factory()->create();
+        $this->verifySeller($owner);
         $machine = Machine::query()->create([
             'name' => 'Simple Machine',
             'design_form_config' => [
@@ -237,6 +239,14 @@ class DesignManagementTest extends TestCase
         $this->assertCount(0, $design->variants);
     }
 
+    private function verifySeller(User $owner): void
+    {
+        $owner->sellerProfile()->create([
+            'kyc_status' => 'verified',
+            'seller_declaration' => ['acceptedAt' => now()->toIso8601String(), 'path' => 'test.enc'],
+        ]);
+    }
+
     public function test_non_super_admin_is_the_seller_and_cannot_submit_another_owner(): void
     {
         Storage::fake('public');
@@ -244,6 +254,7 @@ class DesignManagementTest extends TestCase
         $this->seed(RoleAndPermissionSeeder::class);
         $adminRole = Role::query()->where('slug', 'admin')->firstOrFail();
         $admin = User::factory()->create(['role_id' => $adminRole->id]);
+        $this->verifySeller($admin);
         $otherSeller = User::factory()->create();
         $machine = Machine::query()->create([
             'name' => 'Admin Simple Machine',

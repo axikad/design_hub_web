@@ -218,6 +218,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         stitchFiles: [] as File[],
     });
     const { data, setData, post, processing, errors } = form;
+    const accessErrors = errors as Record<string, string | undefined>;
     const readingMachineScreen = extractingVariantIndex !== null;
     const deselectedVariants = useRef(new Map<string, VariantInput>());
     const selectedMachine = catalog.find((machine) => machine.id === data.machineId);
@@ -598,6 +599,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                     }
                 />
                 <form onSubmit={submit} className="space-y-5">
+                    <InputError message={accessErrors.kyc || accessErrors.declaration} />
                     {canChooseSeller || config?.title ? (
                         <AdminFormPanel
                             title={canChooseSeller ? 'Seller' : 'Design details'}

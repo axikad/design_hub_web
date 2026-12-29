@@ -149,6 +149,28 @@ class SellerKycAdminTest extends TestCase
         $this->assertSame('pending', $profile->documents()->where('document_type', 'address_proof')->value('verification_status'));
     }
 
+    public function test_admin_reviews_the_declaration_before_approving_new_kyc(): void
+    {
+        Storage::fake('local');
+        $profile = User::factory()->create()->sellerProfile()->create([
+            'kyc_status' => 'under_review',
+            'kyc_section_reviews' => array_fill_keys(['identity', 'address', 'bank', 'gst'], ['status' => 'approved']),
+        ]);
+        $this->actingAs(User::factory()->superAdmin()->create());
+        $review = route('admin.seller-kyc.sections.review', [$profile, 'declaration']);
+        $this->put($review, ['status' => 'approved'])->assertSessionHasErrors('declaration');
+        $this->put(route('admin.seller-kyc.review', $profile), ['status' => 'verified'])->assertSessionHasErrors('status');
+        $profile->update(['seller_declaration' => [
+            'acceptedAt' => now()->toIso8601String(), 'path' => 'signature.enc',
+            'mimeType' => 'image/png', 'sha256' => hash('sha256', 'signature'),
+        ]]);
+        Storage::disk('local')->put('signature.enc', Crypt::encryptString(base64_encode('signature')));
+        $this->get(route('admin.seller-kyc.declaration.signature', $profile))->assertOk()->assertContent('signature');
+        $this->put($review, ['status' => 'approved'])->assertSessionHasNoErrors();
+        $this->put(route('admin.seller-kyc.review', $profile), ['status' => 'verified'])->assertSessionHasNoErrors();
+        $this->assertSame('verified', $profile->refresh()->kyc_status);
+    }
+
     public function test_overall_kyc_cannot_be_verified_until_every_section_is_approved(): void
     {
         $admin = User::factory()->superAdmin()->create();

@@ -25,20 +25,37 @@ class SellerKycService
         ]);
     }
 
-    /** @return array{canCreateDraft: bool, canPublish: bool, canWithdraw: bool, kycStatus: string, nextAction: string|null} */
+    /** @return array{canCreateDraft: bool, canAddDesign: bool, canPublish: bool, canWithdraw: bool, kycStatus: string, nextAction: string|null} */
     public function capabilities(User $user): array
     {
         $profile = $user->sellerProfile;
         $status = $profile?->kyc_status ?? 'not_started';
         $verified = $status === 'verified';
+        $canAddDesign = $verified && $profile->hasSignedDeclaration();
 
         return [
             'canCreateDraft' => true,
+            'canAddDesign' => $canAddDesign,
             'canPublish' => $verified,
             'canWithdraw' => $verified && $profile?->payoutAccount?->verification_status === 'verified',
             'kycStatus' => $status,
-            'nextAction' => $verified ? null : ($status === 'under_review' || $status === 'submitted' ? 'wait_for_review' : 'complete_kyc'),
+            'nextAction' => match (true) {
+                $canAddDesign => null,
+                $verified => 'sign_declaration',
+                in_array($status, ['under_review', 'submitted'], true) => 'wait_for_review',
+                default => 'complete_kyc',
+            },
         ];
+    }
+
+    public function ensureCanAddDesign(User $user): void
+    {
+        $this->ensureCanPublish($user);
+        if (! $user->sellerProfile->hasSignedDeclaration()) {
+            throw ValidationException::withMessages([
+                'declaration' => 'Sign your seller declaration to add designs.',
+            ]);
+        }
     }
 
     public function ensureCanPublish(User $user): void
@@ -65,6 +82,12 @@ class SellerKycService
             $profile = SellerProfile::query()->lockForUpdate()->findOrFail($this->profile($user)->id);
             if (in_array($profile->kyc_status, ['submitted', 'under_review'], true)) {
                 return $profile;
+            }
+            if ($profile->kyc_status === 'verified') {
+                return $profile;
+            }
+            if (! $profile->hasSignedDeclaration()) {
+                throw ValidationException::withMessages(['declaration' => 'Sign your seller declaration before submitting KYC.']);
             }
             $profile->load(['payoutAccount', 'documents', 'currentInvoiceAuthorization']);
             $address = $profile->address_encrypted ?? [];
