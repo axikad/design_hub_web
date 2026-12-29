@@ -15,9 +15,15 @@ class WhatsAppTemplateService
         $this->send(
             $settings,
             $recipient,
-            'seller_kyc_approved',
+            'seller_kyc_approved_bilingual',
             'en',
-            [['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $firstName]]]],
+            [[
+                'type' => 'body',
+                'parameters' => [
+                    ['type' => 'text', 'text' => $firstName],
+                    ['type' => 'text', 'text' => $firstName],
+                ],
+            ]],
         );
     }
 

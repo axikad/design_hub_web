@@ -679,7 +679,7 @@ function SellerApprovalTest({ senderReady }: { senderReady: boolean }) {
     return (
         <AdminFormPanel
             title="Seller approval WhatsApp test"
-            description="Send the seller_kyc_approved template to a test phone without changing KYC status."
+            description="Send the seller_kyc_approved_bilingual template to a test phone without changing KYC status."
             icon={MessageCircle}
         >
             <form

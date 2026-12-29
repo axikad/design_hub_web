@@ -38,8 +38,11 @@ class WhatsAppKycAlertTest extends TestCase
         $this->post($url, $data)->assertSessionHasNoErrors()->assertSessionHas('success');
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request) => $request['to'] === '919876543210'
-            && $request['template']['name'] === 'seller_kyc_approved'
-            && $request['template']['components'][0]['parameters'][0]['text'] === 'Dhaval');
+            && $request['template']['name'] === 'seller_kyc_approved_bilingual'
+            && $request['template']['components'][0]['parameters'] === [
+                ['type' => 'text', 'text' => 'Dhaval'],
+                ['type' => 'text', 'text' => 'Dhaval'],
+            ]);
         $this->assertDatabaseCount('seller_kyc_events', 0);
     }
 
@@ -58,10 +61,13 @@ class WhatsAppKycAlertTest extends TestCase
         }
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request) => $request['to'] === '919876543210'
-            && $request['template']['name'] === 'seller_kyc_approved'
+            && $request['template']['name'] === 'seller_kyc_approved_bilingual'
             && $request['template']['language']['code'] === 'en'
             && $request['template']['components'] === [
-                ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => 'Dhaval']]],
+                ['type' => 'body', 'parameters' => [
+                    ['type' => 'text', 'text' => 'Dhaval'],
+                    ['type' => 'text', 'text' => 'Dhaval'],
+                ]],
             ]);
     }
 
