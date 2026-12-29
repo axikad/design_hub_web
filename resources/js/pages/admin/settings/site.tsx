@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
-import { BadgeCheck, Globe2, ImageIcon, KeyRound, LoaderCircle, MessageCircle, Plus, Save, Send, ScanSearch, SearchCheck, ShieldCheck, Trash2, UserRoundCog } from 'lucide-react';
+import { BadgeCheck, Globe2, ImageIcon, KeyRound, LoaderCircle, MessageCircle, Phone, Plus, Save, Send, ScanSearch, SearchCheck, ShieldCheck, Trash2, UserRoundCog } from 'lucide-react';
 import { type FormEventHandler } from 'react';
 
 type SiteSettings = {
@@ -669,7 +669,11 @@ function KycAlertSettings({ settings }: { settings: KycAlerts }) {
 }
 
 function SellerApprovalTest({ senderReady }: { senderReady: boolean }) {
-    const form = useForm({ testRecipient: '', testName: '', testConsent: false });
+    const form = useForm<{ testRecipient: string; testName: string; testConsent: boolean }>({
+        testRecipient: '',
+        testName: '',
+        testConsent: false,
+    });
     const { data, errors, setData, processing } = form;
 
     return (
