@@ -40,27 +40,37 @@ class SiteSettingManagementTest extends TestCase
         $websiteRole = Role::query()->where('slug', 'staff')->firstOrFail();
         $mobileRole = Role::query()->where('slug', 'marketplace_user')->firstOrFail();
 
-        $this->actingAs($admin)
-            ->post(route('admin.settings.site.update'), [
-                'name' => 'Textile Design Hub',
-                'tagline' => 'Digital Textile Marketplace',
-                'seoTitle' => 'Premium textile designs',
-                'seoDescription' => 'Discover premium textile and machine embroidery design files from verified creators.',
-                'seoKeywords' => 'textile designs, embroidery designs',
-                'defaultRegistrationRoleId' => $websiteRole->id,
-                'defaultMobileRegistrationRoleId' => $mobileRole->id,
-                'imageSearchSimilarity' => 85,
-                'duplicateImageSimilarity' => 95,
-                'otpTestModeEnabled' => true,
-                'otpTestCode' => '5678',
-                'whatsappOtpEnabled' => true,
-                'whatsappBusinessToken' => 'secret-business-token',
-                'whatsappPhoneNumberId' => '1234567890',
-                'whatsappOtpTemplateName' => 'designhub_login_otp',
-                'whatsappOtpTemplateLanguage' => 'en_US',
-                'whatsappApiVersion' => 'v24.0',
-                'gstzenEnabled' => false,
-            ])
+        $play = 'https://play.google.com/store/apps/details?id=com.surya.designhub';
+        $apple = 'https://apps.apple.com/in/app/textile-design-hub/id6844517682';
+        $input = [
+            'playStoreUrl' => $play,
+            'appStoreUrl' => $apple,
+            'name' => 'Textile Design Hub',
+            'tagline' => 'Digital Textile Marketplace',
+            'seoTitle' => 'Premium textile designs',
+            'seoDescription' => 'Discover premium textile and machine embroidery design files from verified creators.',
+            'seoKeywords' => 'textile designs, embroidery designs',
+            'defaultRegistrationRoleId' => $websiteRole->id,
+            'defaultMobileRegistrationRoleId' => $mobileRole->id,
+            'imageSearchSimilarity' => 85,
+            'duplicateImageSimilarity' => 95,
+            'otpTestModeEnabled' => true,
+            'otpTestCode' => '5678',
+            'whatsappOtpEnabled' => true,
+            'whatsappBusinessToken' => 'secret-business-token',
+            'whatsappPhoneNumberId' => '1234567890',
+            'whatsappOtpTemplateName' => 'designhub_login_otp',
+            'whatsappOtpTemplateLanguage' => 'en_US',
+            'whatsappApiVersion' => 'v24.0',
+            'gstzenEnabled' => false,
+        ];
+        $this->actingAs($admin)->post(route('admin.settings.site.update'), [
+            ...$input,
+            'playStoreUrl' => 'https://play.google.com.example.org/store/apps/details?id=com.surya.designhub',
+            'appStoreUrl' => 'http://apps.apple.com/in/app/id6844517682',
+        ])->assertSessionHasErrors(['playStoreUrl', 'appStoreUrl']);
+
+        $this->post(route('admin.settings.site.update'), $input)
             ->assertRedirect(route('admin.settings.site.edit'))
             ->assertSessionHasNoErrors();
 
@@ -73,11 +83,17 @@ class SiteSettingManagementTest extends TestCase
         $this->assertNotSame('secret-business-token', DB::table('site_settings')->where('id', $setting->id)->value('whatsapp_access_token'));
         $this->assertSame('Digital Textile Marketplace', $setting->tagline);
         $this->assertSame('Premium textile designs', $setting->seo_title);
+        $this->getJson('/api/v1/site-configuration')
+            ->assertOk()
+            ->assertJsonPath('data.appStores.playStoreUrl', $play)
+            ->assertJsonPath('data.appStores.appStoreUrl', $apple);
 
         $this->actingAs($admin)
             ->get(route('admin.settings.site.edit'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
+                ->where('settings.playStoreUrl', $play)
+                ->where('settings.appStoreUrl', $apple)
                 ->where('settings.whatsappOtpEnabled', true)
                 ->where('settings.otpTestModeEnabled', true)
                 ->where('settings.otpTestCodeConfigured', true)

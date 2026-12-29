@@ -31,6 +31,7 @@ class SiteSettingController extends Controller
             ] : null,
             'settings' => [
                 ...$settings->toBranding(),
+                ...$settings->toAppStores(),
                 ...collect($settings->toSeo())->mapWithKeys(fn ($value, $key) => ['seo'.ucfirst($key) => $value])->all(),
                 'defaultRegistrationRoleId' => $settings->default_registration_role_id,
                 'defaultMobileRegistrationRoleId' => $settings->default_mobile_registration_role_id
@@ -145,6 +146,8 @@ class SiteSettingController extends Controller
             'seoTitle' => ['required', 'string', 'min:2', 'max:100'],
             'seoDescription' => ['required', 'string', 'min:20', 'max:255'],
             'seoKeywords' => ['nullable', 'string', 'max:1000'],
+            'playStoreUrl' => ['nullable', 'string', 'max:2048', 'url:https', 'regex:~^https://play\.google\.com/store/apps/details\?id=[a-zA-Z0-9_.]+(?:&[^#]*)?$~D'],
+            'appStoreUrl' => ['nullable', 'string', 'max:2048', 'url:https', 'regex:~^https://apps\.apple\.com/(?:[a-zA-Z]{2}/)?app/(?:[^/?#]+/)?id\d+(?:\?[^#]*)?$~D'],
             'logo' => ['nullable', 'file', 'mimes:png,jpg,jpeg,webp,svg', 'max:2048'],
             'favicon' => ['nullable', 'file', 'mimes:png,jpg,jpeg,ico,svg', 'max:1024'],
             'defaultRegistrationRoleId' => [
@@ -234,6 +237,13 @@ class SiteSettingController extends Controller
             'whatsapp_api_version' => strtolower(trim((string) ($validated['whatsappApiVersion'] ?? ''))) ?: 'v24.0',
             'gstzen_enabled' => $validated['gstzenEnabled'],
         ];
+
+        if (array_key_exists('playStoreUrl', $validated)) {
+            $payload['play_store_url'] = $validated['playStoreUrl'];
+        }
+        if (array_key_exists('appStoreUrl', $validated)) {
+            $payload['app_store_url'] = $validated['appStoreUrl'];
+        }
 
         if (filled($validated['otpTestCode'] ?? null)) {
             $payload['otp_test_code'] = $validated['otpTestCode'];

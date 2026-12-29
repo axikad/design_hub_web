@@ -19,6 +19,8 @@ type SiteSettings = {
     seoTitle: string;
     seoDescription: string;
     seoKeywords: string;
+    playStoreUrl: string | null;
+    appStoreUrl: string | null;
     defaultRegistrationRoleId: number | null;
     defaultMobileRegistrationRoleId: number | null;
     imageSearchSimilarity: number;
@@ -57,6 +59,8 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
         seoTitle: settings.seoTitle,
         seoDescription: settings.seoDescription,
         seoKeywords: settings.seoKeywords,
+        playStoreUrl: settings.playStoreUrl ?? '',
+        appStoreUrl: settings.appStoreUrl ?? '',
         logo: null as File | null,
         favicon: null as File | null,
         defaultRegistrationRoleId: settings.defaultRegistrationRoleId?.toString() ?? '',
@@ -162,6 +166,37 @@ export default function AdminSiteSettings({ settings, registrationRoles, mobileR
                                 />
                                 <p className="text-xs leading-5 text-slate-500">Separate keywords with commas.</p>
                                 <InputError message={errors.seoKeywords} />
+                            </div>
+                        </div>
+                    </AdminFormPanel>
+
+                    <AdminFormPanel title="Mobile app links" description="Enter the public store listing for each app. Leave a field blank to omit that link." icon={Phone}>
+                        <div className="grid gap-5 sm:grid-cols-2">
+                            <div className="grid gap-2">
+                                <Label htmlFor="playStoreUrl">Google Play Store URL</Label>
+                                <Input
+                                    id="playStoreUrl"
+                                    type="url"
+                                    maxLength={2048}
+                                    placeholder="https://play.google.com/store/apps/details?id=com.surya.designhub"
+                                    value={data.playStoreUrl}
+                                    onChange={(event) => setData('playStoreUrl', event.target.value)}
+                                    className={inputClass}
+                                />
+                                <InputError message={errors.playStoreUrl} />
+                            </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="appStoreUrl">Apple App Store URL</Label>
+                                <Input
+                                    id="appStoreUrl"
+                                    type="url"
+                                    maxLength={2048}
+                                    placeholder="https://apps.apple.com/in/app/textile-design-hub/id6844517682"
+                                    value={data.appStoreUrl}
+                                    onChange={(event) => setData('appStoreUrl', event.target.value)}
+                                    className={inputClass}
+                                />
+                                <InputError message={errors.appStoreUrl} />
                             </div>
                         </div>
                     </AdminFormPanel>

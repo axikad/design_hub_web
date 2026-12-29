@@ -22,6 +22,7 @@ class SiteConfigurationController extends Controller
         return ApiResponse::data([
             'branding' => $branding,
             'seo' => $settings->toSeo(),
+            'appStores' => $settings->toAppStores(),
         ], message: 'Site configuration loaded successfully.')
             ->header('Cache-Control', 'public, max-age=300');
     }

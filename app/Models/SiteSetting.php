@@ -52,6 +52,8 @@ class SiteSetting extends Model
         'logo_path',
         'favicon_path',
         'seo_title',
+        'play_store_url',
+        'app_store_url',
         'seo_description',
         'seo_keywords',
         'default_registration_role_id',
@@ -203,6 +205,15 @@ class SiteSetting extends Model
     public function defaultMobileRegistrationRole(): BelongsTo
     {
         return $this->belongsTo(Role::class, 'default_mobile_registration_role_id');
+    }
+
+    /** @return array{playStoreUrl: string|null, appStoreUrl: string|null} */
+    public function toAppStores(): array
+    {
+        return [
+            'playStoreUrl' => $this->play_store_url,
+            'appStoreUrl' => $this->app_store_url,
+        ];
     }
 
     /** @return array{name: string, tagline: string, logoUrl: string|null, faviconUrl: string|null} */

@@ -27,7 +27,9 @@ class SiteConfigurationTest extends TestCase
 
         $this->getJson('/api/v1/site-configuration')
             ->assertOk()
-            ->assertHeader('Cache-Control', 'public, max-age=300')
+            ->assertHeader('Cache-Control', 'max-age=300, public')
+            ->assertJsonPath('data.appStores.playStoreUrl', null)
+            ->assertJsonPath('data.appStores.appStoreUrl', null)
             ->assertJsonPath('data.branding.name', 'My Design Market')
             ->assertJsonPath('data.branding.tagline', 'Design without limits')
             ->assertJsonPath('data.branding.logoUrl', url('/storage/site/logo.png'))
@@ -46,7 +48,7 @@ class SiteConfigurationTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.branding.name', 'Existing Brand')
             ->assertJsonPath('data.branding.tagline', 'Digital Textile Marketplace')
-            ->assertJsonPath('data.seo.title', 'Textile Design Hub - Premium Machine Embroidery & Textile Design Marketplace');
+            ->assertJsonPath('data.seo.title', 'Textile Design Hub – Machine Embroidery Designs');
     }
 
     public function test_site_icon_uses_the_uploaded_favicon_from_a_stable_url(): void
@@ -63,6 +65,6 @@ class SiteConfigurationTest extends TestCase
 
         $this->get('/api/v1/site-icon')
             ->assertOk()
-            ->assertHeader('Cache-Control', 'public, max-age=86400');
+            ->assertHeader('Cache-Control', 'max-age=86400, public');
     }
 }
