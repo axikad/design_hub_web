@@ -132,6 +132,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::get('admin/seller-kyc/documents/{document}/download', [SellerKycAdminController::class, 'downloadDocument'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.documents.download');
     Route::get('admin/seller-kyc/{sellerKyc}/invoice-authorization/signature', [SellerKycAdminController::class, 'previewInvoiceAuthorizationSignature'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.invoice-authorization.signature');
     Route::get('admin/seller-kyc/{sellerKyc}/declaration/signature', [SellerKycAdminController::class, 'previewDeclaration'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.declaration.signature');
+    Route::post('admin/seller-kyc/{sellerKyc}/declaration/reset', [SellerKycAdminController::class, 'resetDeclaration'])->middleware('permission:seller_kyc.update')->name('admin.seller-kyc.declaration.reset');
     Route::get('admin/seller-kyc/{sellerKyc}', [SellerKycAdminController::class, 'show'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.show');
     Route::put('admin/seller-kyc/{sellerKyc}/review', [SellerKycAdminController::class, 'review'])->middleware('permission:seller_kyc.update')->name('admin.seller-kyc.review');
     Route::put('admin/seller-kyc/{sellerKyc}/sections/{section}', [SellerKycAdminController::class, 'reviewSection'])->middleware('permission:seller_kyc.update')->name('admin.seller-kyc.sections.review');

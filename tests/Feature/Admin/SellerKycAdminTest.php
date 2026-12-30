@@ -7,6 +7,7 @@ use App\Models\SellerKycDocument;
 use App\Models\SellerProfile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -147,6 +148,56 @@ class SellerKycAdminTest extends TestCase
 
         $this->assertSame(2, $profile->documents()->whereIn('document_type', ['aadhaar_front', 'aadhaar_back'])->where('verification_status', 'verified')->count());
         $this->assertSame('pending', $profile->documents()->where('document_type', 'address_proof')->value('verification_status'));
+    }
+
+    public function test_admin_can_reset_only_the_current_verified_seller_declaration(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->superAdmin()->create();
+        $seller = User::factory()->create();
+        $profile = $seller->sellerProfile()->create([
+            'kyc_status' => 'verified',
+            'gst_registered' => true,
+            'kyc_section_reviews' => ['gst' => ['status' => 'approved'], 'declaration' => ['status' => 'approved']],
+            'seller_declaration' => ['acceptedAt' => now()->toIso8601String(), 'path' => 'declaration.enc'],
+        ]);
+        $profile->payoutAccount()->create(['verification_status' => 'verified']);
+        $invoice = $profile->invoiceAuthorizations()->create([
+            'status' => 'approved',
+            'agreement_version' => '1',
+            'agreement_text_snapshot' => 'Terms',
+            'agreement_sha256' => hash('sha256', 'Terms'),
+            'signature_path' => 'invoice.enc',
+            'accepted_at' => now(),
+        ]);
+        $page = route('admin.seller-kyc.show', $profile);
+        $token = $this->actingAs($admin)->get($page)->assertOk()->inertiaProps('profile.declaration.resetToken');
+        $this->assertNotEmpty($token);
+        $url = route('admin.seller-kyc.declaration.reset', $profile);
+        $this->actingAs($seller)->post($url, ['resetToken' => $token])->assertForbidden();
+        $this->actingAs($admin)->post($url, ['resetToken' => $token])->assertRedirect()->assertSessionHasNoErrors();
+        $this->get($page)->assertOk()->assertInertia(fn ($page) => $page
+            ->where('profile.declaration.resetToken', null)
+            ->where('profile.declaration.signed', false)
+            ->where('profile.declaration.previewUrl', null));
+        $profile->refresh();
+        $this->assertSame('verified', $profile->kyc_status);
+        $this->assertNull($profile->seller_declaration);
+        $this->assertSame(['gst' => ['status' => 'approved']], $profile->kyc_section_reviews);
+        $this->assertSame('invoice.enc', $invoice->refresh()->signature_path);
+        $this->assertSame('approved', $invoice->status);
+        $this->assertDatabaseHas('seller_kyc_events', [
+            'seller_profile_id' => $profile->id, 'actor_id' => $admin->id, 'event_type' => 'declaration_reset',
+        ]);
+        $this->actingAs($seller, 'sanctum')->getJson('/api/v1/seller/kyc')
+            ->assertJsonPath('data.capabilities.canWithdraw', true)
+            ->assertJsonPath('data.capabilities.canAddDesign', false)
+            ->assertJsonPath('data.capabilities.nextAction', 'sign_declaration');
+        $this->post('/api/v1/seller/kyc/declaration', [
+            'accepted' => true, 'source' => 'drawn', 'file' => UploadedFile::fake()->image('signature.png'),
+        ])->assertOk()->assertJsonPath('data.capabilities.canAddDesign', true);
+        $this->actingAs($admin)->post($url, ['resetToken' => $token])->assertSessionHasErrors('resetToken');
+        $this->assertTrue($profile->refresh()->hasSignedDeclaration());
     }
 
     public function test_admin_reviews_the_declaration_before_approving_new_kyc(): void

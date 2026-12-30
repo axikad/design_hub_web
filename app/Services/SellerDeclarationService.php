@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\SellerProfile;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Crypt;
@@ -30,6 +31,40 @@ final class SellerDeclarationService
                 ? route('admin.seller-kyc.declaration.signature', $profile)
                 : url('/api/v1/seller/kyc/declaration/signature/preview')),
         ];
+    }
+
+    public static function resetToken(SellerProfile $profile): ?string
+    {
+        if ($profile->kyc_status !== 'verified' || ! $profile->hasSignedDeclaration()) {
+            return null;
+        }
+
+        return hash('sha256', $profile->getRawOriginal('seller_declaration'));
+    }
+
+    public function reset(SellerProfile $profile, User $admin, string $token): void
+    {
+        DB::transaction(function () use ($profile, $admin, $token): void {
+            $profile = SellerProfile::query()->lockForUpdate()->findOrFail($profile->id);
+            $currentToken = self::resetToken($profile);
+            if ($currentToken === null || ! hash_equals($currentToken, $token)) {
+                throw ValidationException::withMessages([
+                    'resetToken' => 'The declaration has changed. Refresh the page before resetting it.',
+                ]);
+            }
+
+            $reviews = $profile->kyc_section_reviews ?? [];
+            unset($reviews['declaration']);
+            $profile->events()->create([
+                'actor_id' => $admin->id,
+                'event_type' => 'declaration_reset',
+                'from_status' => 'verified',
+                'to_status' => 'verified',
+                'metadata' => ['previous_declaration' => $profile->getRawOriginal('seller_declaration')],
+                'created_at' => now(),
+            ]);
+            $profile->update(['seller_declaration' => null, 'kyc_section_reviews' => $reviews ?: null]);
+        });
     }
 
     public function sign(SellerProfile $profile, Request $request): void

@@ -74,7 +74,10 @@ class SellerKycAdminController extends Controller
         return Inertia::render('admin/seller-kyc/show', ['profile' => [
             'id' => $sellerKyc->id, 'status' => $sellerKyc->kyc_status, 'reviewNote' => $sellerKyc->review_note,
             'sectionReviews' => $this->sectionReviews($sellerKyc),
-            'declaration' => SellerDeclarationService::details($sellerKyc, true),
+            'declaration' => SellerDeclarationService::details($sellerKyc, true) + [
+                'resetToken' => request()->user()->hasPermission('seller_kyc.update')
+                    ? SellerDeclarationService::resetToken($sellerKyc) : null,
+            ],
             'seller' => ['id' => $sellerKyc->user?->public_id, 'name' => $sellerKyc->user?->name, 'email' => $sellerKyc->user?->email, 'mobile' => $sellerKyc->user?->phone_key],
             'sellerType' => $sellerKyc->seller_type, 'legalName' => $sellerKyc->legal_name, 'businessName' => $sellerKyc->business_name,
             'pan' => $sellerKyc->pan_encrypted, 'birthOrIncorporationDate' => $sellerKyc->birth_or_incorporation_date?->format('Y-m-d'),
@@ -205,6 +208,14 @@ class SellerKycAdminController extends Controller
         });
 
         return back()->with('success', ucfirst($section).' section review saved.');
+    }
+
+    public function resetDeclaration(Request $request, SellerProfile $sellerKyc, SellerDeclarationService $declarations): RedirectResponse
+    {
+        $validated = $request->validate(['resetToken' => ['required', 'string', 'size:64']]);
+        $declarations->reset($sellerKyc, $request->user(), $validated['resetToken']);
+
+        return back()->with('success', 'Seller declaration reset. The seller must sign again before adding designs.');
     }
 
     public function previewDeclaration(SellerProfile $sellerKyc, SellerDeclarationService $declarations): HttpResponse

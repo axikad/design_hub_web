@@ -1,0 +1,1 @@
+import{j as n}from"./app-DIsmh7rr.js";import{a as o}from"./shield-check-jxLwC2yF.js";function a({message:r,className:t="",...e}){return r?n.jsx("p",{...e,className:o("text-sm text-red-600 dark:text-red-400",t),children:r}):null}export{a as I};

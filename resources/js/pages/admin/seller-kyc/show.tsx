@@ -1,4 +1,5 @@
 import { AdminStatusBadge } from '@/components/admin/admin-status-badge';
+import { ConfirmDelete } from '@/components/admin/confirm-delete';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -78,7 +79,7 @@ type Profile = {
     gstRegistered: boolean;
     gstin: string | null;
     invoiceAuthorization: InvoiceAuthorization;
-    declaration: { text: string; signed: boolean; acceptedAt: string | null; previewUrl: string | null };
+    declaration: { text: string; signed: boolean; acceptedAt: string | null; previewUrl: string | null; resetToken: string | null };
     address: { addressLine1?: string; addressLine2?: string; city?: string; postalCode?: string };
     bank: { accountHolderName: string | null; accountNumber: string | null; ifsc: string | null; bankName: string | null; upiId: string | null; status: string | null };
     payoutChangeRequest: PayoutChangeRequest | null;
@@ -493,6 +494,7 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
         { title: profile.seller.name || profile.legalName || 'Review', href: `/admin/seller-kyc/${profile.id}` },
     ];
     const form = useForm({ status: profile.status === 'verified' ? 'verified' : 'needs_action', note: profile.reviewNote ?? '' });
+    const resetForm = useForm({ resetToken: profile.declaration.resetToken });
     const submit = () => form.put(route('admin.seller-kyc.review', profile.id), { preserveScroll: true });
     const document = (type: string) => profile.documents.find((item) => item.type === type);
 
@@ -692,6 +694,23 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                         View signature · {profile.declaration.acceptedAt && new Date(profile.declaration.acceptedAt).toLocaleString('en-IN')}
                                     </span>
                                 </a>
+                            )}
+                            {profile.declaration.resetToken && (
+                                <div className="mt-4">
+                                    {resetForm.processing ? (
+                                        <p className="text-sm text-slate-600">Resetting signature…</p>
+                                    ) : (
+                                        <ConfirmDelete
+                                            title="Reset seller signature?"
+                                            description={`${profile.seller.name || profile.seller.id} must sign the declaration again before adding designs. Their KYC approval, payout access and invoice authorization will stay intact.`}
+                                            triggerLabel="Reset signature"
+                                            confirmLabel="Reset signature"
+                                            triggerIcon={RotateCcw}
+                                            onConfirm={() => resetForm.post(route('admin.seller-kyc.declaration.reset', profile.id), { preserveScroll: true })}
+                                        />
+                                    )}
+                                    {resetForm.errors.resetToken && <p role="alert" className="mt-2 text-sm text-rose-700">{resetForm.errors.resetToken}</p>}
+                                </div>
                             )}
                         </section>
                     </div>
