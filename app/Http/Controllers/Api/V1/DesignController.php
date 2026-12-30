@@ -21,6 +21,7 @@ use App\Support\ApiResponse;
 use App\Support\MachineDesignFormConfig;
 use App\Support\MachineScreenSpecifications;
 use App\Support\Pagination;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -207,6 +208,34 @@ class DesignController extends Controller
         );
     }
 
+    private function editableDesign(Request $request, string $designId): Design|JsonResponse
+    {
+        $design = Design::query()->listed()->where('public_id', $designId)->first();
+        if ($design === null) {
+            return ApiResponse::error('Design not found.', 'design_not_found', 404);
+        }
+        if ($design->user_id !== $request->user()->id) {
+            return ApiResponse::error('You cannot edit this design.', 'design_update_forbidden', 403);
+        }
+
+        return $design;
+    }
+
+    public function validateBeforeUpload(Request $request, ?string $designId = null): JsonResponse
+    {
+        $design = $designId === null ? null : $this->editableDesign($request, $designId);
+        if ($design instanceof JsonResponse) {
+            return $design;
+        }
+
+        $this->validatedDesignPayload($request, $design);
+        if ($design === null) {
+            $this->sellerKyc->ensureCanAddDesign($request->user()->loadMissing('sellerProfile.payoutAccount'));
+        }
+
+        return ApiResponse::data(['valid' => true]);
+    }
+
     public function store(Request $request)
     {
         $seller = $request->user()->loadMissing('sellerProfile.payoutAccount');
@@ -286,14 +315,9 @@ class DesignController extends Controller
 
     public function update(Request $request, string $designId)
     {
-        $design = Design::query()->listed()->where('public_id', $designId)->first();
-
-        if ($design === null) {
-            return ApiResponse::error('Design not found.', 'design_not_found', 404);
-        }
-
-        if ($design->user_id !== $request->user()->id) {
-            return ApiResponse::error('You cannot edit this design.', 'design_update_forbidden', 403);
+        $design = $this->editableDesign($request, $designId);
+        if ($design instanceof JsonResponse) {
+            return $design;
         }
 
         $validated = $this->validatedDesignPayload($request, $design);
@@ -1165,7 +1189,7 @@ class DesignController extends Controller
 
             if ($imageEnabled && isset($details['image'])) {
                 try {
-                    $imagePath = $this->uploads->resolveStoragePath($request->user(), $details['image']['uri'], 'photo');
+                    $imagePath = $this->resolveAttachmentPath($request, $details['image']['uri'], 'photo');
                     $imageName = trim($details['image']['name']);
                 } catch (\InvalidArgumentException $exception) {
                     throw ValidationException::withMessages([
@@ -1264,6 +1288,16 @@ class DesignController extends Controller
         ])->values()->all();
     }
 
+    private function resolveAttachmentPath(Request $request, string $uri, string $kind): ?string
+    {
+        // Only the read-only validation route accepts a placeholder for an unuploaded file.
+        if ($uri === 'pending-upload' && $request->routeIs('api.v1.designs.validate-before-upload')) {
+            return $uri;
+        }
+
+        return $this->uploads->resolveStoragePath($request->user(), $uri, $kind);
+    }
+
     private function resolveAttachments(
         Request $request,
         array $attachments,
@@ -1272,7 +1306,7 @@ class DesignController extends Controller
     ): array {
         return collect($attachments)->map(function (array $attachment, int $index) use ($request, $kind, $field) {
             try {
-                $path = $this->uploads->resolveStoragePath($request->user(), $attachment['uri'], $kind);
+                $path = $this->resolveAttachmentPath($request, $attachment['uri'], $kind);
             } catch (\InvalidArgumentException $exception) {
                 throw ValidationException::withMessages([
                     $field.'.'.$index.'.uri' => $exception->getMessage(),

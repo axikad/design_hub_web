@@ -19,6 +19,45 @@ class MachineDesignFormConfigApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function verifiedSeller(): User
+    {
+        $seller = User::factory()->create();
+        $seller->sellerProfile()->create([
+            'kyc_status' => 'verified',
+            'seller_declaration' => ['acceptedAt' => now()->toIso8601String(), 'path' => 'test.enc'],
+        ]);
+
+        return $seller;
+    }
+
+    public function test_validation_checks_pending_attachments_without_creating_a_design(): void
+    {
+        $machine = Machine::query()->create([
+            'name' => 'Preflight machine',
+            'is_active' => true,
+            'design_form_config' => [
+                'machineType' => false, 'category' => false, 'designTypes' => false,
+                'designSpecifications' => false, 'sequenceType' => false, 'designFileType' => false,
+                'previewImages' => true, 'stitchFiles' => true, 'pricing' => true,
+            ],
+        ]);
+        $payload = [
+            'machineId' => $machine->public_id,
+            'pricePaise' => 100,
+            'images' => [['name' => 'preview.png', 'uri' => 'pending-upload']],
+            'files' => [['name' => 'sample.emb', 'uri' => 'pending-upload']],
+        ];
+        Sanctum::actingAs(User::factory()->create());
+        $this->postJson('/api/v1/designs/validate', $payload)->assertJsonValidationErrors('kyc');
+        Sanctum::actingAs($this->verifiedSeller());
+        $this->postJson('/api/v1/designs/validate', array_replace($payload, ['pricePaise' => 0, 'files' => []]))
+            ->assertUnprocessable()->assertJsonValidationErrors(['pricePaise', 'files']);
+        $this->postJson('/api/v1/designs/validate', $payload)->assertOk()->assertJsonPath('data.valid', true);
+        $this->postJson('/api/v1/designs', $payload)->assertUnprocessable()->assertJsonValidationErrors('images.0.uri');
+        $this->assertDatabaseCount('designs', 0);
+        $this->assertDatabaseCount('uploads', 0);
+    }
+
     public function test_catalog_returns_normalized_design_form_config(): void
     {
         $machine = Machine::query()->create([
@@ -89,7 +128,7 @@ class MachineDesignFormConfigApiTest extends TestCase
                 ], false),
             ],
         ]);
-        $user = User::factory()->create();
+        $user = $this->verifiedSeller();
         Sanctum::actingAs($user);
 
         $this->postJson('/api/v1/designs', [
@@ -124,7 +163,7 @@ class MachineDesignFormConfigApiTest extends TestCase
                 'pricing' => false,
             ],
         ]);
-        $user = User::factory()->create();
+        $user = $this->verifiedSeller();
         Sanctum::actingAs($user);
 
         $this->postJson('/api/v1/designs', [
@@ -170,7 +209,7 @@ class MachineDesignFormConfigApiTest extends TestCase
                 'pricing' => true,
             ],
         ]);
-        $user = User::factory()->create();
+        $user = $this->verifiedSeller();
         $preview = Upload::query()->create([
             'user_id' => $user->id,
             'disk' => 'public',
@@ -222,7 +261,7 @@ class MachineDesignFormConfigApiTest extends TestCase
                 'required' => ['title' => true],
             ],
         ]);
-        $user = User::factory()->create();
+        $user = $this->verifiedSeller();
         Sanctum::actingAs($user);
 
         $this->postJson('/api/v1/designs', ['machineId' => $machine->public_id])
@@ -312,7 +351,7 @@ class MachineDesignFormConfigApiTest extends TestCase
             'design_category_id' => $category->id,
             'name' => 'Validation Design Type',
         ]);
-        $seller = User::factory()->create();
+        $seller = $this->verifiedSeller();
         Sanctum::actingAs($seller);
 
         $payload = [
@@ -349,6 +388,9 @@ class MachineDesignFormConfigApiTest extends TestCase
             'color' => '',
         ]);
 
+        $this->postJson('/api/v1/designs/validate/'.$design->public_id, $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('designTypes.0.details.stitchCount');
         $this->patchJson('/api/v1/designs/'.$design->public_id, $payload)
             ->assertUnprocessable()
             ->assertJsonPath('message', 'Some details need your attention.')
@@ -426,7 +468,7 @@ class MachineDesignFormConfigApiTest extends TestCase
             'sort_order' => 1,
         ]);
         $fileType->machines()->attach($machine);
-        $user = User::factory()->create();
+        $user = $this->verifiedSeller();
         $preview = Upload::query()->create([
             'user_id' => $user->id,
             'disk' => 'public',
@@ -505,7 +547,7 @@ class MachineDesignFormConfigApiTest extends TestCase
         $category = DesignCategory::query()->create(['name' => 'Saree']);
         $category->machineTypes()->attach($machineType);
         $type = DesignType::query()->create(['design_category_id' => $category->id, 'name' => 'Pallu']);
-        $user = User::factory()->create();
+        $user = $this->verifiedSeller();
         $image = Upload::query()->create([
             'user_id' => $user->id,
             'disk' => 'public',
@@ -531,6 +573,14 @@ class MachineDesignFormConfigApiTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('designTypes.0.details.image');
 
+        $payload['designTypes'][0]['details']['image'] = [
+            'name' => 'pallu.jpg',
+            'uri' => 'pending-upload',
+        ];
+        $this->postJson('/api/v1/designs/validate', $payload)->assertOk();
+        $this->postJson('/api/v1/designs', $payload)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('designTypes.0.details.image');
         $payload['designTypes'][0]['details']['image'] = [
             'name' => 'pallu.jpg',
             'uri' => app(UploadService::class)->publicUrl($image),
