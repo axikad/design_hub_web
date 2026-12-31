@@ -714,7 +714,6 @@ class DesignAdminController extends Controller
             $machineScreenData = $designPropertyMode
                 ? (array_key_exists('machineScreenData', $variant) ? $variant['machineScreenData'] : $existingVariant?->machine_screen_data)
                 : null;
-            $machineScreenData = MachineScreenSpecifications::enabledChannels($machineScreenData, $specificationFields);
             $resolvedSpecifications = MachineScreenSpecifications::resolve($variant, $machineScreenData);
 
             if ($designPropertyMode && $imageEnabled && ! $hasNewImage && blank($imagePath)) {

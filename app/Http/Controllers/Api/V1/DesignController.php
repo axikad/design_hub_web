@@ -1189,7 +1189,6 @@ class DesignController extends Controller
             $machineScreenData = $designPropertyMode
                 ? (array_key_exists('machineScreenData', $details) ? $details['machineScreenData'] : $existingVariant?->machine_screen_data)
                 : null;
-            $machineScreenData = MachineScreenSpecifications::enabledChannels($machineScreenData, $specificationFields);
             $resolvedSpecifications = MachineScreenSpecifications::resolve($details, $machineScreenData);
 
             if ($imageEnabled && isset($details['image'])) {

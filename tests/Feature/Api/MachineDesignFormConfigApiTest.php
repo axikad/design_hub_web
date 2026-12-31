@@ -519,6 +519,37 @@ class MachineDesignFormConfigApiTest extends TestCase
         $this->assertEquals(0, $variant->width);
     }
 
+    public function test_channel_recovery_is_machine_scoped_and_requires_apply(): void
+    {
+        $machine = Machine::create(['name' => 'Beads']);
+        $other = Machine::create(['name' => 'Other']);
+        $seller = User::factory()->create();
+        $text = "Sequin Used: A-11937;B-11360;C-9067;D-2367;E-0;F-0;G-0;H-0\nBead Used: A-5996;B-264;C-0;D-0;E-0;F-0;G-0;H-0";
+        $variants = [];
+        foreach ([$machine, $other] as $item) {
+            $design = Design::create([
+                'user_id' => $seller->id, 'machine_id' => $item->id, 'title' => 'Test',
+                'price_paise' => 0, 'size' => '', 'color' => '',
+            ]);
+            $variants[] = $design->variants()->create([
+                'specification_mode' => 'design_property', 'name_or_number' => 'S-1',
+                'machine_screen_data' => ['values' => ['rawVisibleText' => $text]],
+            ]);
+        }
+        [$variant, $unrelated] = $variants;
+        $args = ['machine' => $machine->public_id];
+        $this->artisan('designs:recover-channels', $args)->assertSuccessful();
+        $this->assertArrayNotHasKey('sequinUsed', $variant->refresh()->machine_screen_data['values']);
+        $this->artisan('designs:recover-channels', $args + ['--apply' => true])->assertSuccessful();
+        $values = $variant->refresh()->machine_screen_data['values'];
+        $this->assertSame(34731, array_sum($values['sequinUsed']));
+        $this->assertSame(6260, array_sum($values['beadUsed']));
+        $this->assertSame(0, $values['beadUsed']['H']);
+        $this->assertArrayNotHasKey('sequinUsed', $unrelated->refresh()->machine_screen_data['values']);
+        $this->artisan('designs:recover-channels', $args + ['--apply' => true])
+            ->expectsOutputToContain('Updated: 0')->assertSuccessful();
+    }
+
     public function test_machine_can_require_one_image_for_each_design_type(): void
     {
         $machine = Machine::query()->create([
@@ -541,7 +572,7 @@ class MachineDesignFormConfigApiTest extends TestCase
                     'area' => false,
                     'height' => false,
                     'width' => false,
-                    'sequinUsed' => true,
+                    'sequinUsed' => false,
                     'beadUsed' => false,
                     'required' => ['image' => true],
                 ],
@@ -615,7 +646,7 @@ class MachineDesignFormConfigApiTest extends TestCase
             ->assertJsonPath('data.designTypes.0.details.machineScreenData.values.totalStitchCount', 15482)
             ->assertJsonPath('data.designTypes.0.details.machineScreenData.values.sequinUsed.A', 11937)
             ->assertJsonPath('data.designTypes.0.details.machineScreenData.values.sequinUsed.H', 0)
-            ->assertJsonMissingPath('data.designTypes.0.details.machineScreenData.values.beadUsed')
+            ->assertJsonPath('data.designTypes.0.details.machineScreenData.values.beadUsed.A', 5996)
             ->assertJsonPath('data.designTypes.0.details.stitchCount', 15482)
             ->assertJsonPath('data.designTypes.0.details.needle', 7)
             ->assertJsonPath('data.designTypes.0.details.area', '36.50')
@@ -624,6 +655,8 @@ class MachineDesignFormConfigApiTest extends TestCase
 
         $variant = Design::query()->firstOrFail()->variants()->firstOrFail();
         $this->assertSame(15482, $variant->stitch_count);
+        $this->assertSame(11937, $variant->machine_screen_data['values']['sequinUsed']['A']);
+        $this->assertSame(264, $variant->machine_screen_data['values']['beadUsed']['B']);
         $this->assertSame(7, $variant->needle);
         $this->assertEquals(36.5, $variant->area);
         $this->assertEquals(230, $variant->height);
@@ -635,6 +668,7 @@ class MachineDesignFormConfigApiTest extends TestCase
         $this->patchJson('/api/v1/designs/'.$response->json('data.id'), $payload)
             ->assertOk()
             ->assertJsonPath('data.designTypes.0.details.stitchCount', 16000)
+            ->assertJsonPath('data.designTypes.0.details.machineScreenData.values.beadUsed.B', 264)
             ->assertJsonPath('data.designTypes.0.details.height', '240.00');
 
         $variant = Design::query()->firstOrFail()->variants()->firstOrFail();

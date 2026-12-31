@@ -508,7 +508,7 @@ export default function AdminMachineForm({ machine, nextSortOrder, defaultDesign
                                                     {field.key === 'image' ? (
                                                         <span className="text-xs font-medium text-slate-500">Required in Design property mode</span>
                                                     ) : field.key === 'sequinUsed' || field.key === 'beadUsed' ? (
-                                                        <span className="text-xs font-medium text-slate-500">Optional · A–H channels</span>
+                                                        <span className="text-xs font-medium text-slate-500">Extracted counts save even when hidden</span>
                                                     ) : (
                                                         <label className="flex cursor-pointer items-center gap-2 text-sm">
                                                             <Checkbox
