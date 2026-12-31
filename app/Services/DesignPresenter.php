@@ -6,6 +6,7 @@ use App\Models\Design;
 use App\Models\DesignCategory;
 use App\Models\DesignVariant;
 use App\Models\User;
+use App\Support\MachineScreenSpecifications;
 use Illuminate\Support\Facades\Storage;
 
 class DesignPresenter
@@ -154,6 +155,9 @@ class DesignPresenter
     private function designTypes(Design $design): array
     {
         if ($design->variants->isNotEmpty()) {
+            $config = ($design->machine ?? $design->machineType?->machine)?->normalizedDesignFormConfig();
+            $fields = ($config['designSpecifications'] ?? false) ? $config['specificationFields'] : null;
+
             return $design->variants
                 ->sortBy('sort_order')
                 ->values()
@@ -165,7 +169,7 @@ class DesignPresenter
                     'specificationMode' => $variant->specification_mode ?? 'technical',
                     'details' => [
                         'image' => $this->variantImage($variant),
-                        'machineScreenData' => $variant->machine_screen_data,
+                        'machineScreenData' => MachineScreenSpecifications::enabledChannels($variant->machine_screen_data, $fields),
                         'nameOrNumber' => $variant->name_or_number,
                         'stitchCount' => $variant->stitch_count,
                         'needle' => $variant->needle,

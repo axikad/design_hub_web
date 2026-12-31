@@ -4,6 +4,17 @@ namespace App\Support;
 
 final class MachineScreenSpecifications
 {
+    public static function enabledChannels(?array $data, ?array $fields): ?array
+    {
+        foreach (['sequinUsed', 'beadUsed'] as $field) {
+            if (! ($fields[$field] ?? false)) {
+                unset($data['values'][$field]);
+            }
+        }
+
+        return $data;
+    }
+
     /**
      * Copy reviewed machine-screen values into the standard design-type fields.
      * Explicitly reviewed specification values take precedence over extraction.

@@ -55,6 +55,8 @@ class MachineManagementTest extends TestCase
                     'pricing' => true,
                 ],
                 'specificationFields' => [
+                    'sequinUsed' => true,
+                    'beadUsed' => false,
                     'image' => true,
                     'nameOrNumber' => true,
                     'stitchCount' => true,
@@ -94,6 +96,9 @@ class MachineManagementTest extends TestCase
         $this->assertFalse($config['required']['previewImages']);
         $this->assertTrue($config['required']['designFileType']);
         $this->assertFalse($config['specificationFields']['needle']);
+        $this->assertTrue($config['specificationFields']['sequinUsed']);
+        $this->assertFalse($config['specificationFields']['beadUsed']);
+        $this->assertFalse($config['specificationFields']['required']['sequinUsed']);
         $this->assertTrue($config['specificationFields']['image']);
         $this->assertFalse($config['specificationFields']['required']['image']);
         $this->assertFalse($config['specificationFields']['required']['stitchCount']);

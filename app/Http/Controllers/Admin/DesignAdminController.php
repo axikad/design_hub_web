@@ -526,7 +526,11 @@ class DesignAdminController extends Controller
             'variants.*.machineScreenData.model' => ['required_with:variants.*.machineScreenData', 'string', 'max:120'],
             'variants.*.machineScreenData.sourceFileName' => ['nullable', 'string', 'max:255'],
             'variants.*.machineScreenData.extractedAt' => ['nullable', 'date'],
-            'variants.*.machineScreenData.values' => ['required_with:variants.*.machineScreenData', 'array:designName,fileExtension,currentStitchCount,totalStitchCount,needle,areaMm,colorCount,currentColorNumber,currentColorName,rpm,xPositionMm,yPositionMm,frameNumber,widthMm,heightMm,rawVisibleText,warnings,confidence'],
+            'variants.*.machineScreenData.values' => ['required_with:variants.*.machineScreenData', 'array:designName,fileExtension,currentStitchCount,totalStitchCount,needle,areaMm,colorCount,currentColorNumber,currentColorName,rpm,xPositionMm,yPositionMm,frameNumber,widthMm,heightMm,rawVisibleText,warnings,confidence,sequinUsed,beadUsed'],
+            'variants.*.machineScreenData.values.sequinUsed' => ['nullable', 'array:A,B,C,D,E,F,G,H'],
+            'variants.*.machineScreenData.values.sequinUsed.*' => ['nullable', 'integer', 'min:0'],
+            'variants.*.machineScreenData.values.beadUsed' => ['nullable', 'array:A,B,C,D,E,F,G,H'],
+            'variants.*.machineScreenData.values.beadUsed.*' => ['nullable', 'integer', 'min:0'],
             'variants.*.machineScreenData.values.designName' => ['nullable', 'string', 'max:255'],
             'variants.*.machineScreenData.values.fileExtension' => ['nullable', 'string', 'max:30'],
             'variants.*.machineScreenData.values.currentStitchCount' => ['nullable', 'integer', 'min:0'],
@@ -710,6 +714,7 @@ class DesignAdminController extends Controller
             $machineScreenData = $designPropertyMode
                 ? (array_key_exists('machineScreenData', $variant) ? $variant['machineScreenData'] : $existingVariant?->machine_screen_data)
                 : null;
+            $machineScreenData = MachineScreenSpecifications::enabledChannels($machineScreenData, $specificationFields);
             $resolvedSpecifications = MachineScreenSpecifications::resolve($variant, $machineScreenData);
 
             if ($designPropertyMode && $imageEnabled && ! $hasNewImage && blank($imagePath)) {

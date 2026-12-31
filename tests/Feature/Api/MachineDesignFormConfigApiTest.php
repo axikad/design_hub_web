@@ -93,6 +93,8 @@ class MachineDesignFormConfigApiTest extends TestCase
             ->assertJsonPath('data.0.designFormConfig.required.stitchFiles', false)
             ->assertJsonPath('data.0.designFormConfig.required.previewImages', true)
             ->assertJsonPath('data.0.designFormConfig.specificationFields.height', true)
+            ->assertJsonPath('data.0.designFormConfig.specificationFields.sequinUsed', false)
+            ->assertJsonPath('data.0.designFormConfig.specificationFields.beadUsed', false)
             ->assertJsonPath('data.0.designFormConfig.specificationFields.image', true)
             ->assertJsonPath('data.0.designFormConfig.specificationFields.required.image', false)
             ->assertJsonPath('data.0.designFormConfig.specificationFields.required.height', true);
@@ -539,6 +541,8 @@ class MachineDesignFormConfigApiTest extends TestCase
                     'area' => false,
                     'height' => false,
                     'width' => false,
+                    'sequinUsed' => true,
+                    'beadUsed' => false,
                     'required' => ['image' => true],
                 ],
             ],
@@ -596,6 +600,8 @@ class MachineDesignFormConfigApiTest extends TestCase
                 'areaMm' => 36.5,
                 'heightMm' => 230,
                 'widthMm' => 150.5,
+                'sequinUsed' => ['A' => 11937, 'B' => 11360, 'C' => 9067, 'D' => 2367, 'E' => 0, 'F' => 0, 'G' => 0, 'H' => 0],
+                'beadUsed' => ['A' => 5996, 'B' => 264],
                 'rawVisibleText' => 'Stitches 1,200 / 15,482',
                 'warnings' => [],
                 'confidence' => 0.98,
@@ -607,6 +613,9 @@ class MachineDesignFormConfigApiTest extends TestCase
             ->assertJsonPath('data.designTypes.0.specificationMode', 'design_property')
             ->assertJsonPath('data.designTypes.0.details.image.name', 'pallu.jpg')
             ->assertJsonPath('data.designTypes.0.details.machineScreenData.values.totalStitchCount', 15482)
+            ->assertJsonPath('data.designTypes.0.details.machineScreenData.values.sequinUsed.A', 11937)
+            ->assertJsonPath('data.designTypes.0.details.machineScreenData.values.sequinUsed.H', 0)
+            ->assertJsonMissingPath('data.designTypes.0.details.machineScreenData.values.beadUsed')
             ->assertJsonPath('data.designTypes.0.details.stitchCount', 15482)
             ->assertJsonPath('data.designTypes.0.details.needle', 7)
             ->assertJsonPath('data.designTypes.0.details.area', '36.50')

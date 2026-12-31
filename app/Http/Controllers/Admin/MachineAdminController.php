@@ -199,6 +199,8 @@ class MachineAdminController extends Controller
             'designFormConfig.specificationFields.area' => ['sometimes', 'boolean'],
             'designFormConfig.specificationFields.height' => ['sometimes', 'boolean'],
             'designFormConfig.specificationFields.width' => ['sometimes', 'boolean'],
+            'designFormConfig.specificationFields.sequinUsed' => ['sometimes', 'boolean'],
+            'designFormConfig.specificationFields.beadUsed' => ['sometimes', 'boolean'],
             'designFormConfig.specificationFields.required' => ['sometimes', 'array'],
             'designFormConfig.specificationFields.required.image' => ['sometimes', 'boolean'],
             'designFormConfig.specificationFields.required.nameOrNumber' => ['sometimes', 'boolean'],

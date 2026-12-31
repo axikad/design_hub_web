@@ -22,7 +22,7 @@ type DesignFieldKey =
     | 'previewImages'
     | 'stitchFiles'
     | 'pricing';
-type SpecificationFieldKey = 'image' | 'nameOrNumber' | 'stitchCount' | 'needle' | 'area' | 'height' | 'width';
+type SpecificationFieldKey = 'image' | 'nameOrNumber' | 'stitchCount' | 'needle' | 'area' | 'height' | 'width' | 'sequinUsed' | 'beadUsed';
 type DesignFormConfig = Record<DesignFieldKey, boolean> & {
     specificationModes: {
         designProperty: boolean;
@@ -79,6 +79,8 @@ const specificationFieldOptions: { key: SpecificationFieldKey; label: string }[]
     { key: 'area', label: 'Area (mm)' },
     { key: 'height', label: 'Height (mm)' },
     { key: 'width', label: 'Width (mm)' },
+    { key: 'sequinUsed', label: 'Sequin Used' },
+    { key: 'beadUsed', label: 'Bead Used' },
     { key: 'image', label: 'Design property image' },
 ];
 
@@ -505,6 +507,8 @@ export default function AdminMachineForm({ machine, nextSortOrder, defaultDesign
                                                     </label>
                                                     {field.key === 'image' ? (
                                                         <span className="text-xs font-medium text-slate-500">Required in Design property mode</span>
+                                                    ) : field.key === 'sequinUsed' || field.key === 'beadUsed' ? (
+                                                        <span className="text-xs font-medium text-slate-500">Optional · A–H channels</span>
                                                     ) : (
                                                         <label className="flex cursor-pointer items-center gap-2 text-sm">
                                                             <Checkbox

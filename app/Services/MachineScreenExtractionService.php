@@ -169,6 +169,7 @@ Return only the requested structured fields. Do not guess hidden or unreadable v
 Treat a value before a slash as the current count and the value after a slash as the total count.
 Remove thousands separators from numeric values. Keep measurements in millimetres.
 Return needle and areaMm only when those values are visibly identified on the screen; otherwise use null.
+Read Sequin Used and Bead Used as counts by channel A through H. Return null for an absent row or an unreadable channel. Preserve explicit zeros. A hyphen between a channel letter and count is a separator, not a minus sign.
 Include all visible screen text in rawVisibleText and add a short warning for every ambiguous value.
 Confidence must be a number from 0 to 1 describing the overall extraction quality.
 PROMPT;
@@ -180,6 +181,12 @@ PROMPT;
         $nullableString = ['type' => 'STRING', 'nullable' => true];
         $nullableInteger = ['type' => 'INTEGER', 'nullable' => true];
         $nullableNumber = ['type' => 'NUMBER', 'nullable' => true];
+        $channels = [
+            'type' => 'OBJECT',
+            'nullable' => true,
+            'properties' => array_fill_keys(range('A', 'H'), $nullableInteger),
+            'required' => range('A', 'H'),
+        ];
 
         return [
             'type' => 'OBJECT',
@@ -199,6 +206,8 @@ PROMPT;
                 'frameNumber' => $nullableInteger,
                 'widthMm' => $nullableNumber,
                 'heightMm' => $nullableNumber,
+                'sequinUsed' => $channels,
+                'beadUsed' => $channels,
                 'rawVisibleText' => ['type' => 'STRING'],
                 'warnings' => ['type' => 'ARRAY', 'items' => ['type' => 'STRING']],
                 'confidence' => ['type' => 'NUMBER'],
@@ -207,6 +216,7 @@ PROMPT;
                 'designName', 'fileExtension', 'currentStitchCount', 'totalStitchCount', 'needle', 'areaMm',
                 'colorCount', 'currentColorNumber', 'currentColorName', 'rpm',
                 'xPositionMm', 'yPositionMm', 'frameNumber', 'widthMm', 'heightMm',
+                'sequinUsed', 'beadUsed',
                 'rawVisibleText', 'warnings', 'confidence',
             ],
         ];

@@ -28,6 +28,8 @@ final class MachineDesignFormConfig
             'area' => true,
             'height' => true,
             'width' => true,
+            'sequinUsed' => false,
+            'beadUsed' => false,
         ];
 
         return [
@@ -107,7 +109,7 @@ final class MachineDesignFormConfig
                     ? (bool) $defaultSpecificationRequired[$key]
                     : ($legacySpecificationsRequired && $normalized['specificationFields'][$key]));
 
-            if (! $normalized['specificationFields'][$key]) {
+            if (! $normalized['specificationFields'][$key] || in_array($key, ['sequinUsed', 'beadUsed'], true)) {
                 $normalized['specificationFields']['required'][$key] = false;
             }
         }

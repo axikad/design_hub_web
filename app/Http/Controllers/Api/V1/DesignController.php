@@ -581,7 +581,11 @@ class DesignController extends Controller
             'designTypes.*.details.machineScreenData.model' => ['required_with:designTypes.*.details.machineScreenData', 'string', 'max:120'],
             'designTypes.*.details.machineScreenData.sourceFileName' => ['nullable', 'string', 'max:255'],
             'designTypes.*.details.machineScreenData.extractedAt' => ['nullable', 'date'],
-            'designTypes.*.details.machineScreenData.values' => ['required_with:designTypes.*.details.machineScreenData', 'array:designName,fileExtension,currentStitchCount,totalStitchCount,needle,areaMm,colorCount,currentColorNumber,currentColorName,rpm,xPositionMm,yPositionMm,frameNumber,widthMm,heightMm,rawVisibleText,warnings,confidence'],
+            'designTypes.*.details.machineScreenData.values' => ['required_with:designTypes.*.details.machineScreenData', 'array:designName,fileExtension,currentStitchCount,totalStitchCount,needle,areaMm,colorCount,currentColorNumber,currentColorName,rpm,xPositionMm,yPositionMm,frameNumber,widthMm,heightMm,rawVisibleText,warnings,confidence,sequinUsed,beadUsed'],
+            'designTypes.*.details.machineScreenData.values.sequinUsed' => ['nullable', 'array:A,B,C,D,E,F,G,H'],
+            'designTypes.*.details.machineScreenData.values.sequinUsed.*' => ['nullable', 'integer', 'min:0'],
+            'designTypes.*.details.machineScreenData.values.beadUsed' => ['nullable', 'array:A,B,C,D,E,F,G,H'],
+            'designTypes.*.details.machineScreenData.values.beadUsed.*' => ['nullable', 'integer', 'min:0'],
             'designTypes.*.details.machineScreenData.values.designName' => ['nullable', 'string', 'max:255'],
             'designTypes.*.details.machineScreenData.values.fileExtension' => ['nullable', 'string', 'max:30'],
             'designTypes.*.details.machineScreenData.values.currentStitchCount' => ['nullable', 'integer', 'min:0'],
@@ -1185,6 +1189,7 @@ class DesignController extends Controller
             $machineScreenData = $designPropertyMode
                 ? (array_key_exists('machineScreenData', $details) ? $details['machineScreenData'] : $existingVariant?->machine_screen_data)
                 : null;
+            $machineScreenData = MachineScreenSpecifications::enabledChannels($machineScreenData, $specificationFields);
             $resolvedSpecifications = MachineScreenSpecifications::resolve($details, $machineScreenData);
 
             if ($imageEnabled && isset($details['image'])) {
