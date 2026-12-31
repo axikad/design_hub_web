@@ -9,7 +9,9 @@ use Illuminate\Support\Facades\DB;
 
 class RecoverDesignChannels extends Command
 {
-    protected $signature = 'designs:recover-channels {machine : Machine public ID} {--apply : Save the recovered counts}';
+    protected $signature = 'designs:recover-channels {machine : Machine public ID}
+        {--design= : Limit recovery to one public design ID}
+        {--apply : Save the recovered counts}';
 
     protected $description = 'Recover missing sequin and bead counts from saved machine-screen text for one machine';
 
@@ -27,16 +29,22 @@ class RecoverDesignChannels extends Command
         $checked = $changed = $unresolved = 0;
         $variants = DesignVariant::query()
             ->where('specification_mode', 'design_property')
-            ->whereHas('design', fn ($design) => $design->listed()->where(fn ($query) => $query
-                ->where('machine_id', $machine->id)
-                ->orWhere(fn ($legacy) => $legacy->whereNull('machine_id')
-                    ->whereHas('machineType', fn ($type) => $type->where('machine_id', $machine->id)))));
+            ->whereHas('design', fn ($design) => $design->listed()
+                ->when($this->option('design') !== null, fn ($query) => $query->where('public_id', $this->option('design')))
+                ->where(fn ($query) => $query
+                    ->where('machine_id', $machine->id)
+                    ->orWhere(fn ($legacy) => $legacy->whereNull('machine_id')
+                        ->whereHas('machineType', fn ($type) => $type->where('machine_id', $machine->id)))));
 
         $variants->chunkById(100, function ($batch) use ($apply, &$checked, &$changed, &$unresolved) {
             foreach ($batch as $variant) {
                 $checked++;
                 $data = $variant->machine_screen_data;
                 $text = $data['values']['rawVisibleText'] ?? '';
+                if (is_string($text)) {
+                    // Some extraction responses contain literal escape sequences in the saved text.
+                    $text = str_replace(['\r\n', '\n', '\r'], "\n", $text);
+                }
                 $recovered = [];
                 foreach (['sequinUsed' => 'Sequin', 'beadUsed' => 'Bead'] as $key => $label) {
                     if (isset($data['values'][$key])) {

@@ -537,10 +537,13 @@ class MachineDesignFormConfigApiTest extends TestCase
             ]);
         }
         [$variant, $unrelated] = $variants;
+        $variant->update(['machine_screen_data' => ['values' => ['rawVisibleText' => str_replace("\n", '\n', $text)]]]);
         $args = ['machine' => $machine->public_id];
+        $this->artisan('designs:recover-channels', $args + ['--design' => $unrelated->design->public_id, '--apply' => true])
+            ->expectsOutputToContain('Checked 0 variants')->assertSuccessful();
         $this->artisan('designs:recover-channels', $args)->assertSuccessful();
         $this->assertArrayNotHasKey('sequinUsed', $variant->refresh()->machine_screen_data['values']);
-        $this->artisan('designs:recover-channels', $args + ['--apply' => true])->assertSuccessful();
+        $this->artisan('designs:recover-channels', $args + ['--design' => $variant->design->public_id, '--apply' => true])->assertSuccessful();
         $values = $variant->refresh()->machine_screen_data['values'];
         $this->assertSame(34731, array_sum($values['sequinUsed']));
         $this->assertSame(6260, array_sum($values['beadUsed']));
