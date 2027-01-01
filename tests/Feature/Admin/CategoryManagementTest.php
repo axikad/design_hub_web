@@ -15,6 +15,26 @@ class CategoryManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_machine_filter_lists_shared_categories_once_and_respects_status(): void
+    {
+        $machine = Machine::query()->create(['name' => 'Beads']);
+        $types = collect(['Beads', 'Laser'])->map(fn ($name) => MachineType::query()->create([
+            'machine_id' => $machine->id, 'name' => $name,
+        ]));
+        $category = DesignCategory::query()->create(['name' => 'Floral', 'is_active' => true]);
+        $category->machineTypes()->attach($types->pluck('id')->all());
+        DesignCategory::query()->create(['name' => 'Other', 'is_active' => true]);
+        DesignCategory::query()->create(['name' => 'Hidden', 'is_active' => false])->machineTypes()->attach($types->first());
+
+        $this->actingAs(User::factory()->superAdmin()->create())
+            ->get(route('admin.categories.index', ['machine' => $machine->public_id, 'status' => 'active']))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('filters.machine', $machine->public_id)
+                ->has('categories.data', 1)
+                ->where('categories.data.0.id', $category->public_id));
+    }
+
     public function test_admin_can_create_and_update_category_machine_type_compatibility(): void
     {
         $admin = User::factory()->superAdmin()->create();

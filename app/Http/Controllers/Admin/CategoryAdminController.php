@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Design;
 use App\Models\DesignCategory;
 use App\Models\DesignType;
+use App\Models\Machine;
 use App\Models\MachineType;
 use App\Services\SortOrderService;
 use Illuminate\Http\RedirectResponse;
@@ -23,9 +24,14 @@ class CategoryAdminController extends Controller
     {
         $search = trim((string) $request->string('search'));
         $status = (string) $request->string('status');
+        $machine = trim((string) $request->string('machine'));
 
         $categories = DesignCategory::query()
             ->withCount(['types', 'machineTypes', 'designs'])
+            ->when($machine !== '', fn ($query) => $query->whereHas(
+                'machineTypes.machine',
+                fn ($machines) => $machines->where('public_id', $machine),
+            ))
             ->when($search !== '', fn ($query) => $query->where(function ($searchQuery) use ($search) {
                 $searchQuery
                     ->where('name', 'like', "%{$search}%")
@@ -49,7 +55,10 @@ class CategoryAdminController extends Controller
 
         return Inertia::render('admin/categories/index', [
             'categories' => $categories,
+            'machines' => Machine::query()->orderBy('name')->get(['public_id', 'name'])
+                ->map(fn (Machine $item) => ['id' => $item->public_id, 'name' => $item->name]),
             'filters' => [
+                'machine' => $machine,
                 'search' => $search,
                 'status' => $status,
             ],

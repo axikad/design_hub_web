@@ -28,7 +28,8 @@ type Row = {
 };
 type Props = {
     categories: { data: Row[]; from: number | null; links: { url: string | null; label: string; active: boolean }[] };
-    filters: { search: string; status: string };
+    machines: { id: string; name: string }[];
+    filters: { search: string; status: string; machine: string };
 };
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -36,14 +37,15 @@ const breadcrumbs: BreadcrumbItem[] = [
     { title: 'Categories', href: '/admin/categories' },
 ];
 
-export default function AdminCategoriesIndex({ categories, filters }: Props) {
+export default function AdminCategoriesIndex({ categories, machines, filters }: Props) {
     const permissions = usePage<SharedData>().props.auth.permissions ?? [];
     const canCreate = permissions.includes('categories.create');
     const canUpdate = permissions.includes('categories.update');
     const canDelete = permissions.includes('categories.delete');
     const [search, setSearch] = useState(filters.search);
     const [status, setStatus] = useState(filters.status || 'all');
-    const canReorder = canUpdate && !filters.search && !filters.status;
+    const [machine, setMachine] = useState(filters.machine || 'all');
+    const canReorder = canUpdate && !filters.search && !filters.status && !filters.machine;
     const { rows, rowDragProps, draggedId, dropTargetId } = useReorderableRows(categories.data, canReorder, (ids) =>
         router.put(route('admin.categories.reorder'), { ids, startPosition: categories.from ?? 1 }, { preserveScroll: true }),
     );
@@ -52,7 +54,11 @@ export default function AdminCategoriesIndex({ categories, filters }: Props) {
         event.preventDefault();
         router.get(
             route('admin.categories.index'),
-            { search: search || undefined, status: status === 'all' ? undefined : status },
+            {
+                search: search || undefined,
+                status: status === 'all' ? undefined : status,
+                machine: machine === 'all' ? undefined : machine,
+            },
             { preserveState: true, replace: true },
         );
     };
@@ -60,6 +66,7 @@ export default function AdminCategoriesIndex({ categories, filters }: Props) {
     const reset = () => {
         setSearch('');
         setStatus('all');
+        setMachine('all');
         router.get(route('admin.categories.index'), {}, { preserveState: true, replace: true });
     };
 
@@ -93,6 +100,19 @@ export default function AdminCategoriesIndex({ categories, filters }: Props) {
                             onClear={() => setSearch('')}
                             placeholder="Search categories..."
                         />
+                        <Select value={machine} onValueChange={setMachine}>
+                            <SelectTrigger aria-label="Filter by machine" className="h-10 rounded-xl border-slate-200 sm:w-52 dark:border-slate-700">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All machines</SelectItem>
+                                {machines.map((item) => (
+                                    <SelectItem key={item.id} value={item.id}>
+                                        {item.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                         <Select value={status} onValueChange={setStatus}>
                             <SelectTrigger className="h-10 rounded-xl border-slate-200 sm:w-40 dark:border-slate-700">
                                 <SelectValue />
