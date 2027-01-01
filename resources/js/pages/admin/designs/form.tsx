@@ -50,7 +50,52 @@ type DesignFormConfig = Record<DesignFieldKey, boolean> & {
 };
 type MachineOption = { id: string; name: string; designFormConfig: DesignFormConfig; machineTypes: MachineTypeOption[] };
 type FileTypeOption = { id: string; name: string; extension: string; machineIds: string[] };
+type Channel = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H';
+type ChannelCounts = Partial<Record<Channel, number | null>>;
+const channelKeys = ['sequinUsed', 'beadUsed'] as const;
+const channels: Channel[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+
+function ChannelRows({
+    values,
+    onChange,
+}: {
+    values: MachineScreenData['values'];
+    onChange: (key: (typeof channelKeys)[number], counts: ChannelCounts | null) => void;
+}) {
+    return (
+        <div className="mt-5 space-y-4">
+            {channelKeys.map((key) => (
+                <fieldset key={key}>
+                    <legend className="mb-2 text-sm font-semibold">{key === 'sequinUsed' ? 'Sequin Used' : 'Bead Used'}</legend>
+                    <div className="grid grid-cols-4 gap-2 sm:grid-cols-8">
+                        {channels.map((channel) => (
+                            <label key={channel} className="grid gap-1 text-sm">
+                                {channel}
+                                <Input
+                                    type="text"
+                                    inputMode="numeric"
+                                    placeholder="—"
+                                    className={inputClass}
+                                    value={values[key]?.[channel] ?? ''}
+                                    onChange={(event) => {
+                                        const text = event.target.value;
+                                        if (!/^\d*$/.test(text) || !Number.isSafeInteger(Number(text))) return;
+                                        const counts = { ...values[key], [channel]: text === '' ? null : Number(text) };
+                                        onChange(key, Object.values(counts).some((count) => count != null) ? counts : null);
+                                    }}
+                                />
+                            </label>
+                        ))}
+                    </div>
+                </fieldset>
+            ))}
+        </div>
+    );
+}
+
 type MachineScreenValues = {
+    sequinUsed?: ChannelCounts | null;
+    beadUsed?: ChannelCounts | null;
     designName: string | null;
     fileExtension: string | null;
     currentStitchCount: number | null;
@@ -74,7 +119,7 @@ type MachineScreenData = {
     model: string;
     sourceFileName: string | null;
     extractedAt: string;
-    values: MachineScreenValues;
+    values: Partial<MachineScreenValues>;
 };
 type MachineScreenResponse = {
     file: { name: string };
@@ -158,7 +203,15 @@ function onlyOption<T>(options?: T[]): T | undefined {
     return options?.length === 1 ? options[0] : undefined;
 }
 
-export default function AdminDesignForm({ design, owners, canChooseSeller, catalog, defaultDesignFormConfig, fileTypes, machineScreenExtractionEnabled }: Props) {
+export default function AdminDesignForm({
+    design,
+    owners,
+    canChooseSeller,
+    catalog,
+    defaultDesignFormConfig,
+    fileTypes,
+    machineScreenExtractionEnabled,
+}: Props) {
     const initialMachine =
         catalog.find((machine) => machine.id === design?.machineId || machine.machineTypes.some((type) => type.id === design?.machineTypeId)) ??
         onlyOption(catalog);
@@ -170,7 +223,8 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         ? (initialMachineType?.categories ?? [])
         : uniqueCategories(initialMachine?.machineTypes.flatMap((type) => type.categories) ?? []);
     const initialCategory =
-        initialCategories.find((category) => category.id === design?.categoryId) ?? (initialConfig?.category ? onlyOption(initialCategories) : undefined);
+        initialCategories.find((category) => category.id === design?.categoryId) ??
+        (initialConfig?.category ? onlyOption(initialCategories) : undefined);
     const initialFileTypes = fileTypes.filter((fileType) => fileType.machineIds.includes(initialMachine?.id ?? ''));
     const initialFileType = initialConfig?.designFileType
         ? (initialFileTypes.find((fileType) => fileType.id === design?.designFileTypeId) ?? onlyOption(initialFileTypes))
@@ -386,8 +440,16 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
         }
     };
     const reviewSavedMachineScreen = (index: number) => {
-        const saved = data.variants[index]?.machineScreenData;
-        if (saved) setMachineScreenReview({ variantIndex: index, data: saved });
+        const variant = data.variants[index];
+        setMachineScreenReview({
+            variantIndex: index,
+            data: variant.machineScreenData ?? {
+                model: 'manual',
+                sourceFileName: variant.image?.name ?? variant.imageName,
+                extractedAt: new Date().toISOString(),
+                values: {},
+            },
+        });
     };
     const updateMachineScreenReview = (key: keyof MachineScreenValues, rawValue: string, type: 'text' | 'number') => {
         setMachineScreenReview((current) => {
@@ -526,8 +588,7 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                         </div>
                         <DialogTitle className="text-left">Review machine-screen details</DialogTitle>
                         <DialogDescription className="text-left leading-6">
-                            Review only the values used in this design type's specifications. Other extracted machine data stays saved in the
-                            background.
+                            Check the counts against the image. Leave unknown channels blank and enter 0 for confirmed zeros.
                         </DialogDescription>
                     </DialogHeader>
                     {machineScreenReview ? (
@@ -537,11 +598,17 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                     <p className="font-semibold text-slate-900 dark:text-white">
                                         {machineScreenReview.data.sourceFileName ?? 'Machine-screen image'}
                                     </p>
-                                    <p className="text-xs text-slate-500">Detected with {machineScreenReview.data.model}</p>
+                                    <p className="text-xs text-slate-500">
+                                        {machineScreenReview.data.model === 'manual'
+                                            ? 'Manual entry'
+                                            : `Detected with ${machineScreenReview.data.model}`}
+                                    </p>
                                 </div>
-                                <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-                                    {Math.round((machineScreenReview.data.values.confidence ?? 0) * 100)}% confidence
-                                </span>
+                                {machineScreenReview.data.model !== 'manual' && (
+                                    <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                        {Math.round((machineScreenReview.data.values.confidence ?? 0) * 100)}% confidence
+                                    </span>
+                                )}
                             </div>
                             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                                 {machineScreenFields.map((field) => (
@@ -560,6 +627,18 @@ export default function AdminDesignForm({ design, owners, canChooseSeller, catal
                                     </div>
                                 ))}
                             </div>
+                            <ChannelRows
+                                values={machineScreenReview.data.values}
+                                onChange={(key, counts) =>
+                                    setMachineScreenReview(
+                                        (current) =>
+                                            current && {
+                                                ...current,
+                                                data: { ...current.data, values: { ...current.data.values, [key]: counts } },
+                                            },
+                                    )
+                                }
+                            />
                             {machineScreenReview.data.values.warnings?.length ? (
                                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
                                     <p className="mb-2 font-semibold">Please verify</p>
@@ -1238,7 +1317,7 @@ function VariantImageField({
             />
             <p className="text-xs text-slate-500">Select one image file. No file-size limit is applied.</p>
             <InputError message={error} />
-            {extractionEnabled ? (
+            {extractionEnabled || machineScreenData || previewUri ? (
                 <div className="mt-2 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4 dark:border-indigo-900 dark:bg-indigo-950/20">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
@@ -1272,20 +1351,31 @@ function VariantImageField({
                                 </Button>
                             </div>
                         ) : (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className="shrink-0 rounded-lg"
-                                disabled={!image || extracting}
-                                onClick={onExtract}
-                            >
-                                {extracting ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-                                {extracting ? 'Reading...' : 'Read details'}
-                            </Button>
+                            <div className="flex flex-wrap gap-2">
+                                {previewUri && (
+                                    <Button type="button" variant="outline" size="sm" disabled={extracting} onClick={onReview}>
+                                        Enter manually
+                                    </Button>
+                                )}
+                                {extractionEnabled && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="shrink-0 rounded-lg"
+                                        disabled={!image || extracting}
+                                        onClick={onExtract}
+                                    >
+                                        {extracting ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                                        {extracting ? 'Reading...' : 'Read details'}
+                                    </Button>
+                                )}
+                            </div>
                         )}
                     </div>
-                    {!machineScreenData && !image ? <p className="mt-3 text-xs text-slate-500">Select a new image to enable extraction.</p> : null}
+                    {extractionEnabled && !machineScreenData && !image ? (
+                        <p className="mt-3 text-xs text-slate-500">Select a new image to enable extraction.</p>
+                    ) : null}
                     {extractionError ? <p className="mt-3 text-xs font-medium text-red-600">{extractionError}</p> : null}
                 </div>
             ) : null}
