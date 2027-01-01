@@ -22,6 +22,7 @@ import {
     MessageSquareWarning,
     ReceiptText,
     RotateCcw,
+    RotateCw,
     ShieldCheck,
     UserRoundCheck,
 } from 'lucide-react';
@@ -388,6 +389,36 @@ function ReviewSection({
     );
 }
 
+function RotatableImage({ url, label }: { url: string; label: string }) {
+    const [rotation, setRotation] = useState(0);
+    const sideways = rotation % 180 !== 0;
+
+    return (
+        <div className="flex h-full flex-col">
+            <div className="flex items-center justify-center gap-2 border-b border-slate-200 bg-white p-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setRotation((angle) => (angle + 270) % 360)}>
+                    <RotateCcw className="size-4" /> Rotate left
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => setRotation((angle) => (angle + 90) % 360)}>
+                    <RotateCw className="size-4" /> Rotate right
+                </Button>
+            </div>
+            <div className="[container-type:size] relative min-h-0 flex-1">
+                <img
+                    src={url}
+                    alt={label}
+                    className="absolute top-1/2 left-1/2 max-w-none object-contain"
+                    style={{
+                        width: sideways ? '100cqh' : '100cqw',
+                        height: sideways ? '100cqw' : '100cqh',
+                        transform: `translate(-50%, -50%) rotate(${rotation}deg)`,
+                    }}
+                />
+            </div>
+        </div>
+    );
+}
+
 function FullPreview({ label, name, url, isPdf, details }: { label: string; name: string; url: string; isPdf: boolean; details?: ReactNode }) {
     const sectionDetails = useContext(PreviewDetails);
     return (
@@ -401,7 +432,7 @@ function FullPreview({ label, name, url, isPdf, details }: { label: string; name
                     {isPdf ? (
                         <iframe src={url} title={label} className="h-full w-full bg-white" />
                     ) : (
-                        <img src={url} alt={label} className="h-full w-full object-contain" />
+                        <RotatableImage key={url} url={url} label={label} />
                     )}
                 </div>
                 <aside className="grid content-start gap-4 overflow-y-auto rounded-xl bg-slate-50 p-4 sm:grid-cols-2 md:grid-cols-1">
