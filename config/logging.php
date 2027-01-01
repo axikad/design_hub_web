@@ -65,6 +65,15 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'design_timing' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/design-timing.log'),
+            'level' => 'info',
+            'days' => env('LOG_DAILY_DAYS', 14),
+            'permission' => 0600,
+            'locking' => true,
+        ],
+
         'daily' => [
             'driver' => 'daily',
             'path' => storage_path('logs/laravel.log'),

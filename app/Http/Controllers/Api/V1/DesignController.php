@@ -18,6 +18,7 @@ use App\Services\PurchaseAccessService;
 use App\Services\SellerKycService;
 use App\Services\UploadService;
 use App\Support\ApiResponse;
+use App\Support\DesignTiming;
 use App\Support\MachineDesignFormConfig;
 use App\Support\MachineScreenSpecifications;
 use App\Support\Pagination;
@@ -223,29 +224,54 @@ class DesignController extends Controller
 
     public function validateBeforeUpload(Request $request, ?string $designId = null): JsonResponse
     {
-        $design = $designId === null ? null : $this->editableDesign($request, $designId);
+        if ($designId === null) {
+            $timing = new DesignTiming('preflight', $request->user()->id);
+            $success = false;
+            try {
+                $timing->measure('validate_payload', fn () => $this->validatedDesignPayload($request));
+                $timing->measure('seller_eligibility', fn () => $this->sellerKyc->ensureCanAddDesign($request->user()->loadMissing('sellerProfile.payoutAccount')));
+                $success = true;
+
+                return ApiResponse::data(['valid' => true]);
+            } finally {
+                $timing->finish($success);
+            }
+        }
+        $design = $this->editableDesign($request, $designId);
         if ($design instanceof JsonResponse) {
             return $design;
         }
 
         $this->validatedDesignPayload($request, $design);
-        if ($design === null) {
-            $this->sellerKyc->ensureCanAddDesign($request->user()->loadMissing('sellerProfile.payoutAccount'));
-        }
 
         return ApiResponse::data(['valid' => true]);
     }
 
     public function store(Request $request)
     {
-        $seller = $request->user()->loadMissing('sellerProfile.payoutAccount');
-        $validated = $this->validatedDesignPayload($request);
-        $this->sellerKyc->ensureCanAddDesign($seller);
-        $publicationStatus = Design::PUBLICATION_PUBLISHED;
-        $this->validateStoredPreviewUniqueness($validated['images']);
+        $timing = new DesignTiming('create', $request->user()->id);
+        $success = false;
+        try {
+            $response = $this->createDesign($request, $timing);
+            $success = true;
 
-        $design = DB::transaction(function () use ($request, $validated, $publicationStatus) {
-            $design = Design::query()->create([
+            return $response;
+        } finally {
+            $timing->finish($success);
+        }
+    }
+
+    private function createDesign(Request $request, DesignTiming $timing): JsonResponse
+    {
+        $seller = $timing->measure('load_seller', fn () => $request->user()->loadMissing('sellerProfile.payoutAccount'));
+        $validated = $timing->measure('validate_payload', fn () => $this->validatedDesignPayload($request));
+        $timing->addContext(['previews' => count($validated['images']), 'files' => count($validated['files']), 'variants' => count($validated['variants'])]);
+        $timing->measure('seller_eligibility', fn () => $this->sellerKyc->ensureCanAddDesign($seller));
+        $publicationStatus = Design::PUBLICATION_PUBLISHED;
+        $timing->measure('duplicate_check', fn () => $this->validateStoredPreviewUniqueness($validated['images'], timing: $timing));
+
+        $design = $timing->measure('database_transaction', fn () => DB::transaction(function () use ($request, $validated, $publicationStatus, $timing) {
+            $design = $timing->measure('insert_design', fn () => Design::query()->create([
                 'user_id' => $request->user()->id,
                 'design_type_id' => $validated['design_type_id'],
                 'design_file_type_id' => $validated['design_file_type_id'],
@@ -266,25 +292,26 @@ class DesignController extends Controller
                 'preview_path' => $validated['preview_path'],
                 'stitch_path' => $validated['stitch_path'],
                 'file_name' => $validated['fileName'],
-            ]);
+            ]));
 
-            $design->variants()->createMany($validated['variants']);
+            $timing->measure('insert_variants', fn () => $design->variants()->createMany($validated['variants']));
 
             return $design;
-        });
+        }));
 
-        $design->load(['owner', 'type.category', 'fileType', 'variants.type']);
-        $this->watermarks->syncDesign($design);
-        $design->refresh();
-        $this->imageMatching->syncDesign($design);
+        $timing->addContext(['design' => $design->public_id]);
+        $timing->measure('load_relations', fn () => $design->load(['owner', 'type.category', 'fileType', 'variants.type']));
+        $timing->measure('watermark', fn () => $this->watermarks->syncDesign($design));
+        $timing->measure('refresh_design', fn () => $design->refresh());
+        $timing->measure('image_index', fn () => $this->imageMatching->syncDesign($design, $timing));
 
-        return ApiResponse::data(
+        return $timing->measure('response', fn () => ApiResponse::data(
             (new DesignResource($design))->resolve($request),
             201,
             $design->publication_status === Design::PUBLICATION_DRAFT
                 ? 'Design saved as a draft. Complete KYC before publishing it.'
                 : 'Design created successfully.',
-        );
+        ));
     }
 
     public function publish(Request $request, string $designId)
@@ -382,7 +409,7 @@ class DesignController extends Controller
     }
 
     /** @param list<array{path: string}> $images */
-    private function validateStoredPreviewUniqueness(array $images, ?Design $ignore = null): void
+    private function validateStoredPreviewUniqueness(array $images, ?Design $ignore = null, ?DesignTiming $timing = null): void
     {
         // Keep compatibility with legacy clients and contract fixtures that can
         // submit an upload URL before its local file has been materialized.
@@ -398,7 +425,7 @@ class DesignController extends Controller
         }
 
         try {
-            $this->imageMatching->assertStoredImagesAreUnique($images, $ignore);
+            $this->imageMatching->assertStoredImagesAreUnique($images, $ignore, $timing);
         } catch (DuplicateDesignImageException $exception) {
             $match = $exception->matchedDesignId ? ' Existing design: '.$exception->matchedDesignId.'.' : '';
 

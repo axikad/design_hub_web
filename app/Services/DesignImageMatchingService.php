@@ -7,6 +7,7 @@ use App\Exceptions\ImageMatchingUnavailableException;
 use App\Models\Design;
 use App\Models\DesignImageFingerprint;
 use App\Models\SiteSetting;
+use App\Support\DesignTiming;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -21,19 +22,21 @@ class DesignImageMatchingService
     ) {}
 
     /** @param list<array{path: string}> $images */
-    public function assertStoredImagesAreUnique(array $images, ?Design $ignore = null): void
+    public function assertStoredImagesAreUnique(array $images, ?Design $ignore = null, ?DesignTiming $timing = null): void
     {
         $seen = [];
 
-        foreach ($images as $image) {
-            $fingerprint = $this->fingerprints->fromPublicPath($image['path']);
+        foreach ($images as $index => $image) {
+            $read = fn () => $this->fingerprints->fromPublicPath($image['path']);
+            $fingerprint = $timing ? $timing->measure("duplicate_fingerprint.{$index}", $read) : $read();
 
             if (isset($seen[$fingerprint['sha256']])) {
                 throw new DuplicateDesignImageException(100);
             }
 
             $seen[$fingerprint['sha256']] = true;
-            $this->assertFingerprintIsUnique($fingerprint, $ignore);
+            $check = fn () => $this->assertFingerprintIsUnique($fingerprint, $ignore, $timing);
+            $timing ? $timing->measure("duplicate_match.{$index}", $check) : $check();
         }
     }
 
@@ -95,14 +98,15 @@ class DesignImageMatchingService
         ];
     }
 
-    public function syncDesign(Design $design): void
+    public function syncDesign(Design $design, ?DesignTiming $timing = null): void
     {
         $design->loadMissing(['machine', 'machineType.machine']);
         $design->imageFingerprints()->delete();
 
         foreach ($this->designImages($design) as $index => $image) {
             try {
-                $fingerprint = $this->fingerprints->fromPublicPath($image['path']);
+                $read = fn () => $this->fingerprints->fromPublicPath($image['path']);
+                $fingerprint = $timing ? $timing->measure("fingerprint.{$index}", $read) : $read();
                 $record = $design->imageFingerprints()->create([
                     'image_index' => $index,
                     'image_path' => $image['path'],
@@ -118,8 +122,9 @@ class DesignImageMatchingService
 
                 if ($this->aiSearchEnabled()) {
                     try {
+                        $embed = fn () => $this->embeddings->embedImage($fingerprint['contents'], $fingerprint['mime']);
                         $record->update([
-                            'embedding' => $this->embeddings->embedImage($fingerprint['contents'], $fingerprint['mime']),
+                            'embedding' => $timing ? $timing->measure("gemini_embedding.{$index}", $embed) : $embed(),
                             'embedding_status' => 'ready',
                             'embedding_error' => null,
                         ]);
@@ -153,7 +158,7 @@ class DesignImageMatchingService
     }
 
     /** @param array{sha256: string, perceptual_hash: string, contents: string, mime: string} $fingerprint */
-    private function assertFingerprintIsUnique(array $fingerprint, ?Design $ignore): void
+    private function assertFingerprintIsUnique(array $fingerprint, ?Design $ignore, ?DesignTiming $timing = null): void
     {
         $exactMatch = DesignImageFingerprint::query()
             ->where('sha256', $fingerprint['sha256'])
@@ -170,7 +175,8 @@ class DesignImageMatchingService
 
         if ($this->aiSearchEnabled()) {
             try {
-                $vector = $this->embeddings->embedImage($fingerprint['contents'], $fingerprint['mime']);
+                $embed = fn () => $this->embeddings->embedImage($fingerprint['contents'], $fingerprint['mime']);
+                $vector = $timing ? $timing->measure('duplicate_gemini_embedding', $embed) : $embed();
                 $match = collect($this->databaseEmbeddingMatches(
                     $vector,
                     [],

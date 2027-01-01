@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Services\UploadService;
 use App\Support\ApiResponse;
+use App\Support\DesignTiming;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -14,18 +15,19 @@ class UploadController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
-            'file' => ['required', 'file'],
-        ]);
-
+        $timing = new DesignTiming('upload', $request->user()->id);
+        $success = false;
         try {
-            $upload = $this->uploads->store($request->user(), $request->file('file'));
+            $timing->measure('validate_file', fn () => $request->validate(['file' => ['required', 'file']]));
+            $upload = $this->uploads->store($request->user(), $request->file('file'), $timing);
+            $response = ApiResponse::data(['url' => $this->uploads->publicUrl($upload)], 201, 'File uploaded successfully.');
+            $success = true;
+
+            return $response;
         } catch (\InvalidArgumentException $exception) {
             throw ValidationException::withMessages(['file' => $exception->getMessage()]);
+        } finally {
+            $timing->finish($success);
         }
-
-        return ApiResponse::data([
-            'url' => $this->uploads->publicUrl($upload),
-        ], 201, 'File uploaded successfully.');
     }
 }

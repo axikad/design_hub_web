@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Design;
 use App\Models\Upload;
 use App\Models\User;
+use App\Support\DesignTiming;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -13,7 +14,7 @@ class UploadService
 {
     public function __construct(private readonly ImageThumbnailService $thumbnails) {}
 
-    public function store(User $user, UploadedFile $file): Upload
+    public function store(User $user, UploadedFile $file, ?DesignTiming $timing = null): Upload
     {
         $mime = (string) $file->getMimeType();
         $size = $file->getSize() ?: 0;
@@ -24,13 +25,16 @@ class UploadService
 
         $disk = $kind === 'photo' ? 'public' : 'local';
         $folder = $kind === 'photo' ? 'previews' : 'stitch';
-        $path = $file->store($folder.'/'.$user->public_id, $disk);
+        $timing?->addContext(['kind' => $kind, 'bytes' => $size]);
+        $store = fn () => $file->store($folder.'/'.$user->public_id, $disk);
+        $path = $timing ? $timing->measure('store_file', $store) : $store();
 
         if ($kind === 'photo') {
-            $this->thumbnails->ensure($path);
+            $thumbnail = fn () => $this->thumbnails->ensure($path);
+            $timing ? $timing->measure('thumbnail', $thumbnail) : $thumbnail();
         }
 
-        return Upload::query()->create([
+        $save = fn () => Upload::query()->create([
             'user_id' => $user->id,
             'disk' => $disk,
             'path' => $path,
@@ -39,6 +43,8 @@ class UploadService
             'mime' => $mime,
             'size_bytes' => $size,
         ]);
+
+        return $timing ? $timing->measure('upload_record', $save) : $save();
     }
 
     public function publicUrl(Upload $upload): string
