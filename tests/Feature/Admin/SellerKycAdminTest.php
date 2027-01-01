@@ -16,6 +16,43 @@ class SellerKycAdminTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_pending_corrections_preserve_review_status_and_log_the_admin(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+        $profile = SellerProfile::query()->create([
+            'user_id' => User::factory()->create()->id, 'kyc_status' => 'under_review', 'gst_registered' => true,
+        ]);
+        $identity = [
+            'sellerType' => 'individual', 'legalName' => 'Test Seller', 'pan' => 'ABCDE1234F',
+            'birthOrIncorporationDate' => '1990-01-01',
+        ];
+        $this->actingAs($admin);
+        $url = route('admin.seller-kyc.sections.correct', [$profile, 'identity']);
+        $this->patch($url, ['pan' => 'ABCDE1234'] + $identity)->assertSessionHasErrors('pan');
+        $this->patch($url, $identity)->assertSessionHasNoErrors();
+        $this->assertSame('234F', $profile->refresh()->pan_last_four);
+        $this->assertSame($identity['pan'], $profile->pan_encrypted);
+        $this->assertNotSame($identity['pan'], $profile->getRawOriginal('pan_encrypted'));
+        $this->assertSame('under_review', $profile->kyc_status);
+        $this->assertSame($admin->id, $profile->events()->firstOrFail()->actor_id);
+        $this->assertNull($profile->events()->firstOrFail()->note);
+        $this->put(route('admin.seller-kyc.sections.review', [$profile, 'identity']), ['status' => 'approved']);
+        $this->patch($url, $identity)->assertSessionHasErrors('section');
+        $this->patch(route('admin.seller-kyc.sections.correct', [$profile, 'address']), [
+            'addressLine1' => 'Main Road', 'city' => 'Surat', 'taxStateCode' => '24', 'postalCode' => '395001',
+        ])->assertSessionHasNoErrors();
+        $this->patch(route('admin.seller-kyc.sections.correct', [$profile, 'bank']), [
+            'accountHolderName' => 'Test Seller', 'accountNumber' => '00123456', 'confirmAccountNumber' => '00123456',
+            'ifsc' => 'ABCD0123456',
+        ])->assertSessionHasNoErrors();
+        $this->patch(route('admin.seller-kyc.sections.correct', [$profile, 'gst']), ['gstin' => '24ABCDE1234F1Z5'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('3456', $profile->payoutAccount->account_number_last_four);
+        $this->assertSame('24', $profile->user->tax_state_code);
+        $this->assertSame('24ABCDE1234F1Z5', $profile->user->gstin);
+        $this->assertSame('approved', $profile->refresh()->kyc_section_reviews['identity']['status']);
+    }
+
     public function test_repeated_kyc_decisions_only_notify_on_status_changes(): void
     {
         $this->seed(\Database\Seeders\NotificationTemplateSeeder::class);

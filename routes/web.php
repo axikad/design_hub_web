@@ -135,6 +135,9 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('admin/seller-kyc/{sellerKyc}/declaration/reset', [SellerKycAdminController::class, 'resetDeclaration'])->middleware('permission:seller_kyc.update')->name('admin.seller-kyc.declaration.reset');
     Route::get('admin/seller-kyc/{sellerKyc}', [SellerKycAdminController::class, 'show'])->middleware('permission:seller_kyc.read')->name('admin.seller-kyc.show');
     Route::put('admin/seller-kyc/{sellerKyc}/review', [SellerKycAdminController::class, 'review'])->middleware('permission:seller_kyc.update')->name('admin.seller-kyc.review');
+    Route::patch('admin/seller-kyc/{sellerKyc}/sections/{section}', [SellerKycAdminController::class, 'correctSection'])
+        ->whereIn('section', ['identity', 'address', 'bank', 'gst'])
+        ->middleware('permission:seller_kyc.update')->name('admin.seller-kyc.sections.correct');
     Route::put('admin/seller-kyc/{sellerKyc}/sections/{section}', [SellerKycAdminController::class, 'reviewSection'])->middleware('permission:seller_kyc.update')->name('admin.seller-kyc.sections.review');
     Route::get('admin/payout-change-requests/{payoutChangeRequest}/proof', [SellerPayoutChangeRequestAdminController::class, 'preview'])->middleware('permission:seller_kyc.read')->name('admin.payout-change-requests.proof');
     Route::put('admin/payout-change-requests/{payoutChangeRequest}/approve', [SellerPayoutChangeRequestAdminController::class, 'approve'])->middleware('permission:seller_kyc.update')->name('admin.payout-change-requests.approve');

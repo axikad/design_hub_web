@@ -7,7 +7,10 @@ use App\Models\CreatorInvoiceAuthorization;
 use App\Models\SellerKycDocument;
 use App\Models\SellerProfile;
 use App\Services\SellerKycService;
+use App\Services\BuyerBillingService;
 use App\Services\SellerDeclarationService;
+use App\Support\IndiaGstState;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -74,6 +77,9 @@ class SellerKycAdminController extends Controller
         return Inertia::render('admin/seller-kyc/show', ['profile' => [
             'id' => $sellerKyc->id, 'status' => $sellerKyc->kyc_status, 'reviewNote' => $sellerKyc->review_note,
             'sectionReviews' => $this->sectionReviews($sellerKyc),
+            'canCorrect' => request()->user()->hasPermission('seller_kyc.update')
+                && in_array($sellerKyc->kyc_status, ['submitted', 'under_review', 'needs_action'], true),
+            'states' => IndiaGstState::all(),
             'declaration' => SellerDeclarationService::details($sellerKyc, true) + [
                 'resetToken' => request()->user()->hasPermission('seller_kyc.update')
                     ? SellerDeclarationService::resetToken($sellerKyc) : null,
@@ -145,6 +151,100 @@ class SellerKycAdminController extends Controller
         });
 
         return back()->with('success', 'Seller KYC status updated.');
+    }
+
+    public function correctSection(Request $request, SellerProfile $sellerKyc, string $section, BuyerBillingService $billing): RedirectResponse
+    {
+        $rules = match ($section) {
+            'identity' => [
+                'sellerType' => ['required', Rule::in(['individual', 'sole_proprietor', 'partnership', 'llp', 'company', 'other'])],
+                'legalName' => ['required', 'string', 'max:160'],
+                'businessName' => ['nullable', 'string', 'max:160'],
+                'pan' => ['required', 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]$/'],
+                'birthOrIncorporationDate' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            ],
+            'address' => [
+                'addressLine1' => ['required', 'string', 'max:255'],
+                'addressLine2' => ['nullable', 'string', 'max:255'],
+                'city' => ['required', 'string', 'max:100'],
+                'taxStateCode' => ['required', Rule::in(IndiaGstState::codes())],
+                'postalCode' => ['required', 'regex:/^[1-9][0-9]{5}$/'],
+            ],
+            'bank' => [
+                'accountHolderName' => ['required', 'string', 'max:160'],
+                'accountNumber' => ['required', 'regex:/^[0-9]{6,20}$/'],
+                'confirmAccountNumber' => ['required', 'same:accountNumber'],
+                'ifsc' => ['required', 'regex:/^[A-Z]{4}0[A-Z0-9]{6}$/'],
+                'bankName' => ['nullable', 'string', 'max:160'],
+                'upiId' => ['nullable', 'string', 'max:160', 'regex:/^[A-Za-z0-9._-]{2,100}@[A-Za-z0-9.-]{2,64}$/'],
+            ],
+            'gst' => ['gstin' => ['required', 'regex:/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]$/']],
+        };
+        $data = $request->validate($rules);
+
+        DB::transaction(function () use ($sellerKyc, $section, $data, $request, $billing) {
+            $profile = SellerProfile::query()->lockForUpdate()->findOrFail($sellerKyc->id);
+            if (! in_array($profile->kyc_status, ['submitted', 'under_review', 'needs_action'], true)
+                || $this->sectionReviews($profile)[$section]['status'] !== 'pending') {
+                throw ValidationException::withMessages(['section' => 'Only pending sections can be edited. Refresh this record.']);
+            }
+            $updates = match ($section) {
+                'identity' => [
+                    'seller_type' => $data['sellerType'], 'legal_name' => $data['legalName'],
+                    'business_name' => $data['businessName'] ?? null,
+                    'birth_or_incorporation_date' => $data['birthOrIncorporationDate'],
+                    'pan_encrypted' => $data['pan'], 'pan_last_four' => substr($data['pan'], -4),
+                    'pan_verification_status' => 'unverified',
+                ],
+                'address' => [
+                    'tax_state_code' => $data['taxStateCode'],
+                    'address_encrypted' => [
+                        'addressLine1' => $data['addressLine1'], 'addressLine2' => $data['addressLine2'] ?? null,
+                        'city' => $data['city'], 'postalCode' => $data['postalCode'],
+                    ],
+                ],
+                'gst' => ['gstin' => $data['gstin'], 'gstin_verification_status' => 'unverified'],
+                'bank' => [],
+            };
+            if ($section === 'gst' && ! $profile->gst_registered) {
+                throw ValidationException::withMessages(['section' => 'The seller must declare GST registration first.']);
+            }
+            if ($section === 'gst' && config('designhub.seller_kyc_strict_identity_validation', false)
+                && (! $billing->isValidGstin($data['gstin']) || ! str_starts_with($data['gstin'], (string) $profile->tax_state_code))) {
+                throw ValidationException::withMessages(['gstin' => 'Enter a valid GSTIN matching the selected state.']);
+            }
+            if ($profile->gst_registered && $section !== 'bank') {
+                $signed = $profile->currentInvoiceAuthorization()->first();
+                if ($signed?->hasSignature() && (
+                    ($updates['legal_name'] ?? $profile->legal_name) !== $profile->legal_name
+                    || (array_key_exists('business_name', $updates) && $updates['business_name'] !== $profile->business_name)
+                    || ($updates['tax_state_code'] ?? $profile->tax_state_code) !== $profile->tax_state_code
+                    || ($updates['gstin'] ?? $profile->gstin) !== $profile->gstin
+                )) {
+                    throw ValidationException::withMessages(['section' => 'Request a correction from the seller so they can sign the updated GST authorization.']);
+                }
+            }
+            if ($section === 'bank') {
+                $bank = $profile->payoutAccount()->lockForUpdate()->first();
+                if ($bank?->verification_status === 'verified' || $profile->payoutChangeRequests()->where('status', 'pending')->exists()) {
+                    throw ValidationException::withMessages(['section' => 'Use the payout change review for this bank account.']);
+                }
+                $profile->payoutAccount()->updateOrCreate([], [
+                    'account_holder_name' => $data['accountHolderName'], 'bank_name' => $data['bankName'] ?? null,
+                    'account_number_encrypted' => $data['accountNumber'], 'account_number_last_four' => substr($data['accountNumber'], -4),
+                    'ifsc_encrypted' => $data['ifsc'], 'upi_id_encrypted' => $data['upiId'] ?? null,
+                    'verification_status' => 'unverified', 'verified_at' => null, 'provider_reference' => null,
+                ]);
+            } else {
+                $profile->update($updates);
+                if ($section === 'address' || $section === 'gst') {
+                    $profile->user->update($section === 'address' ? ['tax_state_code' => $data['taxStateCode']] : ['gstin' => $data['gstin']]);
+                }
+            }
+            $this->kyc->event($profile, $request->user(), "section_{$section}_corrected", 'pending', 'pending');
+        });
+
+        return back()->with('success', 'Details saved. Review and approve this section separately.');
     }
 
     public function reviewSection(Request $request, SellerProfile $sellerKyc, string $section): RedirectResponse

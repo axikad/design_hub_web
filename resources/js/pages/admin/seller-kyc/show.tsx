@@ -3,6 +3,7 @@ import { ConfirmDelete } from '@/components/admin/confirm-delete';
 import { AdminPageHeader } from '@/components/admin/page-header';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -24,7 +25,7 @@ import {
     ShieldCheck,
     UserRoundCheck,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 
 type KycDocument = {
     id: string;
@@ -65,6 +66,8 @@ type InvoiceAuthorization = {
 };
 
 type Profile = {
+    canCorrect: boolean;
+    states: Record<string, string>;
     id: number;
     status: string;
     reviewNote: string | null;
@@ -81,7 +84,14 @@ type Profile = {
     invoiceAuthorization: InvoiceAuthorization;
     declaration: { text: string; signed: boolean; acceptedAt: string | null; previewUrl: string | null; resetToken: string | null };
     address: { addressLine1?: string; addressLine2?: string; city?: string; postalCode?: string };
-    bank: { accountHolderName: string | null; accountNumber: string | null; ifsc: string | null; bankName: string | null; upiId: string | null; status: string | null };
+    bank: {
+        accountHolderName: string | null;
+        accountNumber: string | null;
+        ifsc: string | null;
+        bankName: string | null;
+        upiId: string | null;
+        status: string | null;
+    };
     payoutChangeRequest: PayoutChangeRequest | null;
     payoutHistory: Array<{ id: string; bankName: string | null; lastFour: string | null; replacedAt: string | null }>;
     documents: KycDocument[];
@@ -203,13 +213,137 @@ function SectionDecision({ profileId, section, review }: { profileId: number; se
     );
 }
 
+const PreviewDetails = createContext<ReactNode>(null);
+
+function EditSection({ profile, section }: { profile: Profile; section: Exclude<KycSection, 'declaration'> }) {
+    const [open, setOpen] = useState(false);
+    const sections: Record<string, Record<string, [string, string | null | undefined]>> = {
+        identity: {
+            sellerType: ['Seller type', profile.sellerType],
+            legalName: ['Legal name', profile.legalName],
+            businessName: ['Business name', profile.businessName],
+            pan: ['PAN', profile.pan],
+            birthOrIncorporationDate: ['Date of birth / incorporation', profile.birthOrIncorporationDate],
+        },
+        address: {
+            addressLine1: ['Address line 1', profile.address.addressLine1],
+            addressLine2: ['Address line 2', profile.address.addressLine2],
+            city: ['City', profile.address.city],
+            taxStateCode: ['State', profile.taxStateCode],
+            postalCode: ['PIN code', profile.address.postalCode],
+        },
+        bank: {
+            accountHolderName: ['Account holder', profile.bank.accountHolderName],
+            accountNumber: ['Account number', profile.bank.accountNumber],
+            confirmAccountNumber: ['Confirm account number', ''],
+            ifsc: ['IFSC', profile.bank.ifsc],
+            bankName: ['Bank', profile.bank.bankName],
+            upiId: ['UPI ID', profile.bank.upiId],
+        },
+        gst: { gstin: ['GSTIN', profile.gstin] },
+    };
+    const fields = sections[section];
+    const form = useForm<Record<string, string>>(Object.fromEntries(Object.entries(fields).map(([key, [, value]]) => [key, value ?? ''])));
+    const label = { identity: 'Edit PAN & identity', address: 'Edit address', bank: 'Edit bank details', gst: 'Edit GSTIN' }[section];
+    const sellerTypes = ['individual', 'sole_proprietor', 'partnership', 'llp', 'company', 'other'];
+    return (
+        <Dialog
+            open={open}
+            onOpenChange={(next) => {
+                if (form.processing) return;
+                form.clearErrors();
+                form.setData(Object.fromEntries(Object.entries(fields).map(([key, [, value]]) => [key, value ?? ''])));
+                setOpen(next);
+            }}
+        >
+            <DialogTrigger asChild>
+                <Button type="button" variant="outline" size="sm">
+                    {label}
+                </Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl">
+                <DialogHeader>
+                    <DialogTitle>{label}</DialogTitle>
+                    <DialogDescription>Compare the details with the seller’s document. Saving keeps this section pending.</DialogDescription>
+                </DialogHeader>
+                <form
+                    className="space-y-4"
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        form.patch(route('admin.seller-kyc.sections.correct', [profile.id, section]), {
+                            preserveScroll: true,
+                            onSuccess: () => setOpen(false),
+                        });
+                    }}
+                >
+                    {Object.entries(fields).map(([key, [name]]) => (
+                        <div key={key} className="space-y-1.5">
+                            <Label htmlFor={key}>{name}</Label>
+                            {key === 'sellerType' || key === 'taxStateCode' ? (
+                                <select
+                                    id={key}
+                                    className="bg-background h-10 w-full rounded-md border px-3 text-sm"
+                                    value={form.data[key]}
+                                    onChange={(event) => form.setData(key, event.target.value)}
+                                >
+                                    <option value="">Select {name.toLowerCase()}</option>
+                                    {key === 'sellerType'
+                                        ? sellerTypes.map((type) => (
+                                              <option key={type} value={type}>
+                                                  {title(type)}
+                                              </option>
+                                          ))
+                                        : Object.entries(profile.states).map(([code, state]) => (
+                                              <option key={code} value={code}>
+                                                  {state} ({code})
+                                              </option>
+                                          ))}
+                                </select>
+                            ) : (
+                                <Input
+                                    id={key}
+                                    type={key === 'birthOrIncorporationDate' ? 'date' : 'text'}
+                                    value={form.data[key]}
+                                    onChange={(event) =>
+                                        form.setData(
+                                            key,
+                                            ['pan', 'ifsc', 'gstin'].includes(key) ? event.target.value.toUpperCase() : event.target.value,
+                                        )
+                                    }
+                                    aria-invalid={Boolean(form.errors[key])}
+                                />
+                            )}
+                            {form.errors[key] && (
+                                <p role="alert" className="text-sm text-rose-700">
+                                    {form.errors[key]}
+                                </p>
+                            )}
+                        </div>
+                    ))}
+                    {form.errors.section && (
+                        <p role="alert" className="text-sm text-rose-700">
+                            {form.errors.section}
+                        </p>
+                    )}
+                    <div className="flex justify-end gap-2">
+                        <Button type="button" variant="outline" disabled={form.processing} onClick={() => setOpen(false)}>
+                            Cancel
+                        </Button>
+                        <Button disabled={form.processing}>Save changes</Button>
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 function ReviewSection({
     title: heading,
     description,
     icon: Icon,
     fields,
     document,
-    profileId,
+    profile,
     section,
     review,
 }: {
@@ -218,8 +352,8 @@ function ReviewSection({
     icon: typeof UserRoundCheck;
     fields: ReactNode;
     document: ReactNode;
-    profileId: number;
-    section: KycSection;
+    profile: Profile;
+    section: Exclude<KycSection, 'declaration'>;
     review: SectionReview;
 }) {
     return (
@@ -234,13 +368,47 @@ function ReviewSection({
                         <p className="mt-1 text-sm text-slate-500">{description}</p>
                     </div>
                 </div>
-                <SectionDecision profileId={profileId} section={section} review={review} />
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                    {profile.canCorrect &&
+                        review.status === 'pending' &&
+                        (section !== 'gst' || profile.gstRegistered) &&
+                        (section !== 'bank' || (!profile.payoutChangeRequest && profile.bank.status !== 'verified')) && (
+                            <EditSection profile={profile} section={section} />
+                        )}
+                    <SectionDecision profileId={profile.id} section={section} review={review} />
+                </div>
             </div>
             <div className="space-y-5 p-5 sm:p-6">
                 <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">{fields}</div>
-                <div className="border-t border-slate-100 pt-5">{document}</div>
+                <PreviewDetails.Provider value={fields}>
+                    <div className="border-t border-slate-100 pt-5">{document}</div>
+                </PreviewDetails.Provider>
             </div>
         </section>
+    );
+}
+
+function FullPreview({ label, name, url, isPdf, details }: { label: string; name: string; url: string; isPdf: boolean; details?: ReactNode }) {
+    const sectionDetails = useContext(PreviewDetails);
+    return (
+        <DialogContent className="h-[94dvh] max-w-[96vw] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden rounded-2xl p-4 sm:max-w-[96vw]">
+            <DialogHeader className="pr-8">
+                <DialogTitle>{label}</DialogTitle>
+                <DialogDescription className="truncate">{name}</DialogDescription>
+            </DialogHeader>
+            <div className="grid min-h-0 grid-rows-[minmax(0,1fr)_minmax(0,32%)] gap-4 md:grid-cols-[minmax(0,1fr)_18rem] md:grid-rows-1">
+                <div className="min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                    {isPdf ? (
+                        <iframe src={url} title={label} className="h-full w-full bg-white" />
+                    ) : (
+                        <img src={url} alt={label} className="h-full w-full object-contain" />
+                    )}
+                </div>
+                <aside className="grid content-start gap-4 overflow-y-auto rounded-xl bg-slate-50 p-4 sm:grid-cols-2 md:grid-cols-1">
+                    {details ?? sectionDetails}
+                </aside>
+            </div>
+        </DialogContent>
     );
 }
 
@@ -291,19 +459,7 @@ function DocumentReview({
                         </button>
                     </DialogTrigger>
                 </div>
-                <DialogContent className="h-[90vh] max-w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden rounded-2xl p-4 sm:max-w-5xl">
-                    <DialogHeader className="pr-8">
-                        <DialogTitle>{label}</DialogTitle>
-                        <DialogDescription>{document.name}</DialogDescription>
-                    </DialogHeader>
-                    <div className="min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                        {isPdf ? (
-                            <iframe src={previewUrl} title={`${label} full preview`} className="h-full min-h-[70vh] w-full bg-white" />
-                        ) : (
-                            <img src={previewUrl} alt={`${label} full preview`} className="h-full max-h-[76vh] w-full object-contain" />
-                        )}
-                    </div>
-                </DialogContent>
+                <FullPreview label={label} name={document.name} url={previewUrl} isPdf={isPdf} />
             </Dialog>
             <div className="mt-3 flex items-center gap-3">
                 <span className="rounded-lg bg-emerald-50 p-2 text-emerald-600">
@@ -332,7 +488,11 @@ function DocumentReview({
 
 function InvoiceAuthorizationReview({ authorization }: { authorization: InvoiceAuthorization }) {
     if (!authorization.required) {
-        return <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">Creator invoice authorization is not required for a non-GST seller.</div>;
+        return (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+                Creator invoice authorization is not required for a non-GST seller.
+            </div>
+        );
     }
 
     return (
@@ -340,49 +500,80 @@ function InvoiceAuthorizationReview({ authorization }: { authorization: InvoiceA
             <div className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="font-semibold text-slate-950">Creator-to-TDH invoice authorization</p>
-                    <AdminStatusBadge tone={authorization.status === 'approved' ? 'success' : authorization.status === 'needs_correction' ? 'danger' : 'warning'}>
+                    <AdminStatusBadge
+                        tone={authorization.status === 'approved' ? 'success' : authorization.status === 'needs_correction' ? 'danger' : 'warning'}
+                    >
                         {title(authorization.status)}
                     </AdminStatusBadge>
                 </div>
                 <p className="mt-3 text-sm leading-6 text-slate-600">{authorization.agreementText || 'Authorization terms are unavailable.'}</p>
                 <div className="mt-4 grid gap-3 text-xs text-slate-500 sm:grid-cols-2">
-                    <p><span className="font-semibold text-slate-700">Version:</span> {authorization.agreementVersion || '—'}</p>
-                    <p><span className="font-semibold text-slate-700">Accepted:</span> {authorization.acceptedAt ? new Date(authorization.acceptedAt).toLocaleString() : 'Not accepted'}</p>
-                    {authorization.approvedAt && <p><span className="font-semibold text-slate-700">Approved:</span> {new Date(authorization.approvedAt).toLocaleString()}</p>}
-                    {authorization.approvedBy && <p><span className="font-semibold text-slate-700">Approved by:</span> {authorization.approvedBy}</p>}
+                    <p>
+                        <span className="font-semibold text-slate-700">Version:</span> {authorization.agreementVersion || '—'}
+                    </p>
+                    <p>
+                        <span className="font-semibold text-slate-700">Accepted:</span>{' '}
+                        {authorization.acceptedAt ? new Date(authorization.acceptedAt).toLocaleString() : 'Not accepted'}
+                    </p>
+                    {authorization.approvedAt && (
+                        <p>
+                            <span className="font-semibold text-slate-700">Approved:</span> {new Date(authorization.approvedAt).toLocaleString()}
+                        </p>
+                    )}
+                    {authorization.approvedBy && (
+                        <p>
+                            <span className="font-semibold text-slate-700">Approved by:</span> {authorization.approvedBy}
+                        </p>
+                    )}
                 </div>
             </div>
             {authorization.signatureUrl ? (
                 <Dialog>
                     <div className="rounded-xl border border-slate-200 bg-white p-3">
                         <DialogTrigger asChild>
-                            <button type="button" className="group relative h-32 w-full overflow-hidden rounded-lg border border-slate-200 bg-white" aria-label="View creator signature">
-                                <img src={authorization.signatureUrl} alt="Creator handwritten signature" className="h-full w-full object-contain p-3" />
+                            <button
+                                type="button"
+                                className="group relative h-32 w-full overflow-hidden rounded-lg border border-slate-200 bg-white"
+                                aria-label="View creator signature"
+                            >
+                                <img
+                                    src={authorization.signatureUrl}
+                                    alt="Creator handwritten signature"
+                                    className="h-full w-full object-contain p-3"
+                                />
                                 <span className="absolute inset-0 flex items-center justify-center bg-slate-950/0 transition group-hover:bg-slate-950/20">
-                                    <span className="flex items-center gap-2 rounded-full bg-white/95 px-3 py-2 text-xs font-semibold opacity-0 shadow group-hover:opacity-100"><Maximize2 className="size-4" /> View signature</span>
+                                    <span className="flex items-center gap-2 rounded-full bg-white/95 px-3 py-2 text-xs font-semibold opacity-0 shadow group-hover:opacity-100">
+                                        <Maximize2 className="size-4" /> View signature
+                                    </span>
                                 </span>
                             </button>
                         </DialogTrigger>
                         <div className="mt-3 flex items-center justify-between gap-2">
                             <div>
                                 <p className="text-sm font-semibold text-slate-900">Handwritten signature</p>
-                                <p className="text-xs text-slate-500">{authorization.signatureSource ? title(authorization.signatureSource) : 'Provided'}</p>
+                                <p className="text-xs text-slate-500">
+                                    {authorization.signatureSource ? title(authorization.signatureSource) : 'Provided'}
+                                </p>
                             </div>
-                            <AdminStatusBadge tone={authorization.acceptedAt ? 'success' : 'warning'}>{authorization.acceptedAt ? 'Accepted' : 'Pending'}</AdminStatusBadge>
+                            <AdminStatusBadge tone={authorization.acceptedAt ? 'success' : 'warning'}>
+                                {authorization.acceptedAt ? 'Accepted' : 'Pending'}
+                            </AdminStatusBadge>
                         </div>
                     </div>
-                    <DialogContent className="rounded-2xl sm:max-w-3xl">
-                        <DialogHeader><DialogTitle>Creator handwritten signature</DialogTitle><DialogDescription>Private signature supplied for creator-to-TDH invoices.</DialogDescription></DialogHeader>
-                        <div className="flex min-h-72 items-center justify-center rounded-xl border border-slate-200 bg-white p-6">
-                            <img src={authorization.signatureUrl} alt="Creator handwritten signature" className="max-h-[60vh] max-w-full object-contain" />
-                        </div>
-                    </DialogContent>
+                    <FullPreview
+                        label="Creator handwritten signature"
+                        name={authorization.signatureName ?? 'Invoice authorization'}
+                        url={authorization.signatureUrl}
+                        isPdf={false}
+                    />
                 </Dialog>
             ) : (
                 <div className="rounded-xl border border-dashed border-red-200 bg-red-50/70 p-5">
                     <FileWarning className="size-5 text-red-500" />
                     <p className="mt-2 text-sm font-semibold text-red-800">Signature missing</p>
-                    <p className="mt-1 text-xs leading-5 text-red-600">The creator must draw or upload a signature before this GST section can be approved.</p>
+                    <p className="mt-1 text-xs leading-5 text-red-600">
+                        The creator must draw or upload a signature before this GST section can be approved.
+                    </p>
                 </div>
             )}
         </div>
@@ -391,15 +582,25 @@ function InvoiceAuthorizationReview({ authorization }: { authorization: InvoiceA
 
 function PayoutChangeReview({ change }: { change: PayoutChangeRequest }) {
     const [rejectOpen, setRejectOpen] = useState(false);
-    const approveForm = useForm({ note: null as string | null });
+    const approveForm = useForm<{ note: string | null; payoutAccount?: string }>({ note: null });
     const rejectForm = useForm({ note: '' });
     const previewUrl = route('admin.payout-change-requests.proof', change.id);
     const isPdf = change.proofMimeType === 'application/pdf';
+    const bankFields = (
+        <>
+            <Field label="New account holder" value={change.accountHolderName} />
+            <Field label="New account number" value={change.accountNumber} />
+            <Field label="New IFSC" value={change.ifsc} />
+            <Field label="New bank" value={change.bankName} />
+            <Field label="New UPI ID" value={change.upiId} />
+        </>
+    );
     const approve = () => approveForm.put(route('admin.payout-change-requests.approve', change.id), { preserveScroll: true });
-    const reject = () => rejectForm.put(route('admin.payout-change-requests.reject', change.id), {
-        preserveScroll: true,
-        onSuccess: () => setRejectOpen(false),
-    });
+    const reject = () =>
+        rejectForm.put(route('admin.payout-change-requests.reject', change.id), {
+            preserveScroll: true,
+            onSuccess: () => setRejectOpen(false),
+        });
 
     return (
         <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 sm:p-5">
@@ -416,55 +617,61 @@ function PayoutChangeReview({ change }: { change: PayoutChangeRequest }) {
                 <AdminStatusBadge tone="warning">Pending review</AdminStatusBadge>
             </div>
 
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <Field label="New account holder" value={change.accountHolderName} />
-                <Field label="New account number" value={change.accountNumber} />
-                <Field label="New IFSC" value={change.ifsc} />
-                <Field label="New bank" value={change.bankName} />
-                <Field label="New UPI ID" value={change.upiId} />
-            </div>
+            <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{bankFields}</div>
 
             <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,320px)_1fr] lg:items-end">
                 <Dialog>
                     <div className="group relative h-40 overflow-hidden rounded-xl border border-amber-200 bg-white shadow-sm">
                         {isPdf ? (
-                            <iframe src={`${previewUrl}#toolbar=0&navpanes=0`} title="Requested bank proof preview" className="h-full w-full bg-white" />
+                            <iframe
+                                src={`${previewUrl}#toolbar=0&navpanes=0`}
+                                title="Requested bank proof preview"
+                                className="h-full w-full bg-white"
+                            />
                         ) : (
                             <img src={previewUrl} alt="Requested bank proof" className="h-full w-full object-contain" />
                         )}
                         <DialogTrigger asChild>
-                            <button type="button" className="absolute inset-0 flex items-center justify-center bg-slate-950/0 transition hover:bg-slate-950/25" aria-label="Open requested bank proof">
+                            <button
+                                type="button"
+                                className="absolute inset-0 flex items-center justify-center bg-slate-950/0 transition hover:bg-slate-950/25"
+                                aria-label="Open requested bank proof"
+                            >
                                 <span className="flex items-center gap-2 rounded-full bg-white/95 px-3 py-2 text-xs font-semibold text-slate-900 opacity-0 shadow-lg transition group-hover:opacity-100">
                                     <Maximize2 className="size-4" /> View proof
                                 </span>
                             </button>
                         </DialogTrigger>
                     </div>
-                    <DialogContent className="h-[90vh] max-w-[95vw] grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden rounded-2xl p-4 sm:max-w-5xl">
-                        <DialogHeader className="pr-8">
-                            <DialogTitle>Requested bank proof</DialogTitle>
-                            <DialogDescription>{change.proofName}</DialogDescription>
-                        </DialogHeader>
-                        <div className="min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                            {isPdf ? <iframe src={previewUrl} title="Requested bank proof" className="h-full min-h-[70vh] w-full bg-white" /> : <img src={previewUrl} alt="Requested bank proof" className="h-full max-h-[76vh] w-full object-contain" />}
-                        </div>
-                    </DialogContent>
+                    <FullPreview label="Requested bank proof" name={change.proofName} url={previewUrl} isPdf={isPdf} details={bankFields} />
                 </Dialog>
 
                 <div className="flex flex-wrap justify-end gap-2">
-                    <Button type="button" onClick={approve} disabled={approveForm.processing || rejectForm.processing} className="bg-emerald-600 hover:bg-emerald-700">
+                    <Button
+                        type="button"
+                        onClick={approve}
+                        disabled={approveForm.processing || rejectForm.processing}
+                        className="bg-emerald-600 hover:bg-emerald-700"
+                    >
                         <Check className="size-4" /> Approve change
                     </Button>
                     <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
                         <DialogTrigger asChild>
-                            <Button type="button" variant="outline" disabled={approveForm.processing || rejectForm.processing} className="border-rose-200 text-rose-700 hover:bg-rose-50">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                disabled={approveForm.processing || rejectForm.processing}
+                                className="border-rose-200 text-rose-700 hover:bg-rose-50"
+                            >
                                 <MessageSquareWarning className="size-4" /> Reject
                             </Button>
                         </DialogTrigger>
                         <DialogContent className="rounded-2xl sm:max-w-md">
                             <DialogHeader>
                                 <DialogTitle>Reject payout change</DialogTitle>
-                                <DialogDescription>The current verified bank remains active. Explain what the seller needs to correct.</DialogDescription>
+                                <DialogDescription>
+                                    The current verified bank remains active. Explain what the seller needs to correct.
+                                </DialogDescription>
                             </DialogHeader>
                             <textarea
                                 autoFocus
@@ -475,8 +682,12 @@ function PayoutChangeReview({ change }: { change: PayoutChangeRequest }) {
                             />
                             {rejectForm.errors.note && <p className="text-xs text-red-600">{rejectForm.errors.note}</p>}
                             <div className="flex justify-end gap-2">
-                                <Button type="button" variant="outline" onClick={() => setRejectOpen(false)}>Cancel</Button>
-                                <Button type="button" onClick={reject} disabled={rejectForm.processing} className="bg-rose-600 hover:bg-rose-700">Reject request</Button>
+                                <Button type="button" variant="outline" onClick={() => setRejectOpen(false)}>
+                                    Cancel
+                                </Button>
+                                <Button type="button" onClick={reject} disabled={rejectForm.processing} className="bg-rose-600 hover:bg-rose-700">
+                                    Reject request
+                                </Button>
                             </div>
                         </DialogContent>
                     </Dialog>
@@ -527,7 +738,7 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                 <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
                     <div className="space-y-6">
                         <ReviewSection
-                            profileId={profile.id}
+                            profile={profile}
                             section="identity"
                             review={profile.sectionReviews.identity}
                             title="Identity verification"
@@ -555,7 +766,7 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                             }
                         />
                         <ReviewSection
-                            profileId={profile.id}
+                            profile={profile}
                             section="address"
                             review={profile.sectionReviews.address}
                             title="Address verification"
@@ -590,7 +801,7 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                             }
                         />
                         <ReviewSection
-                            profileId={profile.id}
+                            profile={profile}
                             section="bank"
                             review={profile.sectionReviews.bank}
                             title="Payout bank verification"
@@ -611,7 +822,7 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                     <div className="max-w-sm">
                                         <DocumentReview
                                             document={document('bank_proof')}
-                                            label="Current approved bank proof"
+                                            label="Current bank proof"
                                             required
                                             emptyMessage="Required passbook or cancelled-cheque proof has not been uploaded."
                                         />
@@ -639,7 +850,7 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                             }
                         />
                         <ReviewSection
-                            profileId={profile.id}
+                            profile={profile}
                             section="gst"
                             review={profile.sectionReviews.gst}
                             title="GST registration"
@@ -659,12 +870,14 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                 <div className="space-y-4">
                                     {profile.gstRegistered ? (
                                         <>
-                                            <div className="max-w-sm"><DocumentReview
-                                                document={document('gst_certificate')}
-                                                label="GST certificate"
-                                                required
-                                                emptyMessage="Required GST certificate was not provided."
-                                            /></div>
+                                            <div className="max-w-sm">
+                                                <DocumentReview
+                                                    document={document('gst_certificate')}
+                                                    label="GST certificate"
+                                                    required
+                                                    emptyMessage="Required GST certificate was not provided."
+                                                />
+                                            </div>
                                             <InvoiceAuthorizationReview authorization={profile.invoiceAuthorization} />
                                         </>
                                     ) : (
@@ -688,12 +901,40 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                             </div>
                             <p className="mt-4 text-sm leading-6 text-slate-700">{profile.declaration.text}</p>
                             {profile.declaration.previewUrl && (
-                                <a href={profile.declaration.previewUrl} target="_blank" rel="noreferrer" className="mt-4 block max-w-sm">
-                                    <img src={profile.declaration.previewUrl} alt="Seller signature" className="h-28 w-full rounded-lg border object-contain" />
-                                    <span className="mt-2 block text-sm text-indigo-700">
-                                        View signature · {profile.declaration.acceptedAt && new Date(profile.declaration.acceptedAt).toLocaleString('en-IN')}
-                                    </span>
-                                </a>
+                                <Dialog>
+                                    <DialogTrigger asChild>
+                                        <button type="button" className="mt-4 block w-full max-w-sm text-left">
+                                            <img
+                                                src={profile.declaration.previewUrl}
+                                                alt="Seller signature"
+                                                className="h-28 w-full rounded-lg border object-contain"
+                                            />
+                                            <span className="mt-2 block text-sm text-indigo-700">
+                                                View signature ·{' '}
+                                                {profile.declaration.acceptedAt && new Date(profile.declaration.acceptedAt).toLocaleString('en-IN')}
+                                            </span>
+                                        </button>
+                                    </DialogTrigger>
+                                    <FullPreview
+                                        label="Seller signature"
+                                        name={profile.legalName ?? profile.seller.name ?? ''}
+                                        url={profile.declaration.previewUrl}
+                                        isPdf={false}
+                                        details={
+                                            <>
+                                                <Field label="Seller" value={profile.legalName} />
+                                                <Field label="Declaration" value={profile.declaration.text} />
+                                                <Field
+                                                    label="Signed"
+                                                    value={
+                                                        profile.declaration.acceptedAt &&
+                                                        new Date(profile.declaration.acceptedAt).toLocaleString('en-IN')
+                                                    }
+                                                />
+                                            </>
+                                        }
+                                    />
+                                </Dialog>
                             )}
                             {profile.declaration.resetToken && (
                                 <div className="mt-4">
@@ -706,10 +947,16 @@ export default function SellerKycShow({ profile, statusOptions }: Props) {
                                             triggerLabel="Reset signature"
                                             confirmLabel="Reset signature"
                                             triggerIcon={RotateCcw}
-                                            onConfirm={() => resetForm.post(route('admin.seller-kyc.declaration.reset', profile.id), { preserveScroll: true })}
+                                            onConfirm={() =>
+                                                resetForm.post(route('admin.seller-kyc.declaration.reset', profile.id), { preserveScroll: true })
+                                            }
                                         />
                                     )}
-                                    {resetForm.errors.resetToken && <p role="alert" className="mt-2 text-sm text-rose-700">{resetForm.errors.resetToken}</p>}
+                                    {resetForm.errors.resetToken && (
+                                        <p role="alert" className="mt-2 text-sm text-rose-700">
+                                            {resetForm.errors.resetToken}
+                                        </p>
+                                    )}
                                 </div>
                             )}
                         </section>
