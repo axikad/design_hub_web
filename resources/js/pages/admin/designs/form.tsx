@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useDesignUploads } from '@/hooks/use-design-uploads';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -271,7 +272,11 @@ export default function AdminDesignForm({
         previewImages: [] as File[],
         stitchFiles: [] as File[],
     });
-    const { data, setData, post, processing, errors } = form;
+    const { data, setData, post, errors } = form;
+    const uploads = useDesignUploads<string>();
+    const [preparing, setPreparing] = useState(false);
+    const [saveError, setSaveError] = useState('');
+    const processing = preparing || form.processing;
     const accessErrors = errors as Record<string, string | undefined>;
     const readingMachineScreen = extractingVariantIndex !== null;
     const deselectedVariants = useRef(new Map<string, VariantInput>());
@@ -338,6 +343,11 @@ export default function AdminDesignForm({
             variants: [],
         }));
     };
+    const appendVariant = (variant: VariantInput) => {
+        const first = data.variants[0];
+        const next = first ? { ...variant, nameOrNumber: first.nameOrNumber, needle: first.needle, area: first.area } : variant;
+        setData('variants', [...data.variants, next]);
+    };
     const toggleType = (typeId: string) => {
         const selectedIndex = data.variants.findIndex((variant) => variant.typeId === typeId);
         if (selectedIndex >= 0) {
@@ -346,7 +356,7 @@ export default function AdminDesignForm({
             return;
         }
         const draft = deselectedVariants.current.get(typeId);
-        setData('variants', [...data.variants, draft?.specificationMode === specificationMode ? draft : emptyVariant(typeId, specificationMode)]);
+        appendVariant(draft?.specificationMode === specificationMode ? draft : emptyVariant(typeId, specificationMode));
         form.clearErrors('variants');
     };
     const addCustomType = () => {
@@ -366,7 +376,7 @@ export default function AdminDesignForm({
             return;
         }
 
-        setData('variants', [...data.variants, { ...emptyVariant('', specificationMode), customTypeName: name }]);
+        appendVariant({ ...emptyVariant('', specificationMode), customTypeName: name });
         form.clearErrors('variants');
         closeCustomType();
     };
@@ -380,9 +390,10 @@ export default function AdminDesignForm({
         form.clearErrors('variants', ...(Object.keys(errors).filter((key) => key.startsWith('variants.')) as (keyof typeof data)[]));
     };
     const updateVariant = <K extends keyof VariantInput>(index: number, field: K, value: VariantInput[K]) => {
+        const shared = index === 0 && ['nameOrNumber', 'needle', 'area'].includes(field);
         setData(
             'variants',
-            data.variants.map((variant, variantIndex) => (variantIndex === index ? { ...variant, [field]: value } : variant)),
+            data.variants.map((variant, variantIndex) => (shared || variantIndex === index ? { ...variant, [field]: value } : variant)),
         );
     };
     const updateVariantFields = (index: number, fields: Partial<VariantInput>) => {
@@ -517,14 +528,88 @@ export default function AdminDesignForm({
             ? `You attached ${stitchFileCount} stitch file${stitchFileCount === 1 ? '' : 's'}. Add ${missingSpecificationCount} more design specification${missingSpecificationCount === 1 ? '' : 's'} to continue.`
             : undefined;
 
-    const submit: FormEventHandler = (event) => {
+    const requestJson = async (url: string, body: FormData | string, signal?: AbortSignal) => {
+        const csrfToken = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? '';
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                Accept: 'application/json',
+                'X-CSRF-TOKEN': csrfToken,
+                ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}),
+            },
+            body,
+            signal,
+        });
+        const result = await response.json().catch(() => null);
+        if (!response.ok) {
+            const messages = Object.entries<string[]>(result?.errors ?? {});
+            if (typeof body === 'string') {
+                messages.forEach(([key, values]) => form.setError(key as keyof typeof data, values[0]));
+            }
+            throw new Error(messages[0]?.[1][0] || result?.message || 'Unable to save the design. Please try again.');
+        }
+        return result;
+    };
+    const stageFile = (kind: 'previewImages' | 'stitchFiles') => async (file: File, signal: AbortSignal) => {
+        const body = new FormData();
+        body.append('file', file);
+        const result = await requestJson(route('admin.designs.stage', { kind, design: design?.id }), body, signal);
+        if (!result?.token) throw new Error('The file upload did not finish. Please retry.');
+        return result.token as string;
+    };
+    const submit: FormEventHandler = async (event) => {
         event.preventDefault();
-        if (specificationCountError || customTypeDraft !== null) return;
-        if (editing && design?.id) {
-            form.transform((payload) => ({ ...payload, _method: 'put' }));
-            post(route('admin.designs.update', design.id), { forceFormData: true });
-        } else {
-            post(route('admin.designs.store'), { forceFormData: true });
+        if (processing || specificationCountError || customTypeDraft !== null) return;
+        setPreparing(true);
+        setSaveError('');
+        form.clearErrors();
+        try {
+            const previews = config.previewImages ? data.previewImages : [];
+            const stitches = config.stitchFiles ? data.stitchFiles : [];
+            const result = await requestJson(
+                route('admin.designs.validate', { design: design?.id }),
+                JSON.stringify({
+                    ...data,
+                    previewImages: undefined,
+                    stitchFiles: undefined,
+                    variants: data.variants.map((variant) => ({ ...variant, image: undefined })),
+                    previewCount: previews.length,
+                    stitchCount: stitches.length,
+                    pendingImages: data.variants.flatMap((variant, index) => (variant.image ? [index] : [])),
+                }),
+            );
+            if (!result?.valid) throw new Error('Could not validate the design. Please retry.');
+            const previewTask = !previews.length
+                ? Promise.resolve([])
+                : uploads.error
+                  ? uploads.selectPreviews(previews, stageFile('previewImages'))
+                  : uploads.previews.current;
+            const [previewImages, stitchFiles] = await Promise.allSettled([previewTask, uploads.upload(stitches, stageFile('stitchFiles'))]);
+            if (previewImages.status === 'rejected') throw previewImages.reason;
+            if (stitchFiles.status === 'rejected') {
+                form.setError('stitchFiles', stitchFiles.reason.message);
+                throw stitchFiles.reason;
+            }
+            form.transform((payload) => ({
+                ...payload,
+                previewImages: [],
+                stitchFiles: [],
+                staged: { previewImages: previewImages.value, stitchFiles: stitchFiles.value },
+                ...(editing ? { _method: 'put' } : {}),
+            }));
+            post(editing ? route('admin.designs.update', design?.id) : route('admin.designs.store'), {
+                forceFormData: true,
+                preserveState: true,
+                preserveScroll: true,
+                onError: (messages) => {
+                    setSaveError(Object.values(messages)[0] || 'Check the highlighted fields.');
+                    if (messages.previewImages) uploads.invalidatePreviews();
+                },
+            });
+        } catch (failure) {
+            setSaveError(failure instanceof Error ? failure.message : 'Unable to save the design. Please try again.');
+        } finally {
+            setPreparing(false);
         }
     };
     const cannotSubmit =
@@ -677,12 +762,15 @@ export default function AdminDesignForm({
                         </Button>
                     }
                 />
-                <form onSubmit={submit} className="space-y-5">
+                <form inert={processing} onSubmit={submit} className="space-y-5">
+
                     <InputError message={accessErrors.kyc || accessErrors.declaration} />
                     {canChooseSeller || config?.title ? (
                         <AdminFormPanel
                             title={canChooseSeller ? 'Seller' : 'Design details'}
-                            description={canChooseSeller ? 'Choose the marketplace user who owns this design.' : 'Enter the enabled design details.'}
+                            description={
+                                canChooseSeller ? 'Choose the marketplace user who owns this design.' : 'Enter the enabled design details.'
+                            }
                             icon={UserRound}
                         >
                             <div className={`grid gap-5 ${config?.title ? 'sm:grid-cols-2' : ''}`}>
@@ -765,7 +853,9 @@ export default function AdminDesignForm({
                                 />
                             ) : null}
                         </div>
-                        {!catalog.length ? <p className="mt-4 text-sm text-amber-700">Add active catalog options before creating designs.</p> : null}
+                        {!catalog.length ? (
+                            <p className="mt-4 text-sm text-amber-700">Add active catalog options before creating designs.</p>
+                        ) : null}
                         {catalog.length > 0 && !selectedMachine && (
                             <p className="mt-4 text-sm text-slate-500">Choose a machine to enable the design fields.</p>
                         )}
@@ -795,7 +885,9 @@ export default function AdminDesignForm({
                                         <Label htmlFor="previewImages">
                                             Preview images {!editing && config.required.previewImages ? <RequiredMark /> : null}
                                         </Label>
-                                        {editing ? <p className="text-xs text-slate-500">New images replace the current preview images.</p> : null}
+                                        {editing ? (
+                                            <p className="text-xs text-slate-500">New images replace the current preview images.</p>
+                                        ) : null}
                                         <Input
                                             id="previewImages"
                                             disabled={!selectedMachine}
@@ -803,7 +895,13 @@ export default function AdminDesignForm({
                                             multiple
                                             accept="image/jpeg,image/png,image/webp"
                                             required={!editing && config.required.previewImages}
-                                            onChange={(event) => setData('previewImages', Array.from(event.target.files ?? []))}
+                                            onChange={(event) => {
+                                                const files = Array.from(event.target.files ?? []);
+                                                setData('previewImages', files);
+                                                form.clearErrors('previewImages');
+                                                setSaveError('');
+                                                uploads.selectPreviews(files, stageFile('previewImages'));
+                                            }}
                                             className={inputClass}
                                         />
                                         {data.previewImages.length ? (
@@ -816,7 +914,12 @@ export default function AdminDesignForm({
                                             </ul>
                                         ) : null}
                                         <p className="mt-2 text-xs text-slate-500">Maximum 20 images, 5 MB per image.</p>
-                                        <InputError message={errors.previewImages} className="mt-2" />
+                                        {uploads.checking && (
+                                            <p role="status" className="mt-2 text-xs text-slate-500">
+                                                Checking preview images…
+                                            </p>
+                                        )}
+                                        <InputError message={uploads.error || errors.previewImages} className="mt-2" />
                                     </div>
                                 ) : null}
                                 {config?.stitchFiles ? (
@@ -968,7 +1071,9 @@ export default function AdminDesignForm({
                                             aria-label="Use design property mode for all selected design types"
                                             disabled={readingMachineScreen}
                                             onClick={() =>
-                                                requestSpecificationMode(specificationMode === 'design_property' ? 'technical' : 'design_property')
+                                                requestSpecificationMode(
+                                                    specificationMode === 'design_property' ? 'technical' : 'design_property',
+                                                )
                                             }
                                             className={`relative h-6 w-11 rounded-full transition ${specificationMode === 'design_property' ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-600'}`}
                                         >
@@ -1102,12 +1207,18 @@ export default function AdminDesignForm({
                                                             extractionEnabled={machineScreenExtractionEnabled}
                                                             machineScreenData={variant.machineScreenData}
                                                             extracting={extractingVariantIndex === index}
-                                                            extractionError={extractionError?.variantIndex === index ? extractionError.message : null}
+                                                            extractionError={
+                                                                extractionError?.variantIndex === index ? extractionError.message : null
+                                                            }
                                                             required
                                                             error={fieldError('image')}
                                                             onChange={(image) => {
                                                                 setExtractionError(null);
-                                                                updateVariantFields(index, { image, removeImage: false, machineScreenData: null });
+                                                                updateVariantFields(index, {
+                                                                    image,
+                                                                    removeImage: false,
+                                                                    machineScreenData: null,
+                                                                });
                                                             }}
                                                             onRemove={() =>
                                                                 updateVariantFields(index, {
@@ -1175,7 +1286,9 @@ export default function AdminDesignForm({
                                 ) : null}
                                 {config?.pricing ? (
                                     <div className="grid gap-2">
-                                        <Label htmlFor="priceRupees">Selling price (INR) {config.required.pricing ? <RequiredMark /> : null}</Label>
+                                        <Label htmlFor="priceRupees">
+                                            Selling price (INR) {config.required.pricing ? <RequiredMark /> : null}
+                                        </Label>
                                         <Input
                                             id="priceRupees"
                                             disabled={!selectedMachine}
@@ -1202,6 +1315,11 @@ export default function AdminDesignForm({
                         </AdminFormPanel>
                     ) : null}
 
+                    {saveError && (
+                        <p role="alert" className="text-sm text-red-600">
+                            {saveError}
+                        </p>
+                    )}
                     <div className="flex justify-end gap-3">
                         <Button variant="outline" asChild className="rounded-xl">
                             <Link href={route('admin.designs.index')}>Cancel</Link>

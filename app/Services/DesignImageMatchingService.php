@@ -10,7 +10,9 @@ use App\Models\SiteSetting;
 use App\Support\DesignTiming;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -22,39 +24,63 @@ class DesignImageMatchingService
     ) {}
 
     /** @param list<array{path: string}> $images */
-    public function assertStoredImagesAreUnique(array $images, ?Design $ignore = null, ?DesignTiming $timing = null): void
+    public function assertStoredImagesAreUnique(array $images, ?Design $ignore = null, ?DesignTiming $timing = null): array
     {
         $seen = [];
 
         foreach ($images as $index => $image) {
-            $read = fn () => $this->fingerprints->fromPublicPath($image['path']);
+            $read = fn () => $this->readPreview(Storage::disk('public')->path($image['path']), fn () => $this->fingerprints->fromPublicPath($image['path']));
             $fingerprint = $timing ? $timing->measure("duplicate_fingerprint.{$index}", $read) : $read();
 
             if (isset($seen[$fingerprint['sha256']])) {
                 throw new DuplicateDesignImageException(100);
             }
 
-            $seen[$fingerprint['sha256']] = true;
             $check = fn () => $this->assertFingerprintIsUnique($fingerprint, $ignore, $timing);
-            $timing ? $timing->measure("duplicate_match.{$index}", $check) : $check();
+            $seen[$fingerprint['sha256']] = $timing ? $timing->measure("duplicate_match.{$index}", $check) : $check();
         }
+
+        return $seen;
     }
 
     /** @param iterable<UploadedFile> $images */
-    public function assertUploadedImagesAreUnique(iterable $images, ?Design $ignore = null): void
+    public function assertUploadedImagesAreUnique(iterable $images, ?Design $ignore = null): array
     {
         $seen = [];
 
         foreach ($images as $image) {
-            $fingerprint = $this->fingerprints->fromUploadedFile($image);
+            $fingerprint = $this->readPreview($image->getRealPath(), fn () => $this->fingerprints->fromUploadedFile($image));
 
             if (isset($seen[$fingerprint['sha256']])) {
                 throw new DuplicateDesignImageException(100);
             }
 
-            $seen[$fingerprint['sha256']] = true;
-            $this->assertFingerprintIsUnique($fingerprint, $ignore);
+            $seen[$fingerprint['sha256']] = $this->assertFingerprintIsUnique($fingerprint, $ignore);
         }
+
+        return $seen;
+    }
+
+    public function preparePreview(UploadedFile $image, ?Design $ignore = null): void
+    {
+        $prepared = $this->assertUploadedImagesAreUnique([$image], $ignore);
+        foreach ($prepared as $hash => $features) {
+            Cache::put($this->previewKey($hash), $features, now()->addMinutes(30));
+        }
+    }
+
+    private function previewKey(string $hash): string
+    {
+        $model = $this->aiSearchEnabled() ? config('designhub.image_matching.gemini.model') : 'local';
+
+        return "design-preview:{$model}:{$hash}";
+    }
+
+    private function readPreview(string $path, callable $read, array $prepared = []): array
+    {
+        $hash = hash_file('sha256', $path);
+
+        return $prepared[$hash] ?? Cache::get($this->previewKey($hash)) ?? $read();
     }
 
     /**
@@ -98,14 +124,14 @@ class DesignImageMatchingService
         ];
     }
 
-    public function syncDesign(Design $design, ?DesignTiming $timing = null): void
+    public function syncDesign(Design $design, ?DesignTiming $timing = null, array $prepared = []): void
     {
         $design->loadMissing(['machine', 'machineType.machine']);
         $design->imageFingerprints()->delete();
 
         foreach ($this->designImages($design) as $index => $image) {
             try {
-                $read = fn () => $this->fingerprints->fromPublicPath($image['path']);
+                $read = fn () => $this->readPreview(Storage::disk('public')->path($image['path']), fn () => $this->fingerprints->fromPublicPath($image['path']), $prepared);
                 $fingerprint = $timing ? $timing->measure("fingerprint.{$index}", $read) : $read();
                 $record = $design->imageFingerprints()->create([
                     'image_index' => $index,
@@ -122,7 +148,7 @@ class DesignImageMatchingService
 
                 if ($this->aiSearchEnabled()) {
                     try {
-                        $embed = fn () => $this->embeddings->embedImage($fingerprint['contents'], $fingerprint['mime']);
+                        $embed = fn () => $fingerprint['embedding'] ?? $this->embeddings->embedImage($fingerprint['contents'], $fingerprint['mime']);
                         $record->update([
                             'embedding' => $timing ? $timing->measure("gemini_embedding.{$index}", $embed) : $embed(),
                             'embedding_status' => 'ready',
@@ -158,7 +184,7 @@ class DesignImageMatchingService
     }
 
     /** @param array{sha256: string, perceptual_hash: string, contents: string, mime: string} $fingerprint */
-    private function assertFingerprintIsUnique(array $fingerprint, ?Design $ignore, ?DesignTiming $timing = null): void
+    private function assertFingerprintIsUnique(array $fingerprint, ?Design $ignore, ?DesignTiming $timing = null): array
     {
         $exactMatch = DesignImageFingerprint::query()
             ->where('sha256', $fingerprint['sha256'])
@@ -176,7 +202,7 @@ class DesignImageMatchingService
         if ($this->aiSearchEnabled()) {
             try {
                 $embed = fn () => $this->embeddings->embedImage($fingerprint['contents'], $fingerprint['mime']);
-                $vector = $timing ? $timing->measure('duplicate_gemini_embedding', $embed) : $embed();
+                $vector = $fingerprint['embedding'] ?? ($timing ? $timing->measure('duplicate_gemini_embedding', $embed) : $embed());
                 $match = collect($this->databaseEmbeddingMatches(
                     $vector,
                     [],
@@ -192,7 +218,10 @@ class DesignImageMatchingService
                 throw new DuplicateDesignImageException($match['score'], $match['designId']);
             }
 
-            return;
+            $fingerprint['embedding'] = $vector;
+            unset($fingerprint['contents'], $fingerprint['mime']);
+
+            return $fingerprint;
         }
 
         $match = $this->localPerceptualMatches($fingerprint, [], $minimum, 1, $ignore?->id)[0] ?? null;
@@ -200,6 +229,10 @@ class DesignImageMatchingService
         if ($match !== null) {
             throw new DuplicateDesignImageException($match['score'], $match['designId']);
         }
+
+        unset($fingerprint['contents'], $fingerprint['mime']);
+
+        return $fingerprint;
     }
 
     /**

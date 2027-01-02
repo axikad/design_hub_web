@@ -20,6 +20,9 @@ use App\Services\SellerKycService;
 use App\Support\MachineDesignFormConfig;
 use App\Support\MachineScreenSpecifications;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -223,10 +226,114 @@ class DesignAdminController extends Controller
         ]);
     }
 
+    private function uploadTarget(Request $request, ?string $design): ?Design
+    {
+        $actor = $request->user();
+        abort_unless($actor->hasPermission($design ? 'designs.update' : 'designs.create'), 403);
+        if (! $design) {
+            return null;
+        }
+
+        return Design::query()->listed()->where('public_id', $design)
+            ->when($actor->mustScopeMarketplaceContentToSelf(), fn ($query) => $query->where('user_id', $actor->id))
+            ->firstOrFail();
+    }
+
+    public function stageFile(Request $request, string $kind, ?string $design = null): JsonResponse
+    {
+        $target = $this->uploadTarget($request, $design);
+        $rules = ['required', 'file'];
+        if ($kind === 'previewImages') {
+            $rules = [...$rules, 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'];
+        }
+        $file = $request->validate(['file' => $rules])['file'];
+        if ($kind === 'previewImages') {
+            try {
+                $this->imageMatching->preparePreview($file, $target);
+            } catch (DuplicateDesignImageException $exception) {
+                throw ValidationException::withMessages(['file' => $this->duplicateImageMessage($exception)]);
+            } catch (ImageMatchingUnavailableException) {
+                throw ValidationException::withMessages(['file' => 'Duplicate image validation is temporarily unavailable. Please try again.']);
+            }
+        }
+        $token = (string) Str::uuid();
+        $path = $this->stagePath($request, $kind, $token);
+        abort_unless($file->storeAs(dirname($path), $token, 'local'), 500);
+        Cache::put($path, $file->getClientOriginalName(), now()->addHours(2));
+
+        return response()->json(['token' => $token]);
+    }
+
+    private function stagePath(Request $request, string $kind, string $token): string
+    {
+        return 'design-staging/'.$request->user()->id.'/'.$kind.'/'.$token;
+    }
+
+    private function restoreStagedFiles(Request $request): Request
+    {
+        $tokens = $request->validate([
+            'staged' => ['nullable', 'array:previewImages,stitchFiles'],
+            'staged.*' => ['array', 'max:20'],
+            'staged.*.*' => ['required', 'uuid'],
+        ])['staged'] ?? [];
+        if (! $tokens) {
+            return $request;
+        }
+        $disk = Storage::disk('local');
+        foreach ($tokens as $kind => $ids) {
+            if (! $ids) {
+                continue;
+            }
+            $files = [];
+            foreach ($ids as $token) {
+                $path = $this->stagePath($request, $kind, $token);
+                $name = Cache::get($path);
+                if (! is_string($name) || ! $disk->exists($path)) {
+                    throw ValidationException::withMessages([$kind => 'The upload expired. Select the files again.']);
+                }
+                $files[] = new UploadedFile($disk->path($path), $name, null, UPLOAD_ERR_OK, true);
+            }
+            $request->files->set($kind, $files);
+        }
+
+        // Laravel caches converted files on first access, including during validation.
+        return Request::createFrom($request);
+    }
+
+    private function clearStagedFiles(Request $request): void
+    {
+        foreach ($request->input('staged', []) as $kind => $ids) {
+            foreach ($ids as $token) {
+                $path = $this->stagePath($request, $kind, $token);
+                Storage::disk('local')->delete($path);
+                Cache::forget($path);
+            }
+        }
+    }
+
+    public function validateBeforeUpload(Request $request, ?string $design = null): JsonResponse
+    {
+        $target = $this->uploadTarget($request, $design);
+        $counts = $request->validate([
+            'stitchCount' => ['required', 'integer', 'min:0', 'max:20'],
+            'previewCount' => ['required', 'integer', 'min:0', 'max:20'],
+            'pendingImages' => ['array'],
+            'pendingImages.*' => ['integer', 'min:0'],
+        ]);
+        $validated = $this->validateDesign($request, ! $target, $target, (int) $counts['stitchCount'], (int) $counts['previewCount']);
+        if (! $target) {
+            $owner = User::query()->where('public_id', $validated['ownerId'])->firstOrFail();
+            $this->sellerKyc->ensureCanAddDesign($owner->loadMissing('sellerProfile.payoutAccount'));
+        }
+
+        return response()->json(['valid' => true]);
+    }
+
     public function store(Request $request): RedirectResponse
     {
+        $request = $this->restoreStagedFiles($request);
         $validated = $this->validateDesign($request, true);
-        $this->validateUploadedPreviewUniqueness($request);
+        $prepared = $this->validateUploadedPreviewUniqueness($request);
 
         $owner = User::query()->where('public_id', $validated['ownerId'])->firstOrFail();
         $this->sellerKyc->ensureCanAddDesign($owner->loadMissing('sellerProfile.payoutAccount'));
@@ -266,7 +373,8 @@ class DesignAdminController extends Controller
         });
 
         $this->watermarks->syncDesign($design);
-        $this->imageMatching->syncDesign($design->fresh());
+        $this->imageMatching->syncDesign($design->fresh(), prepared: $prepared);
+        $this->clearStagedFiles($request);
 
         return redirect()->route('admin.designs.index')->with(
             'success',
@@ -321,17 +429,19 @@ class DesignAdminController extends Controller
     {
         $model = Design::query()->listed()->where('public_id', $design)->firstOrFail();
         abort_if($request->user()->mustScopeMarketplaceContentToSelf() && $model->user_id !== $request->user()->id, 404);
+        $request = $this->restoreStagedFiles($request);
         $validated = $this->validateDesign($request, false, $model);
-        $this->validateUploadedPreviewUniqueness($request, $model);
+        $prepared = $this->validateUploadedPreviewUniqueness($request, $model);
 
         $owner = User::query()->where('public_id', $validated['ownerId'])->firstOrFail();
         $oldVariantImagePaths = $model->variants()->pluck('image_path')->filter()->all();
         $validated['variants'] = $this->storeVariantImages($request, $owner, $validated['variants']);
 
         $previewImages = $this->existingPreviewImages($model);
+        $oldPreviews = [];
+        $oldStitchFiles = [];
         if ($validated['previewImagesEnabled'] && ($request->hasFile('previewImages') || $request->hasFile('previewImage'))) {
-            Storage::disk('public')->delete(collect($previewImages)->pluck('path')->filter()->unique()->all());
-            Storage::disk('public')->delete(collect($previewImages)->pluck('watermarkedPath')->filter()->unique()->all());
+            $oldPreviews = $previewImages;
             $previewImages = $this->storePreviewImages($request, $owner);
         }
 
@@ -345,7 +455,7 @@ class DesignAdminController extends Controller
 
         $stitchFiles = $this->existingStitchFiles($model);
         if ($validated['stitchFilesEnabled'] && $request->hasFile('stitchFiles')) {
-            Storage::disk('local')->delete(collect($stitchFiles)->pluck('path')->filter()->unique()->all());
+            $oldStitchFiles = $stitchFiles;
             $stitchFiles = $this->storeStitchFiles($request, $owner);
         }
 
@@ -383,10 +493,14 @@ class DesignAdminController extends Controller
         });
 
         $currentVariantImagePaths = collect($validated['variants'])->pluck('image_path')->filter()->all();
+        Storage::disk('public')->delete(collect($oldPreviews)->pluck('path')->filter()->unique()->all());
+        Storage::disk('public')->delete(collect($oldPreviews)->pluck('watermarkedPath')->filter()->unique()->all());
+        Storage::disk('local')->delete(collect($oldStitchFiles)->pluck('path')->filter()->unique()->all());
         Storage::disk('public')->delete(array_values(array_diff($oldVariantImagePaths, $currentVariantImagePaths)));
 
         $this->watermarks->syncDesign($model->fresh());
-        $this->imageMatching->syncDesign($model->fresh());
+        $this->imageMatching->syncDesign($model->fresh(), prepared: $prepared);
+        $this->clearStagedFiles($request);
 
         return redirect()->route('admin.designs.index')->with('success', 'Design updated.');
     }
@@ -422,7 +536,7 @@ class DesignAdminController extends Controller
         return redirect()->route('admin.designs.index')->with('success', 'Design removed from marketplace.');
     }
 
-    private function validateUploadedPreviewUniqueness(Request $request, ?Design $ignore = null): void
+    private function validateUploadedPreviewUniqueness(Request $request, ?Design $ignore = null): array
     {
         $uploads = collect($request->file('previewImages', []))
             ->flatten()
@@ -430,11 +544,11 @@ class DesignAdminController extends Controller
             ->filter();
 
         if ($uploads->isEmpty()) {
-            return;
+            return [];
         }
 
         try {
-            $this->imageMatching->assertUploadedImagesAreUnique($uploads, $ignore);
+            return $this->imageMatching->assertUploadedImagesAreUnique($uploads, $ignore);
         } catch (DuplicateDesignImageException $exception) {
             throw ValidationException::withMessages([
                 'previewImages' => $this->duplicateImageMessage($exception),
@@ -481,7 +595,7 @@ class DesignAdminController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function validateDesign(Request $request, bool $creating, ?Design $existingDesign = null): array
+    private function validateDesign(Request $request, bool $creating, ?Design $existingDesign = null, ?int $pendingStitchCount = null, int $pendingPreviewCount = 0): array
     {
         $request->merge([
             'ownerId' => $request->user()->isSuperAdmin()
@@ -556,19 +670,19 @@ class DesignAdminController extends Controller
             'variants.*.area' => [$config['designSpecifications'] && $specificationFields['area'] ? 'nullable' : 'exclude', 'numeric', 'min:0', 'max:9999999999.99'],
             'variants.*.height' => [$config['designSpecifications'] && $specificationFields['height'] ? 'nullable' : 'exclude', 'numeric', 'min:0', 'max:9999999999.99'],
             'variants.*.width' => [$config['designSpecifications'] && $specificationFields['width'] ? 'nullable' : 'exclude', 'numeric', 'min:0', 'max:9999999999.99'],
-            'previewImages' => [$creating && $config['previewImages'] && $required['previewImages'] ? 'required_without:previewImage' : 'nullable', 'array', 'min:1', 'max:20'],
+            'previewImages' => [$creating && $config['previewImages'] && $required['previewImages'] && ! $pendingPreviewCount ? 'required_without:previewImage' : 'nullable', 'array', 'min:1', 'max:20'],
             'previewImages.*' => ['required', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            'previewImage' => [$creating && $config['previewImages'] && $required['previewImages'] ? 'required_without:previewImages' : 'nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
-            'stitchFiles' => [$creating && $config['stitchFiles'] && $required['stitchFiles'] ? 'required' : 'nullable', 'array', 'min:1', 'max:20'],
+            'previewImage' => [$creating && $config['previewImages'] && $required['previewImages'] && ! $pendingPreviewCount ? 'required_without:previewImages' : 'nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'stitchFiles' => [$creating && $config['stitchFiles'] && $required['stitchFiles'] && ! $pendingStitchCount ? 'required' : 'nullable', 'array', 'min:1', 'max:20'],
             'stitchFiles.*' => ['required', 'file'],
         ];
 
         $validated = $request->validate($rules);
         $variantsInput = $config['designTypes'] ? ($validated['variants'] ?? []) : [];
         if ($config['designSpecifications'] && $config['stitchFiles']) {
-            $fileCount = isset($validated['stitchFiles'])
+            $fileCount = $pendingStitchCount ?: (isset($validated['stitchFiles'])
                 ? count($validated['stitchFiles'])
-                : ($existingDesign === null ? 0 : count($this->existingStitchFiles($existingDesign)));
+                : ($existingDesign === null ? 0 : count($this->existingStitchFiles($existingDesign))));
 
             $missingCount = $fileCount - count($variantsInput);
             if ($missingCount > 0) {
@@ -694,7 +808,8 @@ class DesignAdminController extends Controller
             ->keyBy(fn ($variant) => $this->variantIdentity($variant->type?->public_id, $variant->custom_type_name))
             ?? collect();
 
-        $variants = collect($variantsInput)->map(function (array $variant, int $index) use ($request, $types, $config, $specificationFields, $allowedSpecificationModes, $existingVariants) {
+        $pendingImages = $pendingStitchCount !== null ? $request->input('pendingImages', []) : [];
+        $variants = collect($variantsInput)->map(function (array $variant, int $index) use ($request, $types, $config, $specificationFields, $allowedSpecificationModes, $existingVariants, $pendingImages) {
             $typeId = $variant['typeId'] ?? null;
             $fallbackName = trim((string) ($types->get($typeId)?->name ?? $variant['customTypeName'] ?? 'Design'));
             $existingVariant = $existingVariants->get($this->variantIdentity($typeId, $variant['customTypeName'] ?? null));
@@ -707,7 +822,7 @@ class DesignAdminController extends Controller
             $imageEnabled = $config['designSpecifications']
                 && ($designPropertyMode || $legacyImageInput)
                 && $specificationFields['image'];
-            $hasNewImage = $imageEnabled && $request->hasFile("variants.{$index}.image");
+            $hasNewImage = $imageEnabled && ($request->hasFile("variants.{$index}.image") || in_array($index, $pendingImages, true));
             $removeImage = $imageEnabled && $request->boolean("variants.{$index}.removeImage");
             $imagePath = $imageEnabled && ! $removeImage ? $existingVariant?->image_path : null;
             $imageName = $imageEnabled && ! $removeImage ? $existingVariant?->image_name : null;

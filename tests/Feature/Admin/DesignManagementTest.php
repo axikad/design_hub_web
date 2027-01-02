@@ -21,6 +21,42 @@ class DesignManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_staged_files_survive_failed_validation_and_can_be_retried(): void
+    {
+        Storage::fake('public');
+        Storage::fake('local');
+        $admin = User::factory()->superAdmin()->create();
+        $owner = User::factory()->create();
+        $this->verifySeller($owner);
+        [$machine, $machineType, $category, $type, $fileType] = $this->catalog();
+        $this->actingAs($admin);
+        $payload = [
+            'ownerId' => $owner->public_id, 'machineId' => $machine->public_id,
+            'machineTypeId' => $machineType->public_id, 'categoryId' => $category->public_id,
+            'designFileTypeId' => $fileType->public_id, 'priceRupees' => '299', 'sequenceType' => 5,
+            'variants' => [[
+                'typeId' => $type->public_id, 'nameOrNumber' => 'Pallu', 'stitchCount' => 12000,
+                'needle' => 12, 'area' => 36, 'height' => 6, 'width' => 6,
+            ]],
+        ];
+        $this->postJson('/admin/designs/validate', $payload + ['stitchCount' => 1, 'previewCount' => 1])
+            ->assertOk()->assertJsonPath('valid', true);
+        $preview = $this->post('/admin/designs/stage/previewImages', ['file' => UploadedFile::fake()->image('front.jpg')])
+            ->assertOk()->json('token');
+        $stitch = $this->post('/admin/designs/stage/stitchFiles', ['file' => UploadedFile::fake()->create('original.emb')])
+            ->assertOk()->json('token');
+        $payload['staged'] = ['previewImages' => [$preview], 'stitchFiles' => [$stitch]];
+        $this->post('/admin/designs', array_replace($payload, ['priceRupees' => -1]))->assertSessionHasErrors('priceRupees');
+        $this->actingAs(User::factory()->superAdmin()->create())->post('/admin/designs', $payload)->assertSessionHasErrors('previewImages');
+        $this->actingAs($admin)->post('/admin/designs', $payload)->assertRedirect(route('admin.designs.index'))->assertSessionHasNoErrors();
+        $design = Design::query()->sole();
+        $this->assertSame('front.jpg', $design->images[0]['name']);
+        $this->assertSame('original.emb', $design->files[0]['name']);
+        Storage::disk('public')->assertExists($design->images[0]['path']);
+        Storage::disk('local')->assertExists($design->files[0]['path']);
+        $this->assertEmpty(Storage::disk('local')->allFiles('design-staging'));
+    }
+
     public function test_admin_can_create_a_design_with_the_complete_catalog_selection(): void
     {
         Storage::fake('public');

@@ -16,6 +16,26 @@ class DesignImageSearchApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_preview_upload_checks_duplicates_while_legacy_uploads_keep_their_contract(): void
+    {
+        Storage::fake('public');
+        $owner = User::factory()->create();
+        Sanctum::actingAs($owner);
+        $image = UploadedFile::fake()->image('preview.jpg', 320, 240);
+        $design = Design::query()->create([
+            'user_id' => $owner->id, 'title' => 'Existing', 'size' => '', 'color' => '', 'images' => [], 'files' => [],
+        ]);
+        $design->imageFingerprints()->create([
+            'image_index' => 0, 'image_path' => 'previews/existing.jpg',
+            'sha256' => hash_file('sha256', $image->getRealPath()), 'embedding_status' => 'disabled',
+        ]);
+        $this->post('/api/v1/uploads', ['file' => $image, 'preview' => '1'], ['Accept' => 'application/json'])
+            ->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->assertDatabaseCount('uploads', 0);
+        $this->post('/api/v1/uploads', ['file' => $image], ['Accept' => 'application/json'])
+            ->assertCreated()->assertJsonStructure(['data' => ['url']]);
+    }
+
     public function test_authenticated_user_can_search_published_designs_by_image_without_ai(): void
     {
         if (! function_exists('imagecreatetruecolor')) {

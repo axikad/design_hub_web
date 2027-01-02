@@ -268,7 +268,7 @@ class DesignController extends Controller
         $timing->addContext(['previews' => count($validated['images']), 'files' => count($validated['files']), 'variants' => count($validated['variants'])]);
         $timing->measure('seller_eligibility', fn () => $this->sellerKyc->ensureCanAddDesign($seller));
         $publicationStatus = Design::PUBLICATION_PUBLISHED;
-        $timing->measure('duplicate_check', fn () => $this->validateStoredPreviewUniqueness($validated['images'], timing: $timing));
+        $prepared = $timing->measure('duplicate_check', fn () => $this->validateStoredPreviewUniqueness($validated['images'], timing: $timing));
 
         $design = $timing->measure('database_transaction', fn () => DB::transaction(function () use ($request, $validated, $publicationStatus, $timing) {
             $design = $timing->measure('insert_design', fn () => Design::query()->create([
@@ -303,7 +303,7 @@ class DesignController extends Controller
         $timing->measure('load_relations', fn () => $design->load(['owner', 'type.category', 'fileType', 'variants.type']));
         $timing->measure('watermark', fn () => $this->watermarks->syncDesign($design));
         $timing->measure('refresh_design', fn () => $design->refresh());
-        $timing->measure('image_index', fn () => $this->imageMatching->syncDesign($design, $timing));
+        $timing->measure('image_index', fn () => $this->imageMatching->syncDesign($design, $timing, $prepared));
 
         return $timing->measure('response', fn () => ApiResponse::data(
             (new DesignResource($design))->resolve($request),
@@ -349,9 +349,9 @@ class DesignController extends Controller
 
         $validated = $this->validatedDesignPayload($request, $design);
 
-        if ($request->hasAny(['images', 'imageUri'])) {
-            $this->validateStoredPreviewUniqueness($validated['images'], $design);
-        }
+        $prepared = $request->hasAny(['images', 'imageUri'])
+            ? $this->validateStoredPreviewUniqueness($validated['images'], $design)
+            : [];
 
         DB::transaction(function () use ($design, $validated) {
             $design->update([
@@ -382,7 +382,7 @@ class DesignController extends Controller
         $design->load(['owner', 'type.category', 'fileType', 'variants.type']);
         $this->watermarks->syncDesign($design);
         $design->refresh();
-        $this->imageMatching->syncDesign($design);
+        $this->imageMatching->syncDesign($design, prepared: $prepared);
 
         return ApiResponse::data(
             (new DesignResource($design))->resolve($request),
@@ -409,7 +409,7 @@ class DesignController extends Controller
     }
 
     /** @param list<array{path: string}> $images */
-    private function validateStoredPreviewUniqueness(array $images, ?Design $ignore = null, ?DesignTiming $timing = null): void
+    private function validateStoredPreviewUniqueness(array $images, ?Design $ignore = null, ?DesignTiming $timing = null): array
     {
         // Keep compatibility with legacy clients and contract fixtures that can
         // submit an upload URL before its local file has been materialized.
@@ -421,11 +421,11 @@ class DesignController extends Controller
             ->all();
 
         if ($images === []) {
-            return;
+            return [];
         }
 
         try {
-            $this->imageMatching->assertStoredImagesAreUnique($images, $ignore, $timing);
+            return $this->imageMatching->assertStoredImagesAreUnique($images, $ignore, $timing);
         } catch (DuplicateDesignImageException $exception) {
             $match = $exception->matchedDesignId ? ' Existing design: '.$exception->matchedDesignId.'.' : '';
 

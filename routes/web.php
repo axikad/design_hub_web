@@ -255,6 +255,11 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('admin/gstin-verifier', [GstinVerifierController::class, 'verify'])
         ->middleware('permission:branding.read')
         ->name('admin.gstin-verifier.verify');
+    Route::post('admin/designs/stage/{kind}/{design?}', [DesignAdminController::class, 'stageFile'])
+        ->whereIn('kind', ['previewImages', 'stitchFiles'])
+        ->name('admin.designs.stage');
+    Route::post('admin/designs/validate/{design?}', [DesignAdminController::class, 'validateBeforeUpload'])
+        ->name('admin.designs.validate');
     Route::post('admin/designs/extract-machine-screen', [MachineScreenExtractorController::class, 'extractJson'])
         ->middleware('permission:designs.create')
         ->name('admin.designs.extract-machine-screen');
