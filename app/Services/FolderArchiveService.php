@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Folder;
+use App\Support\RequestTiming;
 use FilesystemIterator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -22,11 +23,11 @@ class FolderArchiveService
     /**
      * @return array{zip_name: string, zip_path: string, file_count: int, total_size: int, files: list<array{name: string, relative_path: string, storage_path: string, extension: ?string, mime_type: string, size: int}>}
      */
-    public function extract(UploadedFile $upload, Folder $folder): array
+    public function extract(UploadedFile $upload, Folder $folder, ?RequestTiming $timing = null): array
     {
         return match (Str::lower($upload->getClientOriginalExtension())) {
-            'zip' => $this->extractZip($upload, $folder),
-            'rar' => $this->extractRar($upload, $folder),
+            'zip' => $this->extractZip($upload, $folder, $timing),
+            'rar' => $this->extractRar($upload, $folder, $timing),
             default => throw new RuntimeException('Upload a valid ZIP or RAR archive.'),
         };
     }
@@ -34,7 +35,7 @@ class FolderArchiveService
     /**
      * @return array{zip_name: string, zip_path: string, file_count: int, total_size: int, files: list<array{name: string, relative_path: string, storage_path: string, extension: ?string, mime_type: string, size: int}>}
      */
-    private function extractZip(UploadedFile $upload, Folder $folder): array
+    private function extractZip(UploadedFile $upload, Folder $folder, ?RequestTiming $timing = null): array
     {
         if (! class_exists(ZipArchive::class)) {
             throw new RuntimeException('ZIP support is not enabled on this server.');
@@ -58,7 +59,7 @@ class FolderArchiveService
                 throw new RuntimeException('The ZIP archive may contain at most '.self::MAX_FILES.' files.');
             }
 
-            Storage::disk('local')->put($zipPath, fopen($upload->getRealPath(), 'rb'));
+            $this->storeArchive($upload, $zipPath, $timing);
 
             $files = [];
             $seenPaths = [];
@@ -115,6 +116,10 @@ class FolderArchiveService
                     'size' => $size,
                 ];
                 $seenPaths[$relativePath] = true;
+                if ($timing && count($files) % 25 === 0) {
+                    $timing->addContext(['files_processed' => count($files)]);
+                    $timing->mark('extraction_progress');
+                }
             }
 
             if ($files === []) {
@@ -139,19 +144,19 @@ class FolderArchiveService
     /**
      * @return array{zip_name: string, zip_path: string, file_count: int, total_size: int, files: list<array{name: string, relative_path: string, storage_path: string, extension: ?string, mime_type: string, size: int}>}
      */
-    private function extractRar(UploadedFile $upload, Folder $folder): array
+    private function extractRar(UploadedFile $upload, Folder $folder, ?RequestTiming $timing = null): array
     {
         if (class_exists(\RarArchive::class)) {
-            return $this->extractRarWithExtension($upload, $folder);
+            return $this->extractRarWithExtension($upload, $folder, $timing);
         }
 
-        return $this->extractRarWithCommand($upload, $folder);
+        return $this->extractRarWithCommand($upload, $folder, $timing);
     }
 
     /**
      * @return array{zip_name: string, zip_path: string, file_count: int, total_size: int, files: list<array{name: string, relative_path: string, storage_path: string, extension: ?string, mime_type: string, size: int}>}
      */
-    private function extractRarWithExtension(UploadedFile $upload, Folder $folder): array
+    private function extractRarWithExtension(UploadedFile $upload, Folder $folder, ?RequestTiming $timing = null): array
     {
         $archive = \RarArchive::open($upload->getRealPath());
 
@@ -170,7 +175,7 @@ class FolderArchiveService
                 throw new RuntimeException('The RAR archive is empty.');
             }
 
-            Storage::disk('local')->put($archivePath, fopen($upload->getRealPath(), 'rb'));
+            $this->storeArchive($upload, $archivePath, $timing);
             $files = [];
             $seenPaths = [];
             $totalSize = 0;
@@ -236,6 +241,10 @@ class FolderArchiveService
                     'size' => $size,
                 ];
                 $seenPaths[$relativePath] = true;
+                if ($timing && count($files) % 25 === 0) {
+                    $timing->addContext(['files_processed' => count($files)]);
+                    $timing->mark('extraction_progress');
+                }
             }
 
             if ($files === []) {
@@ -260,7 +269,7 @@ class FolderArchiveService
     /**
      * @return array{zip_name: string, zip_path: string, file_count: int, total_size: int, files: list<array{name: string, relative_path: string, storage_path: string, extension: ?string, mime_type: string, size: int}>}
      */
-    private function extractRarWithCommand(UploadedFile $upload, Folder $folder): array
+    private function extractRarWithCommand(UploadedFile $upload, Folder $folder, ?RequestTiming $timing = null): array
     {
         $extractor = $this->rarExtractor();
 
@@ -274,12 +283,13 @@ class FolderArchiveService
         $temporaryPath = "{$basePath}/extracting";
 
         try {
-            Storage::disk('local')->put($archivePath, fopen($upload->getRealPath(), 'rb'));
+            $this->storeArchive($upload, $archivePath, $timing);
             Storage::disk('local')->makeDirectory($temporaryPath);
 
             $absoluteArchivePath = Storage::disk('local')->path($archivePath);
             $absoluteTemporaryPath = Storage::disk('local')->path($temporaryPath);
             $listing = new Process([$extractor, '-tf', $absoluteArchivePath]);
+            $timing?->mark('rar_listing_started');
             $listing->setTimeout(60)->run();
 
             if (! $listing->isSuccessful()) {
@@ -309,13 +319,15 @@ class FolderArchiveService
             }
 
             $extraction = new Process([$extractor, '-xf', $absoluteArchivePath, '-C', $absoluteTemporaryPath]);
+            $timing?->mark('rar_unpack_started');
             $extraction->setTimeout(120)->run();
 
             if (! $extraction->isSuccessful()) {
                 throw new RuntimeException('The uploaded RAR archive could not be extracted.');
             }
 
-            $files = $this->storeExtractedDirectory($absoluteTemporaryPath, $basePath);
+            $timing?->mark('rar_copy_started');
+            $files = $this->storeExtractedDirectory($absoluteTemporaryPath, $basePath, $timing);
 
             return [
                 'zip_name' => basename($upload->getClientOriginalName()),
@@ -330,6 +342,12 @@ class FolderArchiveService
         } finally {
             Storage::disk('local')->deleteDirectory($temporaryPath);
         }
+    }
+
+    private function storeArchive(UploadedFile $upload, string $path, ?RequestTiming $timing): void
+    {
+        $store = fn () => Storage::disk('local')->put($path, fopen($upload->getRealPath(), 'rb'));
+        $timing ? $timing->measure('store_archive', $store) : $store();
     }
 
     public function deleteArchiveVersion(?string $zipPath): void
@@ -370,7 +388,7 @@ class FolderArchiveService
     }
 
     /** @return list<array{name: string, relative_path: string, storage_path: string, extension: ?string, mime_type: string, size: int}> */
-    private function storeExtractedDirectory(string $absoluteDirectory, string $basePath): array
+    private function storeExtractedDirectory(string $absoluteDirectory, string $basePath, ?RequestTiming $timing): array
     {
         $root = realpath($absoluteDirectory);
 
@@ -443,6 +461,10 @@ class FolderArchiveService
                 'size' => $size,
             ];
             $seenPaths[$relativePath] = true;
+            if ($timing && count($files) % 25 === 0) {
+                $timing->addContext(['files_processed' => count($files)]);
+                $timing->mark('extraction_progress');
+            }
         }
 
         if ($files === []) {

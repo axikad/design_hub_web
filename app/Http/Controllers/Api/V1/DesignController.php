@@ -18,7 +18,7 @@ use App\Services\PurchaseAccessService;
 use App\Services\SellerKycService;
 use App\Services\UploadService;
 use App\Support\ApiResponse;
-use App\Support\DesignTiming;
+use App\Support\RequestTiming;
 use App\Support\MachineDesignFormConfig;
 use App\Support\MachineScreenSpecifications;
 use App\Support\Pagination;
@@ -225,7 +225,7 @@ class DesignController extends Controller
     public function validateBeforeUpload(Request $request, ?string $designId = null): JsonResponse
     {
         if ($designId === null) {
-            $timing = new DesignTiming('preflight', $request->user()->id);
+            $timing = new RequestTiming('preflight', $request->user()->id);
             $success = false;
             try {
                 $timing->measure('validate_payload', fn () => $this->validatedDesignPayload($request));
@@ -249,7 +249,7 @@ class DesignController extends Controller
 
     public function store(Request $request)
     {
-        $timing = new DesignTiming('create', $request->user()->id);
+        $timing = new RequestTiming('create', $request->user()->id);
         $success = false;
         try {
             $response = $this->createDesign($request, $timing);
@@ -261,7 +261,7 @@ class DesignController extends Controller
         }
     }
 
-    private function createDesign(Request $request, DesignTiming $timing): JsonResponse
+    private function createDesign(Request $request, RequestTiming $timing): JsonResponse
     {
         $seller = $timing->measure('load_seller', fn () => $request->user()->loadMissing('sellerProfile.payoutAccount'));
         $validated = $timing->measure('validate_payload', fn () => $this->validatedDesignPayload($request));
@@ -409,7 +409,7 @@ class DesignController extends Controller
     }
 
     /** @param list<array{path: string}> $images */
-    private function validateStoredPreviewUniqueness(array $images, ?Design $ignore = null, ?DesignTiming $timing = null): array
+    private function validateStoredPreviewUniqueness(array $images, ?Design $ignore = null, ?RequestTiming $timing = null): array
     {
         // Keep compatibility with legacy clients and contract fixtures that can
         // submit an upload URL before its local file has been materialized.

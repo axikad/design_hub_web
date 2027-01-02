@@ -19,6 +19,7 @@ class FolderApiTest extends TestCase
     {
         Storage::fake('local');
         $owner = User::factory()->create();
+        $owner->sellerProfile()->create(['kyc_status' => 'verified']);
         Sanctum::actingAs($owner);
 
         $response = $this->post('/api/v1/folders', [
@@ -49,7 +50,9 @@ class FolderApiTest extends TestCase
     public function test_folder_create_accepts_mobile_compatible_archive_and_rupee_aliases(): void
     {
         Storage::fake('local');
-        Sanctum::actingAs(User::factory()->create());
+        $owner = User::factory()->create();
+        $owner->sellerProfile()->create(['kyc_status' => 'verified']);
+        Sanctum::actingAs($owner);
 
         $this->post('/api/v1/folders', [
             'name' => 'Compatible Pack',
@@ -64,7 +67,9 @@ class FolderApiTest extends TestCase
     {
         $this->postJson('/api/v1/folders')->assertUnauthorized();
 
-        Sanctum::actingAs(User::factory()->create());
+        $owner = User::factory()->create();
+        $owner->sellerProfile()->create(['kyc_status' => 'verified']);
+        Sanctum::actingAs($owner);
 
         $this->postJson('/api/v1/folders', [
             'name' => 'Missing Archive',

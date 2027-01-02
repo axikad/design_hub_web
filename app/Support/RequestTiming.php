@@ -6,12 +6,12 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
-final class DesignTiming
+final class RequestTiming
 {
     private int $started;
     private array $context;
 
-    public function __construct(string $operation, int $sellerId)
+    public function __construct(string $operation, int $sellerId, private readonly string $channel = 'design_timing')
     {
         $this->started = hrtime(true);
         $this->context = ['request' => (string) Str::uuid(), 'seller_id' => $sellerId, 'operation' => $operation];
@@ -36,6 +36,11 @@ final class DesignTiming
         }
     }
 
+    public function mark(string $step): void
+    {
+        $this->write($step, $this->started, 'running');
+    }
+
     public function finish(bool $success): void
     {
         $this->write('total', $this->started, $success ? 'ok' : 'failed');
@@ -45,7 +50,7 @@ final class DesignTiming
     {
         $elapsed = round((hrtime(true) - $start) / 1_000_000, 2);
         try {
-            Log::channel('design_timing')->info($step, $this->context + ['ms' => $elapsed, 'status' => $status]);
+            Log::channel($this->channel)->info($step, $this->context + ['ms' => $elapsed, 'status' => $status]);
         } catch (Throwable) {
             // Diagnostics must never interrupt a save or mask its original error.
         }

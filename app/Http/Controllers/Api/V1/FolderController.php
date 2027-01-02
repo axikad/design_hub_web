@@ -12,6 +12,7 @@ use App\Services\SellerKycService;
 use App\Support\ApiResponse;
 use App\Support\FolderFilePreview;
 use App\Support\Pagination;
+use App\Support\RequestTiming;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -80,7 +81,22 @@ class FolderController extends Controller
 
     public function store(Request $request)
     {
-        $this->sellerKyc->ensureCanPublish($request->user());
+        $timing = new RequestTiming('folder_create', $request->user()->id, 'folder_timing');
+        $timing->mark('request_received');
+        $success = false;
+        try {
+            $response = $this->createFolder($request, $timing);
+            $success = true;
+
+            return $response;
+        } finally {
+            $timing->finish($success);
+        }
+    }
+
+    private function createFolder(Request $request, RequestTiming $timing)
+    {
+        $timing->measure('seller_eligibility', fn () => $this->sellerKyc->ensureCanPublish($request->user()));
         $archive = $request->file('file')
             ?? $request->file('zipFile')
             ?? $request->file('archive');
@@ -91,51 +107,56 @@ class FolderController extends Controller
             'file' => $archive,
         ];
 
-        $validated = validator($payload, [
+        $validated = $timing->measure('validate_folder', fn () => validator($payload, [
             'name' => ['required', 'string', 'max:150', Rule::unique('folders', 'name')],
             'pricePaise' => ['nullable', 'integer', 'min:0', 'max:9999999999', 'required_without_all:price,priceRupees'],
             'price' => ['nullable', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2', 'required_without_all:pricePaise,priceRupees'],
             'priceRupees' => ['nullable', 'numeric', 'min:0', 'max:99999999.99', 'decimal:0,2', 'required_without_all:pricePaise,price'],
             'file' => ['required', 'file', 'extensions:zip,rar'],
-        ])->validate();
+        ])->validate());
+        $timing->addContext(['format' => strtolower($archive->getClientOriginalExtension()), 'bytes' => $archive->getSize()]);
 
         $pricePaise = array_key_exists('pricePaise', $validated) && $validated['pricePaise'] !== null
             ? (int) $validated['pricePaise']
             : (int) round(((float) ($validated['priceRupees'] ?? $validated['price'])) * 100);
 
-        $folder = Folder::query()->create([
+        $folder = $timing->measure('insert_folder', fn () => Folder::query()->create([
             'user_id' => $request->user()->id,
             'name' => $validated['name'],
             'price_paise' => $pricePaise,
             'zip_name' => '',
             'zip_path' => '',
-        ]);
+        ]));
+        $timing->addContext(['folder' => $folder->public_id]);
 
         try {
-            $extracted = $this->archives->extract($archive, $folder);
+            $timing->mark('extraction_started');
+            $extracted = $timing->measure('extract_archive', fn () => $this->archives->extract($archive, $folder, $timing));
+            $timing->addContext(['files' => $extracted['file_count'], 'extracted_bytes' => $extracted['total_size']]);
+            $timing->mark('database_started');
 
-            DB::transaction(function () use ($folder, $extracted): void {
+            $timing->measure('database_transaction', fn () => DB::transaction(function () use ($folder, $extracted, $timing): void {
                 $folder->update(collect($extracted)->except('files')->all());
-                $folder->files()->createMany($extracted['files']);
-            });
+                $timing->measure('insert_files', fn () => $folder->files()->createMany($extracted['files']));
+            }));
         } catch (RuntimeException $exception) {
-            $this->deleteFailedFolder($folder);
+            $timing->measure('cleanup', fn () => $this->deleteFailedFolder($folder));
 
             throw ValidationException::withMessages(['file' => $exception->getMessage()]);
         } catch (\Throwable $exception) {
-            $this->deleteFailedFolder($folder);
+            $timing->measure('cleanup', fn () => $this->deleteFailedFolder($folder));
             report($exception);
 
             throw ValidationException::withMessages(['file' => 'The archive could not be processed.']);
         }
 
-        $folder->load(['files.folder', 'previewFiles']);
+        $timing->measure('load_files', fn () => $folder->load(['files.folder', 'previewFiles']));
 
-        return ApiResponse::data(
+        return $timing->measure('response', fn () => ApiResponse::data(
             (new FolderResource($folder))->resolve($request),
             201,
             'Folder created successfully.',
-        );
+        ));
     }
 
     public function streamPreview(string $folderId, string $fileId): BinaryFileResponse

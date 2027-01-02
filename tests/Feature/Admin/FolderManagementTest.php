@@ -41,6 +41,7 @@ class FolderManagementTest extends TestCase
             'phone_key' => '+919876543210',
         ]);
 
+        $seller->sellerProfile()->create(['kyc_status' => 'verified']);
         $this->actingAs($admin)->get('/admin/folders/create')->assertOk();
 
         $this->actingAs($admin)->post('/admin/folders', [
@@ -108,6 +109,7 @@ class FolderManagementTest extends TestCase
         $this->seed(RoleAndPermissionSeeder::class);
         $adminRole = Role::query()->where('slug', 'admin')->firstOrFail();
         $admin = User::factory()->create(['role_id' => $adminRole->id]);
+        $admin->sellerProfile()->create(['kyc_status' => 'verified']);
         $otherSeller = User::factory()->create();
 
         $this->actingAs($admin)

@@ -65,6 +65,15 @@ return [
             'replace_placeholders' => true,
         ],
 
+        'folder_timing' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/folder-timing.log'),
+            'level' => 'info',
+            'days' => env('LOG_DAILY_DAYS', 14),
+            'permission' => 0600,
+            'locking' => true,
+        ],
+
         'design_timing' => [
             'driver' => 'daily',
             'path' => storage_path('logs/design-timing.log'),

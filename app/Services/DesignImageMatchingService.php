@@ -7,7 +7,7 @@ use App\Exceptions\ImageMatchingUnavailableException;
 use App\Models\Design;
 use App\Models\DesignImageFingerprint;
 use App\Models\SiteSetting;
-use App\Support\DesignTiming;
+use App\Support\RequestTiming;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -24,7 +24,7 @@ class DesignImageMatchingService
     ) {}
 
     /** @param list<array{path: string}> $images */
-    public function assertStoredImagesAreUnique(array $images, ?Design $ignore = null, ?DesignTiming $timing = null): array
+    public function assertStoredImagesAreUnique(array $images, ?Design $ignore = null, ?RequestTiming $timing = null): array
     {
         $seen = [];
 
@@ -124,7 +124,7 @@ class DesignImageMatchingService
         ];
     }
 
-    public function syncDesign(Design $design, ?DesignTiming $timing = null, array $prepared = []): void
+    public function syncDesign(Design $design, ?RequestTiming $timing = null, array $prepared = []): void
     {
         $design->loadMissing(['machine', 'machineType.machine']);
         $design->imageFingerprints()->delete();
@@ -184,7 +184,7 @@ class DesignImageMatchingService
     }
 
     /** @param array{sha256: string, perceptual_hash: string, contents: string, mime: string} $fingerprint */
-    private function assertFingerprintIsUnique(array $fingerprint, ?Design $ignore, ?DesignTiming $timing = null): array
+    private function assertFingerprintIsUnique(array $fingerprint, ?Design $ignore, ?RequestTiming $timing = null): array
     {
         $exactMatch = DesignImageFingerprint::query()
             ->where('sha256', $fingerprint['sha256'])

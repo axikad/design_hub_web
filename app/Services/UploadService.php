@@ -5,7 +5,7 @@ namespace App\Services;
 use App\Models\Design;
 use App\Models\Upload;
 use App\Models\User;
-use App\Support\DesignTiming;
+use App\Support\RequestTiming;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -14,7 +14,7 @@ class UploadService
 {
     public function __construct(private readonly ImageThumbnailService $thumbnails) {}
 
-    public function store(User $user, UploadedFile $file, ?DesignTiming $timing = null): Upload
+    public function store(User $user, UploadedFile $file, ?RequestTiming $timing = null): Upload
     {
         $mime = (string) $file->getMimeType();
         $size = $file->getSize() ?: 0;

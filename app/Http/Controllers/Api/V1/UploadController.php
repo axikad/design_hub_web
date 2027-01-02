@@ -9,7 +9,7 @@ use App\Models\Design;
 use App\Services\DesignImageMatchingService;
 use App\Services\UploadService;
 use App\Support\ApiResponse;
-use App\Support\DesignTiming;
+use App\Support\RequestTiming;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -19,7 +19,7 @@ class UploadController extends Controller
 
     public function store(Request $request)
     {
-        $timing = new DesignTiming('upload', $request->user()->id);
+        $timing = new RequestTiming('upload', $request->user()->id);
         $success = false;
         try {
             $timing->measure('validate_file', fn () => $request->validate(['file' => ['required', 'file']]));
